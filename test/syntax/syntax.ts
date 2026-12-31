@@ -1,4 +1,4 @@
-// What the syntax cases are written with (see SYNTAX_TESTS.md).
+// What the syntax cases are written with (see CLAUDE.md).
 
 import fc from 'fast-check'
 import { KEYWORDS } from '../../src/lang/parser.ts'
