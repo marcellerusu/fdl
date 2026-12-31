@@ -67,7 +67,8 @@ Each one is a commit, with every test passing. Its open questions are settled fi
    a depth limit.
    - Settled: `|` between values is an `or`, as between patterns.
    - Settled: `cell(x)` has `label: null`, so it isn't the same as `cell(x: x)`.
-   - What does `in all(p)` look like, and `in cells`?
+   - Settled: what a `for` goes through is its `in`: `{ kind: 'all', pattern }`, or an `id` for a snapshot.
+   - The `where` of a comprehension comes with the conditions, in slice 6.
 6. **Conditions.**
 7. **Invariants.**
 8. **Behaviours.**

@@ -52,9 +52,11 @@ describe('literals', () => {
   fails('pattern', patterns.literalMistakes)
 })
 
-describe('calls, & and |', () => {
+describe('calls, &, | and for', () => {
   const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, and, or, andParens, orParens, joinedChild } = patterns
+  const { forAll, forName, forParens, forInside } = patterns
   parses('pattern', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, and, or, andParens, orParens, joinedChild })
+  parses('pattern', { forAll, forName, forParens, forInside })
   for (const [name, pair] of Object.entries(patterns.order)) test(`${name}: ${pair.in}`, () => same('pattern', pair))
   fails('pattern', patterns.joinMistakes)
 })

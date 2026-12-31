@@ -20,14 +20,14 @@ export type Expr = Pos &
     | HtmlPattern
     | { kind: 'and'; parts: Expr[] } // p & q
     | { kind: 'or'; parts: Expr[] } // p | q, or as a pattern's argument a | b: the pattern with each value in turn
-    | { kind: 'comp'; result: Expr; read: Expr; all: Source; where: Cond[] } // result for read in all(all) where cond
+    | { kind: 'comp'; result: Expr; read: Expr; in: Source; where: Cond[] } // result for read in all(p) where cond
     | { kind: 'tuple'; items: Expr[] } // (a, b): only compared
   )
 
 export type Arg = Pos & { label: string | null; value: Expr } // cell(x: 1), or cell(x) with null
 
-/** What a `for` goes through: `all(p)`, or a snapshot made earlier with `name := all(p)`. */
-export type Source = Expr | (Pos & { kind: 'snapshot'; name: string })
+/** What a `for` goes through: `all(p)`, or the name of a snapshot made earlier with `name := all(p)`. */
+export type Source = Pos & ({ kind: 'all'; pattern: Expr } | { kind: 'id'; id: string })
 
 export type HtmlPattern = Pos & {
   kind: 'html_pattern'
@@ -55,7 +55,7 @@ export type Param = Pos & { id: string; type: Type; range?: { lo: number; hi: nu
  */
 export type Matches =
   | Expr
-  | (Pos & { kind: 'for'; read: Expr; all: Source; where: Cond[] })
+  | (Pos & { kind: 'for'; read: Expr; in: Source; where: Cond[] })
   | (Pos & { kind: 'forRange'; name: string; range: Expr; where: Cond[] })
 
 export type Cond = Pos &
@@ -72,7 +72,7 @@ export type Stmt = Pos &
     | { kind: 'type'; text: Expr; pattern: Expr } // text: a string literal, or a name
     | { kind: 'keypress'; key: string }
     | { kind: 'assert'; conds: Cond[] }
-    | { kind: 'for'; read: Expr; all: Source; where: Cond[]; body: Stmt[] } // for read in all(all), or in a snapshot
+    | { kind: 'for'; read: Expr; in: Source; where: Cond[]; body: Stmt[] } // for read in all(p), or in a snapshot
     | { kind: 'let'; name: string; all: Expr } // name := all(all): the elements as they are now
     | { kind: 'within'; pattern: Expr; body: Stmt[] }
     | { kind: 'call'; name: string; args: Arg[] }
@@ -244,8 +244,7 @@ function parser(src: string) {
       if (r.kind !== 'range') err(`expected all(...) or a range after \`in\`, e.g. for n in 1..=9`, t)
       return { kind: 'forRange', name, range: r, where: maybe('where') ? conds() : [], line }
     }
-    const { read, all, where } = forHead()
-    return { kind: 'for', read, all, where, line }
+    return { kind: 'for', ...forHead(), line }
   }
 
   // after `for`: `n in lo..=hi`, not `d in all(p)`
@@ -256,18 +255,22 @@ function parser(src: string) {
     if (overRange()) err(`a for over a range only goes in a condition: some(for ...), none(for ...) or len(for ...)`)
     const read = expr()
     eat('in')
+    return { read, in: source(), where: maybe('where') ? conds() : [] }
+  }
+
+  function source(): Source {
     const t = peek()
-    let all: Source
-    if (t.t === 'ident' && !KEYWORDS.has(t.v) && !is('(', 1)) {
-      i++
-      all = { kind: 'snapshot', name: t.v as string, line: t.line }
-    } else {
-      eat('all')
+    if (maybe('all')) {
       eat('(')
-      all = expr()
+      const pattern = expr()
       eat(')')
+      return { kind: 'all', pattern, line: t.line }
     }
-    return { read, all, where: maybe('where') ? conds() : [] }
+    const isName = t.t === 'ident' && !KEYWORDS.has(t.v)
+    if (!isName || is('(', 1))
+      err(`expected all(...) or the name of a snapshot, found ${show(t)}${isName ? `: did you mean all(${t.v}(...))?` : ''}`)
+    i++
+    return { kind: 'id', id: t.v as string, line: t.line }
   }
 
   const startsValue = (t: Token) =>

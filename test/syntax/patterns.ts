@@ -148,7 +148,8 @@ export const callOr = syntax({ name: word, label: word, a: value, b: value, c: v
   out: { kind: 'call', name, args: [{ label, value: { kind: 'or', parts: [a.out, b.out, c.out] } }] },
 }))
 
-const one = fc.oneof(id, html, callEmpty, callLabel, callNoLabel, callSeveral, callOr)
+const call = fc.oneof(callEmpty, callLabel, callNoLabel, callSeveral, callOr)
+const one = fc.oneof(id, html, call)
 
 // ---- & and | ------------------------------------------------------------------
 
@@ -179,11 +180,37 @@ export const joinedChild = syntax({ tag, child: joined }, ({ tag, child }) => ({
   out: { kind: 'html_pattern', tag, attrs: [], children: [child.out] },
 }))
 
-export const pattern = fc.oneof(one, joined, andParens, orParens, joinedChild)
+// ---- for ----------------------------------------------------------------------
+
+export const forAll = syntax({ result: fc.oneof(html, call), read: call, all: joined }, ({ result, read, all }) => ({
+  in: p`${result} for ${read} in all(${all})`,
+  out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'all', pattern: all.out }, where: [] },
+}))
+
+// through a snapshot: the parser only sees a name
+export const forName = syntax({ result: fc.oneof(html, call), read: call, name: word }, ({ result, read, name }) => ({
+  in: p`${result} for ${read} in ${name}`,
+  out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'id', id: name }, where: [] },
+}))
+
+export const forParens = syntax({ result: joined, read: call, all: one }, ({ result, read, all }) => ({
+  in: p`(${result}) for ${read} in all(${all})`,
+  out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'all', pattern: all.out }, where: [] },
+}))
+
+export const forInside = syntax({ result: call, read: call, all: forAll }, ({ result, read, all }) => ({
+  in: p`${result} for ${read} in all(${all})`,
+  out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'all', pattern: all.out }, where: [] },
+}))
+
+export const pattern = fc.oneof(one, joined, andParens, orParens, joinedChild, forAll, forName, forParens, forInside)
 
 // ---- which goes first -----------------------------------------------------------
 
 const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ kind: 'id', id }))
+
+const paragraph = { kind: 'html_pattern', tag: 'p', attrs: [], children: [] }
+const callB = { kind: 'call', name: 'b', args: [] }
 
 export const order = {
   'one & for several': { in: 'a & b & c', out: { kind: 'and', parts: [a, b, c] } },
@@ -193,6 +220,14 @@ export const order = {
   '| in parentheses before &': { in: '(a | b) & c', out: { kind: 'and', parts: [{ kind: 'or', parts: [a, b] }, c] } },
   '& in parentheses stays apart': { in: 'a & (b & c)', out: { kind: 'and', parts: [a, { kind: 'and', parts: [b, c] }] } },
   '| in parentheses stays apart': { in: '(a | b) | c', out: { kind: 'or', parts: [{ kind: 'or', parts: [a, b] }, c] } },
+  'for before &': {
+    in: 'a & <p /> for b() in all(c)',
+    out: { kind: 'and', parts: [a, { kind: 'comp', result: paragraph, read: callB, in: { kind: 'all', pattern: c }, where: [] }] },
+  },
+  'for before |': {
+    in: '<p /> for b() in c | a',
+    out: { kind: 'or', parts: [{ kind: 'comp', result: paragraph, read: callB, in: c, where: [] }, a] },
+  },
 }
 
 // ---- definitions ------------------------------------------------------------
@@ -245,6 +280,15 @@ export const joinMistakes = {
   'cell(x:)': '1:8: expected a value, found ")"',
   'cell(x: 1 |)': '1:12: expected a value, found ")"',
   'cell(1: x)': '1:7: expected ")", found ":"',
+  '<p /> for': '1:10: expected a value, found end of file',
+  '<p /> for b()': '1:14: expected "in", found end of file',
+  '<p /> for b() in': '1:17: expected all(...) or the name of a snapshot, found end of file',
+  '<p /> for b() in b()': '1:18: expected all(...) or the name of a snapshot, found "b": did you mean all(b(...))?',
+  '<p /> for b() in <p />': '1:18: expected all(...) or the name of a snapshot, found "<"',
+  '<p /> for b() in all b()': '1:22: expected "(", found "b"',
+  '<p /> for b() in all()': '1:22: expected a value, found ")"',
+  '<p /> for b() in all(b()': '1:25: expected ")", found end of file',
+  '<p /> for b() in c for b() in c': '1:20: expected nothing more, found "for"',
   'is(x)': '1:1: expected a value, found the reserved word `is`',
 }
 

@@ -48,7 +48,6 @@ function namesOf(ast: object): string[] {
       if (Array.isArray(x)) x.forEach(walk)
       else if (isObj(x)) {
         if (x.kind === 'id') all.add(x.id as string)
-        else if (x.kind === 'snapshot') all.add(x.name as string)
         Object.values(x).forEach(walk)
       }
     }
@@ -457,7 +456,7 @@ class Compiler {
 
   // `result for d in all(list) where cond`, built for each element's values when it's asked
   comprehension(e: Expr & { kind: 'comp' }, vars: Scope): Query {
-    const list = this.source(e.all, vars)
+    const list = this.source(e.in, vars)
     const { read, node, binders, bind } = this.reading(e.read, list, vars)
     const where = (b: Record<string, unknown>) => e.where.map((c) => this.cond(c, bind(b)))
     const result = (b: Record<string, unknown>) => this.found(e.result, bind(b))
@@ -691,7 +690,7 @@ class Compiler {
   matches(m: MatchesAst, vars: Scope): Matches {
     if (m.kind === 'forRange') return this.numbers(m, vars)
     if (m.kind !== 'for') return this.found(m, vars)
-    const list = this.source(m.all, vars)
+    const list = this.source(m.in, vars)
     const { read, node, binders, bind } = this.reading(m.read, list, vars)
     const where = (b: Record<string, unknown>) => m.where.map((c) => this.cond(c, bind(b)))
     if (this.dry) where(this.standIns(binders))
@@ -761,12 +760,12 @@ class Compiler {
 
   // what a `for` goes through: the elements of all(p) on the page, or a snapshot's
   source(src: Source, s: Scope): Pattern | Query | Snapshot {
-    if (src.kind !== 'snapshot') return this.found(src, s)
-    const v = s.get(src.name)
+    if (src.kind === 'all') return this.found(src.pattern, s)
+    const v = s.get(src.id)
     if (v instanceof Snapshot) return v
-    throw new SpecError(v === undefined && !this.patterns.has(src.name)
-      ? `unknown name \`${src.name}\``
-      : `\`${src.name}\` isn't a snapshot: write all(${src.name}) to go through what matches it now, or make one first with name := all(...)`, src.line)
+    throw new SpecError(v === undefined && !this.patterns.has(src.id)
+      ? `unknown name \`${src.id}\``
+      : `\`${src.id}\` isn't a snapshot: write all(${src.id}) to go through what matches it now, or make one first with name := all(...)`, src.line)
   }
 
   stmt(st: Stmt, s: Scope): Command[] {
@@ -832,7 +831,7 @@ class Compiler {
 
   // `for d in all(p) where cond { ... }`: the body runs for each element, with the values read through `d`
   forIn(st: Stmt & { kind: 'for' }, s: Scope, where: Where): Command[] {
-    const list = this.source(st.all, s)
+    const list = this.source(st.in, s)
     const { read, node, binders, labels, bind } = this.reading(st.read, list, s)
     const fits: Command = { kind: 'assert', cond: { kind: 'fits', node: list, read }, message: `an element in ${list instanceof Snapshot ? list.name : 'all(...)'} doesn't fit ${display(read)}`, where }
     const body = (b: Record<string, unknown>): Command[] => {
