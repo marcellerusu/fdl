@@ -1,8 +1,9 @@
 // Reads the page: which elements match a pattern, and with which values.
 
 import type { Values } from './commands.ts'
-import { readsOf, type Kind, type Pattern, type PNode, type Value } from './pattern.ts'
+import { isWhole, readsOf, type Kind, type Pattern, type PNode, type Value } from './pattern.ts'
 
+const trim = (s: string) => s.trim()
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 const TYPED = ['text', 'search', 'url', 'tel', 'email', 'password', 'number', 'date', 'month', 'week', 'time', 'datetime-local']
@@ -113,7 +114,7 @@ function match(el: Element, node: PNode, known: Values): Values[] {
   const values = { ...known }
   for (const [name, value] of node.attrs) if (!fits(el.getAttribute(name)!, value, values)) return []
   for (const text of node.texts)
-    if (typeof text === 'string' ? !hasText(el, text) : !readsText(el, text.$text, values)) return []
+    if (isWhole(text) ? !readsText(el, text.$text, values) : typeof text === 'string' ? !hasText(el, text, squash) : !hasText(el, text.$exact, trim)) return []
   // a child can be any descendant, and each one that matches is another way
   return node.children.reduce<Values[]>(
     (ways, child) => ways.flatMap((way) => candidates(el, child).flatMap((inner) => match(inner, child, way))),
@@ -157,10 +158,11 @@ function convert(s: string, kind: Kind, cases?: string[]): unknown {
   return n !== undefined && Number.isInteger(n) && n >= 0 ? n : undefined
 }
 
-// whether `text` is the whole text of `el`, or of an element or a piece of text inside it
-function hasText(el: Element, text: string): boolean {
+// whether `text` is the whole text of `el`, or of an element or a piece of text inside it. `clean`: drops the page's
+// spaces that don't count
+function hasText(el: Element, text: string, clean: (s: string) => string): boolean {
   const value = typed(el)
-  if (value !== undefined) return squash(value) === text
-  return squash(el.textContent!) === text || [...el.childNodes].some((n) =>
-    n.nodeType === Node.ELEMENT_NODE ? hasText(n as Element, text) : n.nodeType === Node.TEXT_NODE && squash(n.textContent!) === text)
+  if (value !== undefined) return clean(value) === text
+  return clean(el.textContent!) === text || [...el.childNodes].some((n) =>
+    n.nodeType === Node.ELEMENT_NODE ? hasText(n as Element, text, clean) : n.nodeType === Node.TEXT_NODE && clean(n.textContent!) === text)
 }

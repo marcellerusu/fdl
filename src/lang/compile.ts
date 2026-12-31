@@ -5,7 +5,7 @@
 // (a "dry run", which also enters every `for` body), so mistakes in names,
 // labels, types and expressions are reported before anything runs.
 
-import { display, isVar, readsOf, varsOf, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
+import { display, isVar, isWhole, readsOf, varsOf, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
 import { isKey, isQuery, KEYS, Snapshot, type Behaviour, type DeclaredPattern, type Query, type Values, type Generated, type Invariant, type Command, type Cond, type Matches, type Where } from '../commands.ts'
 import { SpecSyntaxError } from './lexer.ts'
 import { builtinName, parse, type Arg, type Cond as CondAst, type Decl, type Expr, type HtmlPattern, type Matches as MatchesAst, type Param, type Source, type Stmt } from './parser.ts'
@@ -498,15 +498,15 @@ class Compiler {
     for (const c of el.children)
       if (c.kind === 'text_node') texts.push(c.text)
       else if (c.kind === 'str') {
-        const text = c.v.replace(/\s+/g, ' ').trim()
+        const text = c.v.trim()
         if (!text) throw new SpecError(`text in a literal can't be empty`, c.line)
-        texts.push(text)
+        texts.push({ $exact: text })
       } else if (c.kind === 'id' && vars.has(c.id)) {
         if (this.patterns.get(c.id)?.binds.length === 0)
           throw new SpecError(`\`{${c.id}}\` could be the variable or the pattern \`${c.id}\`: rename one of them`, c.line)
         texts.push({ $text: this.attr(vars.get(c.id)!, c.line) as Text['$text'] })
       } else children.push(this.pattern(c, vars))
-    if (texts.length > 1 && texts.some((t) => typeof t !== 'string'))
+    if (texts.length > 1 && texts.some(isWhole))
       throw new SpecError(`a variable is the whole text of <${el.tag ?? 'any'}>, so it can't be mixed with other text`, el.line)
     const self: PNode = { tags: el.tag === null ? [] : [el.tag], attrs: [...attrs], texts, children: [] }
     return product(self, children, (n, child) => ({ ...n, children: [...n.children, child] }))

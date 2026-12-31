@@ -3,7 +3,8 @@
 //   node = { tags, attrs, texts, children }
 //   - tags:     [] means <any>
 //   - attrs:    [name, value] constraints, all must hold
-//   - texts:    a string must be the whole text of the element, or of something inside it;
+//   - texts:    a string must be the whole text of the element, or of something inside it, with several spaces
+//               counting as one. An `$exact` is the same with exactly its spaces between words;
 //               a `$text` (a variable in the spec) is the whole text of the element itself
 //   - children: each must match some descendant (not necessarily a direct child)
 
@@ -21,15 +22,20 @@ export type Present = { $present: true }
 export type Value = string | number | Var | Range | Any | Present
 /** The element's whole text, as a value. Stricter than a string, so what's read is what's found again. */
 export type Text = { $text: Exclude<Value, Range | Present> }
-export type PNode = { tags: string[]; attrs: [string, Value][]; texts: (string | Text)[]; children: PNode[] }
+/** A string in braces, `{"a  b"}`: only the spaces at the ends of the page's text are ignored. */
+export type Exact = { $exact: string }
+export type PNode = { tags: string[]; attrs: [string, Value][]; texts: (string | Exact | Text)[]; children: PNode[] }
 /** `p | q`: the alternatives. An element matches if it matches any of them. Most patterns have one. */
 export type Pattern = PNode[]
 
 export const isVar = (v: unknown): v is Var => typeof v === 'object' && v !== null && '$var' in v
 
+/** A variable's text, not text that's written out. */
+export const isWhole = (t: PNode['texts'][number]): t is Text => typeof t === 'object' && '$text' in t
+
 export const varsOf = (node: PNode): Var[] => [
   ...node.attrs.map(([, v]) => v).filter(isVar),
-  ...node.texts.map((t) => (typeof t === 'string' ? t : t.$text)).filter(isVar),
+  ...node.texts.map((t) => (isWhole(t) ? t.$text : t)).filter(isVar),
   ...node.children.flatMap(varsOf),
 ]
 
@@ -50,9 +56,15 @@ const fmt = (v: Exclude<Value, Present>): string =>
 
 export const display = (p: Pattern): string => p.map(shape).join(' | ')
 
+function shapeOfText(t: PNode['texts'][number]): string {
+  if (typeof t === 'string') return t
+  const v = isWhole(t) ? t.$text : t.$exact
+  return typeof v === 'string' ? `{${fmt(v)}}` : fmt(v)
+}
+
 function shape(node: PNode): string {
   const tag = node.tags.length ? node.tags.join('&') : 'any'
   const attrs = node.attrs.map(([k, v]) => (typeof v === 'object' && '$present' in v ? ` ${k}` : ` ${k}=${fmt(v)}`)).join('')
-  const inside = [...node.texts.map((t) => (typeof t !== 'string' ? (typeof t.$text === 'string' ? `{${fmt(t.$text)}}` : fmt(t.$text)) : t)), ...node.children.map(shape)]
+  const inside = [...node.texts.map(shapeOfText), ...node.children.map(shape)]
   return inside.length ? `<${tag}${attrs}>${inside.join('')}</${tag}>` : `<${tag}${attrs} />`
 }
