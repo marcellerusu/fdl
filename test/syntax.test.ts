@@ -2,8 +2,10 @@
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
+import vm from 'node:vm'
 import fc from 'fast-check'
-import { parseAs } from '../src/lang/parser.ts'
+import { SpecSyntaxError } from '../src/lang/lexer.ts'
+import { parseAs, type Cond, type Decl, type Expr, type Len, type Matches, type Source, type Stmt, type TextNode, type Type } from '../src/lang/parser.ts'
 import * as behaviour from './syntax/behaviour.ts'
 import * as conditions from './syntax/conditions.ts'
 import * as invariant from './syntax/invariant.ts'
@@ -22,7 +24,11 @@ const withoutLines = (x: unknown): unknown =>
 
 const same = (what: What, { in: src, out }: Pair) => assert.deepEqual(withoutLines(parseAs(what, src)), out)
 
+// every case, for the checks over all of them
+const every: { what: What; c: Case }[] = []
+
 const parses = (what: What, cases: Record<string, Case>) => {
+  for (const c of Object.values(cases)) every.push({ what, c })
   for (const [name, c] of Object.entries(cases))
     test(name, () => fc.assert(fc.property(c, (pair) => same(what, pair)), { includeErrorInReport: true }))
 }
@@ -98,4 +104,103 @@ describe('actions, snapshots and behaviour calls', () => {
 describe('behaviours', () => {
   parses('definition', { behaviour: behaviour.behaviour, behaviourWhere: behaviour.behaviourWhere, behaviourEmpty: behaviour.behaviourEmpty })
   fails('definition', behaviour.mistakes)
+})
+
+// ---- over everything --------------------------------------------------------
+
+type Kind = Extract<Type | Expr | TextNode | Source | Matches | Len | Cond | Stmt | Decl, { kind: string }>['kind']
+
+// Every kind of node. A new one has to be added here to typecheck, and then it needs a case.
+const KINDS: Record<Kind, 'has a case' | 'no case'> = {
+  // types and names
+  id: 'has a case',
+  // values
+  num: 'has a case',
+  str: 'has a case',
+  bool: 'has a case',
+  any: 'has a case',
+  case: 'has a case',
+  binary: 'has a case',
+  neg: 'has a case',
+  tuple: 'has a case',
+  // patterns
+  html_pattern: 'has a case',
+  text_node: 'has a case',
+  call: 'has a case',
+  and: 'has a case',
+  or: 'has a case',
+  comp: 'has a case',
+  all: 'has a case',
+  // conditions
+  some: 'has a case',
+  none: 'has a case',
+  compare: 'has a case',
+  len: 'has a case',
+  // statements
+  assert: 'has a case',
+  for: 'has a case',
+  within: 'has a case',
+  match: 'has a case',
+  click: 'has a case',
+  right_click: 'has a case',
+  hover: 'has a case',
+  drag: 'has a case',
+  type: 'has a case',
+  keypress: 'has a case',
+  snapshot: 'has a case',
+  // definitions
+  enum_definition: 'has a case',
+  pattern_definition: 'has a case',
+  invariant_definition: 'has a case',
+  behaviour_definition: 'has a case',
+  // ranges are going to be removed from the language
+  range: 'no case',
+  forRange: 'no case',
+}
+
+const kindsIn = (x: unknown): string[] =>
+  typeof x !== 'object' || x === null ? []
+  : [...('kind' in x ? [x.kind as string] : []), ...Object.values(x).flatMap(kindsIn)]
+
+/** `f()`, or an error if it takes longer than `timeout` ms, even in an endless loop. */
+const limit = vm.createContext({ f: () => {} })
+const inTime = (f: () => unknown, timeout: number) => {
+  limit.f = f
+  return vm.runInContext('f()', limit, { timeout })
+}
+
+/** `src` with a piece of it deleted, doubled or swapped with another, or cut off there. */
+const breakIt = (src: string, how: 'delete' | 'double' | 'swap' | 'cut', at: number, other: number) => {
+  const pieces = src.match(/\w+|\s+|[^\w\s]/g) ?? []
+  if (!pieces.length) return src
+  const [i, j] = [at % pieces.length, other % pieces.length]
+  if (how === 'delete') pieces.splice(i, 1)
+  else if (how === 'double') pieces.splice(i, 0, pieces[i])
+  else if (how === 'swap') [pieces[i], pieces[j]] = [pieces[j], pieces[i]]
+  else pieces.length = i
+  return pieces.join('')
+}
+
+describe('over everything', () => {
+  test('each kind of node has a case', () => {
+    const found = new Set(every.flatMap(({ c }) => fc.sample(c, 5).flatMap((pair) => kindsIn(pair.out))))
+    assert.deepEqual([...found].sort(), Object.keys(KINDS).filter((kind) => KINDS[kind as Kind] === 'has a case').sort())
+  })
+
+  test('broken input gives an AST, or an error with a position in the text', () => {
+    const source = fc.oneof(...every.map(({ what, c }) => c.map((pair) => ({ what, src: pair.in }))))
+    const broken = fc
+      .tuple(source, fc.array(fc.tuple(fc.constantFrom('delete', 'double', 'swap', 'cut'), fc.nat(), fc.nat()), { minLength: 1, maxLength: 3 }))
+      .map(([{ what, src }, breaks]) => ({ what, src: breaks.reduce((src, [how, at, other]) => breakIt(src, how, at, other), src) }))
+    const check = ({ what, src }: { what: What; src: string }) => {
+      try {
+        inTime(() => parseAs(what, src), 1000)
+      } catch (e) {
+        if (!(e instanceof SpecSyntaxError)) throw e
+        const line = src.split('\n')[e.line - 1]
+        assert.ok(line !== undefined && e.col >= 1 && e.col <= line.length + 1, `${e.message}: not in the text`)
+      }
+    }
+    fc.assert(fc.property(broken, check), { numRuns: Number(process.env.BROKEN_RUNS ?? 1000), includeErrorInReport: true })
+  })
 })
