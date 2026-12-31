@@ -156,6 +156,7 @@ describe('compile errors', () => {
     fails(`behaviour b() where some(cell(x: 1..3 | 5)) {}`, /`x` is a nat, got a range/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x | y)) {}`, /this argument needs a label/)
     fails(`behaviour b() where some(<any data-x={1 | 2} />) {}`, /can only be a pattern's argument/)
+    assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y)) { click cell(x: (x | y)) }`))
     fails(`behaviour b() { assert some(for cell(x: a | c) in all(cell())) }`, /each argument is a new name or _/)
     fails(`behaviour c(x: nat) {} behaviour b() { c(x: 1 | 2) }`, /a behaviour argument is one value, not several/)
     // read only when every alternative reads it, as with p | q

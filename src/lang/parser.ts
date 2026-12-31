@@ -19,13 +19,12 @@ export type Expr = Pos &
     | { kind: 'call'; name: string; args: Arg[] }
     | HtmlPattern
     | { kind: 'and'; parts: Expr[] } // p & q
-    | { kind: 'or'; parts: Expr[] } // p | q
-    | { kind: 'oneOf'; parts: Expr[] } // a | b as a pattern's argument: the pattern with each value in turn
+    | { kind: 'or'; parts: Expr[] } // p | q, or as a pattern's argument a | b: the pattern with each value in turn
     | { kind: 'comp'; result: Expr; read: Expr; all: Source; where: Cond[] } // result for read in all(all) where cond
     | { kind: 'tuple'; items: Expr[] } // (a, b): only compared
   )
 
-export type Arg = Pos & { label?: string; value: Expr }
+export type Arg = Pos & { label: string | null; value: Expr } // cell(x: 1), or cell(x) with null
 
 /** What a `for` goes through: `all(p)`, or a snapshot made earlier with `name := all(p)`. */
 export type Source = Expr | (Pos & { kind: 'snapshot'; name: string })
@@ -361,7 +360,7 @@ function parser(src: string) {
       i++
       return { label, value: argValue(), line }
     }
-    return { value: argValue(), line }
+    return { label: null, value: argValue(), line }
   }
 
   // a pattern an action acts on: no comprehension, so `click cell(x, y)` followed by a `for` statement reads as two
@@ -390,7 +389,7 @@ function parser(src: string) {
     if (!is('|')) return first
     const parts = [first]
     while (maybe('|')) parts.push(both())
-    return { kind: 'oneOf', parts, line: first.line }
+    return { kind: 'or', parts, line: first.line }
   }
 
   // `|` binds loosest, then `&`. Both sides have to be patterns.

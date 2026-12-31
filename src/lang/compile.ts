@@ -339,8 +339,6 @@ class Compiler {
         return { pattern: this.comprehension(e, vars) }
       case 'tuple':
         throw new SpecError(`a tuple can only be compared: (a, b) == (c, d)`, e.line)
-      case 'oneOf':
-        throw new SpecError(`several values, a | b, can only be a pattern's argument`, e.line)
     }
   }
 
@@ -390,8 +388,8 @@ class Compiler {
     const sig = `${what}(${params.map((p) => p.id).join(', ')})`
     const given = new Map<string, Arg>()
     for (const a of args) {
-      const punned = a.label === undefined && a.value.kind === 'id' ? a.value.id : undefined
-      if (a.label === undefined && a.value.kind === 'any')
+      const punned = a.label === null && a.value.kind === 'id' ? a.value.id : undefined
+      if (a.label === null && a.value.kind === 'any')
         throw new SpecError(`${sig}: leave out \`_\`. Arguments have no positions, and a parameter with no argument is any value`, a.line)
       const name = a.label ?? punned
       if (name === undefined) throw new SpecError(`${sig}: this argument needs a label, the parameter it's for, e.g. ${params[0]?.id ?? 'x'}: ...`, a.line)
@@ -414,8 +412,8 @@ class Compiler {
     // `state: .init | .closed` is the pattern with each value in turn, as its alternatives: with several, every combination
     let ways = [new Map<string, Val>()]
     for (const { p, a } of this.args(name, d.binds, args, line)) {
-      const values = (a.value.kind === 'oneOf' ? a.value.parts : [a.value]).map((part) => {
-        if (a.value.kind === 'oneOf' && part.kind === 'any') throw new SpecError(`\`_\` is already any value, so it can't be one of several`, part.line)
+      const values = (a.value.kind === 'or' ? a.value.parts : [a.value]).map((part) => {
+        if (a.value.kind === 'or' && part.kind === 'any') throw new SpecError(`\`_\` is already any value, so it can't be one of several`, part.line)
         const v = this.expr(part, vars, p)
         this.check(v, p, part.line, name)
         return v
@@ -491,6 +489,7 @@ class Compiler {
     const attrs = new Map<string, Value>()
     for (const a of el.attrs) {
       if (attrs.has(a.name)) throw new SpecError(`attribute \`${a.name}\` is written twice`, a.line)
+      if (a.value?.kind === 'or') throw new SpecError(`several values, a | b, can only be a pattern's argument`, a.value.line)
       attrs.set(a.name, a.value ? this.attr(this.expr(a.value, vars), a.value.line) : { $present: true })
     }
     const texts: PNode['texts'] = []
@@ -795,7 +794,7 @@ class Compiler {
         const c: Record<string, unknown> = {}
         for (const { p, a } of this.args(st.name, d.binds, st.args, st.line, true)) {
           if (a.value.kind === 'any') throw new SpecError(`a behaviour argument can't be _: pass a value`, a.line)
-          if (a.value.kind === 'oneOf') throw new SpecError(`a behaviour argument is one value, not several (a | b)`, a.line)
+          if (a.value.kind === 'or') throw new SpecError(`a behaviour argument is one value, not several (a | b)`, a.line)
           const v = this.expr(a.value, s, p)
           this.check(v, p, a.line, st.name)
           c[p.id] = v instanceof EnumVal ? v.name : v

@@ -65,8 +65,9 @@ Each one is a commit, with every test passing. Its open questions are settled fi
    - Settled: parentheses aren't in the AST, only the grouping they cause.
 5. **Patterns: combining.** Calls, `&`, `|`, comprehensions. Patterns can now contain patterns, so generation needs
    a depth limit.
-   - Is `|` between values the same node as `|` between patterns? Today they're `oneOf` and `or`.
-   - Does `cell(x)` look different from `cell(x: x)`?
+   - Settled: `|` between values is an `or`, as between patterns.
+   - Settled: `cell(x)` has `label: null`, so it isn't the same as `cell(x: x)`.
+   - What does `in all(p)` look like, and `in cells`?
 6. **Conditions.**
 7. **Invariants.**
 8. **Behaviours.**

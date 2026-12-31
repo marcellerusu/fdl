@@ -52,6 +52,13 @@ describe('literals', () => {
   fails('pattern', patterns.literalMistakes)
 })
 
+describe('calls, & and |', () => {
+  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, and, or, andParens, orParens, joinedChild } = patterns
+  parses('pattern', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, and, or, andParens, orParens, joinedChild })
+  for (const [name, pair] of Object.entries(patterns.order)) test(`${name}: ${pair.in}`, () => same('pattern', pair))
+  fails('pattern', patterns.joinMistakes)
+})
+
 describe('pattern definitions', () => {
   parses('definition', { definition: patterns.definition })
   fails('definition', patterns.mistakes)

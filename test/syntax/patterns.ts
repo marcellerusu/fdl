@@ -109,11 +109,95 @@ export const layout = syntax({ tag, a: words, b: literal, c: words, d: id }, ({ 
   },
 }))
 
-export const html = fc.oneof(literal, literalChild, literalInBraces, severalChildren, layout)
+const html = fc.oneof(literal, literalChild, literalInBraces, severalChildren, layout)
+
+// ---- calls --------------------------------------------------------------------
+
+export const callEmpty = syntax({ name: word }, ({ name }) => ({
+  in: p`${name}()`,
+  out: { kind: 'call', name, args: [] },
+}))
+
+export const callLabel = syntax({ name: word, label: word, value }, ({ name, label, value }) => ({
+  in: p`${name}(${label}: ${value})`,
+  out: { kind: 'call', name, args: [{ label, value: value.out }] },
+}))
+
+// only a variable with its parameter's name can go without a label: compile.ts checks that
+export const callNoLabel = syntax({ name: word, value }, ({ name, value }) => ({
+  in: p`${name}(${value})`,
+  out: { kind: 'call', name, args: [{ label: null, value: value.out }] },
+}))
+
+export const callSeveral = syntax({ name: word, a: value, label: word, b: value, c: value }, ({ name, a, label, b, c }) => ({
+  in: p`${name}(${a}, ${label}: ${b}, ${c},)`,
+  out: {
+    kind: 'call',
+    name,
+    args: [
+      { label: null, value: a.out },
+      { label, value: b.out },
+      { label: null, value: c.out },
+    ],
+  },
+}))
+
+// any one of these values
+export const callOr = syntax({ name: word, label: word, a: value, b: value, c: value }, ({ name, label, a, b, c }) => ({
+  in: p`${name}(${label}: ${a} | ${b} | ${c})`,
+  out: { kind: 'call', name, args: [{ label, value: { kind: 'or', parts: [a.out, b.out, c.out] } }] },
+}))
+
+const one = fc.oneof(id, html, callEmpty, callLabel, callNoLabel, callSeveral, callOr)
+
+// ---- & and | ------------------------------------------------------------------
+
+export const and = syntax({ l: one, r: one }, ({ l, r }) => ({
+  in: p`${l} & ${r}`,
+  out: { kind: 'and', parts: [l.out, r.out] },
+}))
+
+export const or = syntax({ l: one, r: one }, ({ l, r }) => ({
+  in: p`${l} | ${r}`,
+  out: { kind: 'or', parts: [l.out, r.out] },
+}))
+
+const joined = fc.oneof(and, or)
+
+export const andParens = syntax({ l: joined, r: joined }, ({ l, r }) => ({
+  in: p`(${l}) & (${r})`,
+  out: { kind: 'and', parts: [l.out, r.out] },
+}))
+
+export const orParens = syntax({ l: joined, r: joined }, ({ l, r }) => ({
+  in: p`(${l}) | (${r})`,
+  out: { kind: 'or', parts: [l.out, r.out] },
+}))
+
+export const joinedChild = syntax({ tag, child: joined }, ({ tag, child }) => ({
+  in: p`<${tag}>{${child}}</${tag}>`,
+  out: { kind: 'html_pattern', tag, attrs: [], children: [child.out] },
+}))
+
+export const pattern = fc.oneof(one, joined, andParens, orParens, joinedChild)
+
+// ---- which goes first -----------------------------------------------------------
+
+const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ kind: 'id', id }))
+
+export const order = {
+  'one & for several': { in: 'a & b & c', out: { kind: 'and', parts: [a, b, c] } },
+  'one | for several': { in: 'a | b | c', out: { kind: 'or', parts: [a, b, c] } },
+  '& before |, on the left': { in: 'a & b | c', out: { kind: 'or', parts: [{ kind: 'and', parts: [a, b] }, c] } },
+  '& before |, on the right': { in: 'a | b & c', out: { kind: 'or', parts: [a, { kind: 'and', parts: [b, c] }] } },
+  '| in parentheses before &': { in: '(a | b) & c', out: { kind: 'and', parts: [{ kind: 'or', parts: [a, b] }, c] } },
+  '& in parentheses stays apart': { in: 'a & (b & c)', out: { kind: 'and', parts: [a, { kind: 'and', parts: [b, c] }] } },
+  '| in parentheses stays apart': { in: '(a | b) | c', out: { kind: 'or', parts: [{ kind: 'or', parts: [a, b] }, c] } },
+}
 
 // ---- definitions ------------------------------------------------------------
 
-export const definition = syntax({ name: word, arg: word, type, body: html }, ({ name, arg, type, body }) => ({
+export const definition = syntax({ name: word, arg: word, type, body: pattern }, ({ name, arg, type, body }) => ({
   in: p`pattern ${name}(${arg}: ${type}) is ${body}`,
   out: { kind: 'pattern_definition', id: name, binds: [{ id: arg, type: type.out }], body: body.out },
 }))
@@ -139,6 +223,29 @@ export const literalMistakes = {
   '<p>{3}</p>': '1:5: expected a pattern, a string or a variable in {...}, found "3"',
   '<p>{"hi}</p>': '1:5: unterminated string',
   '<p />hi': '1:6: expected nothing more, found "hi"',
+}
+
+export const joinMistakes = {
+  '1': '1:1: expected a pattern, found "1"',
+  '"hi"': '1:1: expected a pattern, found "hi"',
+  '.open': '1:1: expected a pattern, found "."',
+  'a &': '1:4: expected a value, found end of file',
+  'a |': '1:4: expected a value, found end of file',
+  '& a': '1:1: expected a value, found "&"',
+  'a & | b': '1:5: expected a value, found "|"',
+  '1 & a': '1:1: expected a pattern before &',
+  '1 | a': '1:1: expected a pattern before |',
+  'a & 1': '1:5: expected a pattern, found "1"',
+  'a | 1': '1:5: expected a pattern, found "1"',
+  '(a & b': '1:7: expected ")", found end of file',
+  'cell(': '1:6: expected a value, found end of file',
+  'cell(x': '1:7: expected ")", found end of file',
+  'cell(x y)': '1:8: expected ")", found "y"',
+  'cell(,)': '1:6: expected a value, found ","',
+  'cell(x:)': '1:8: expected a value, found ")"',
+  'cell(x: 1 |)': '1:12: expected a value, found ")"',
+  'cell(1: x)': '1:7: expected ")", found ":"',
+  'is(x)': '1:1: expected a value, found the reserved word `is`',
 }
 
 export const mistakes = {
