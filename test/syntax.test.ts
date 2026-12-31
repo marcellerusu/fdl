@@ -5,8 +5,9 @@ import { describe, test } from 'node:test'
 import fc from 'fast-check'
 import { parseAs } from '../src/lang/parser.ts'
 import * as patterns from './syntax/patterns.ts'
-import type { Case } from './syntax/syntax.ts'
+import type { Case, Pair } from './syntax/syntax.ts'
 import * as types from './syntax/types.ts'
+import * as values from './syntax/values.ts'
 
 type What = Parameters<typeof parseAs>[0]
 
@@ -16,9 +17,11 @@ const withoutLines = (x: unknown): unknown =>
   : typeof x === 'object' && x !== null ? Object.fromEntries(Object.entries(x).filter(([key]) => key !== 'line').map(([key, v]) => [key, withoutLines(v)]))
   : x
 
+const same = (what: What, { in: src, out }: Pair) => assert.deepEqual(withoutLines(parseAs(what, src)), out)
+
 const parses = (what: What, cases: Record<string, Case>) => {
   for (const [name, c] of Object.entries(cases))
-    test(name, () => fc.assert(fc.property(c, (pair) => assert.deepEqual(withoutLines(parseAs(what, pair.in)), pair.out)), { includeErrorInReport: true }))
+    test(name, () => fc.assert(fc.property(c, (pair) => same(what, pair)), { includeErrorInReport: true }))
 }
 
 const fails = (what: What, mistakes: Record<string, string>) => {
@@ -32,13 +35,20 @@ describe('enum definitions', () => {
   fails('definition', types.mistakes)
 })
 
-describe('patterns', () => parses('pattern', { id: patterns.id }))
+describe('values', () => {
+  const { id, whole, decimal, string, escapes, yes, no, any, enumCase, enumCaseShort } = values
+  const { plus, minus, times, negative, pair, triple, parens, parensInside } = values
+  parses('value', { id, whole, decimal, string, escapes, yes, no, any, enumCase, enumCaseShort })
+  parses('value', { plus, minus, times, negative, pair, triple, parens, parensInside })
+  for (const [name, pair] of Object.entries(values.order)) test(`${name}: ${pair.in}`, () => same('value', pair))
+  fails('value', values.mistakes)
+})
 
 describe('literals', () => {
   const { anyTag, tagged, closed, attrPresent, attrString, attrValue, attrSeveral } = patterns
-  const { textChild, stringChild, stringEscapes, idChild, literalChild, literalInBraces, severalChildren, layout } = patterns
+  const { textChild, stringChild, idChild, literalChild, literalInBraces, severalChildren, layout } = patterns
   parses('pattern', { anyTag, tagged, closed, attrPresent, attrString, attrValue, attrSeveral })
-  parses('pattern', { textChild, stringChild, stringEscapes, idChild, literalChild, literalInBraces, severalChildren, layout })
+  parses('pattern', { textChild, stringChild, idChild, literalChild, literalInBraces, severalChildren, layout })
   fails('pattern', patterns.literalMistakes)
 })
 

@@ -1,22 +1,13 @@
 import fc from 'fast-check'
 import { p, syntax, word } from './syntax.ts'
 import { type } from './types.ts'
-
-// ---- patterns ---------------------------------------------------------------
-
-// a variable, or a pattern with no parameters: the parser can't tell which
-export const id = syntax({ name: word }, ({ name }) => ({
-  in: name,
-  out: { kind: 'id', id: name },
-}))
+import { chars, id, value } from './values.ts'
 
 // ---- literals ---------------------------------------------------------------
 
 // tags and attributes are the page's words: they can have dashes, and be reserved words
 const tag = fc.stringMatching(/^[a-z][a-z0-9-]{0,7}$/).filter((name) => name !== 'any')
 const attr = fc.oneof(fc.stringMatching(/^[a-z][a-z0-9-]{0,7}$/), fc.constantFrom('for', 'type'))
-// what goes between quotes without escaping it
-const chars = fc.stringMatching(/^[^"\\\n]{0,8}$/)
 const words = fc.array(fc.stringMatching(/^[^\s<{]{1,6}$/), { minLength: 1, maxLength: 3 }).map((words) => words.join(' '))
 
 export const anyTag = syntax({}, () => ({
@@ -45,12 +36,12 @@ export const attrString = syntax({ tag, attr, chars }, ({ tag, attr, chars }) =>
   out: { kind: 'html_pattern', tag, attrs: [{ name: attr, value: { kind: 'str', v: chars } }], children: [] },
 }))
 
-export const attrValue = syntax({ tag, attr, value: id }, ({ tag, attr, value }) => ({
+export const attrValue = syntax({ tag, attr, value }, ({ tag, attr, value }) => ({
   in: p`<${tag} ${attr}={${value}} />`,
   out: { kind: 'html_pattern', tag, attrs: [{ name: attr, value: value.out }], children: [] },
 }))
 
-export const attrSeveral = syntax({ tag, a: attr, b: attr, c: attr, chars, value: id }, ({ tag, a, b, c, chars, value }) => ({
+export const attrSeveral = syntax({ tag, a: attr, b: attr, c: attr, chars, value }, ({ tag, a, b, c, chars, value }) => ({
   in: p`<${tag} ${a} ${b}="${chars}" ${c}={${value}}></${tag}>`,
   out: {
     kind: 'html_pattern',
@@ -74,17 +65,12 @@ export const stringChild = syntax({ tag, chars }, ({ tag, chars }) => ({
   out: { kind: 'html_pattern', tag, attrs: [], children: [{ kind: 'str', v: chars }] },
 }))
 
-export const stringEscapes = syntax({}, () => ({
-  in: String.raw`<p>{"say \"hi\" \\ there"}</p>`,
-  out: { kind: 'html_pattern', tag: 'p', attrs: [], children: [{ kind: 'str', v: String.raw`say "hi" \ there` }] },
-}))
-
 export const idChild = syntax({ tag, child: id }, ({ tag, child }) => ({
   in: p`<${tag}>{${child}}</${tag}>`,
   out: { kind: 'html_pattern', tag, attrs: [], children: [child.out] },
 }))
 
-const literal = fc.oneof(anyTag, tagged, closed, attrPresent, attrString, attrValue, attrSeveral, textChild, stringChild, stringEscapes, idChild)
+const literal = fc.oneof(anyTag, tagged, closed, attrPresent, attrString, attrValue, attrSeveral, textChild, stringChild, idChild)
 
 export const literalChild = syntax({ tag, child: literal }, ({ tag, child }) => ({
   in: p`<${tag}>${child}</${tag}>`,

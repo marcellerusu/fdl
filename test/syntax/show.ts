@@ -5,10 +5,12 @@ import fc from 'fast-check'
 import * as patterns from './patterns.ts'
 import type { Case } from './syntax.ts'
 import * as types from './types.ts'
+import * as values from './values.ts'
 
 const { mistakes: _, ...typeCases } = types
 const { mistakes: __, literalMistakes: ___, ...patternCases } = patterns
-const cases: Record<string, Case> = { ...typeCases, ...patternCases }
+const { mistakes: ____, order: _____, chars: ______, ...valueCases } = values
+const cases: Record<string, Case> = { ...typeCases, ...valueCases, ...patternCases }
 
 const [name, count = '1'] = process.argv.slice(2)
 if (!Object.hasOwn(cases, name ?? '') || !(Number(count) >= 1)) {

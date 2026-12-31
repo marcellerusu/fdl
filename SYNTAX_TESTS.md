@@ -28,7 +28,8 @@ export const definition = syntax({ name: word, arg: word, type, body: html }, ({
     test/syntax/syntax.ts       syntax(), p, word
     test/syntax/show.ts         prints samples of a case
     test/syntax/types.ts        builtins, user-defined types, enum definitions
-    test/syntax/patterns.ts     literals, values, calls, &, |, comprehensions
+    test/syntax/values.ts       names, numbers, strings, bools, _, enum cases, arithmetic, tuples
+    test/syntax/patterns.ts     literals, calls, &, |, comprehensions
     test/syntax/conditions.ts   some, none, len, comparisons, for, and
     test/syntax/invariant.ts    the definition, assert, for, within, match
     test/syntax/behaviour.ts    the definition, actions, snapshots, calls
@@ -37,7 +38,7 @@ The case files aren't tests themselves: they import each other's cases, and impo
 
 ## Changes to the parser
 
-- `parseAs(what, src)`, next to `parse`: `type`, `pattern` or `definition`, then `condition` and `statement` with
+- `parseAs(what, src)`, next to `parse`: `type`, `value`, `pattern` or `definition`, then `condition` and `statement` with
   their slices. It fails if anything is left over.
 - The reserved words are exported, so `word` never makes one.
 - Node shapes change one slice at a time. `compile.ts` is the only code that reads the AST, so it changes in the
@@ -61,7 +62,7 @@ Each one is a commit, with every test passing. Its open questions are settled fi
      and matches any between words, as before. The runner changed for this in its own commit.
    - Settled: an attribute with no value has `value: null`, as `tag: null` is any tag.
 4. **Patterns: values.** Numbers, strings, bools, `_`, enum cases, arithmetic, tuples.
-   - Are parentheses in the AST, or only the grouping they cause?
+   - Settled: parentheses aren't in the AST, only the grouping they cause.
 5. **Patterns: combining.** Calls, `&`, `|`, comprehensions. Patterns can now contain patterns, so generation needs
    a depth limit.
    - Is `|` between values the same node as `|` between patterns? Today they're `oneOf` and `or`.

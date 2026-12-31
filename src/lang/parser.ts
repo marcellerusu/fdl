@@ -12,7 +12,7 @@ export type Expr = Pos &
     | { kind: 'bool'; v: boolean }
     | { kind: 'any' } // _
     | { kind: 'id'; id: string } // a variable, or a pattern with no parameters: compile.ts finds out which
-    | { kind: 'case'; type?: string; name: string } // .open or State.open
+    | { kind: 'case'; type: string | null; name: string } // State.open, or .open with null
     | { kind: 'binary'; op: '+' | '-' | '*'; l: Expr; r: Expr }
     | { kind: 'neg'; e: Expr }
     | { kind: 'range'; lo: Expr; hi: Expr; inclusive: boolean } // lo..hi or lo..=hi
@@ -103,7 +103,7 @@ export function parse(src: string): Decl[] {
 }
 
 /** One piece of syntax and nothing after it, for the tests to look at it on its own. */
-export function parseAs(what: 'type' | 'pattern' | 'definition', src: string): Type | Expr | Decl {
+export function parseAs(what: 'type' | 'value' | 'pattern' | 'definition', src: string): Type | Expr | Decl {
   const p = parser(src)
   const out = p[what]()
   p.end()
@@ -474,7 +474,7 @@ function parser(src: string) {
       if (items.length < 2) err(`a tuple has at least two values: (a, b)`, t)
       return { kind: 'tuple', items, line }
     }
-    if (maybe('.')) return { kind: 'case', name: ident('an enum case'), line }
+    if (maybe('.')) return { kind: 'case', type: null, name: ident('an enum case'), line }
     if (t.t === 'ident') {
       i++
       const name = t.v as string
@@ -548,6 +548,7 @@ function parser(src: string) {
   const atEnd = () => peek().t === 'eof'
   return {
     type,
+    value: expr,
     pattern: () => patternOnly(expr),
     definition: decl,
     atEnd,
