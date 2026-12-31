@@ -3,8 +3,8 @@
 //   node = { tags, attrs, texts, children }
 //   - tags:     [] means <any>
 //   - attrs:    [name, value] constraints, all must hold
-//   - texts:    a string must be the whole text of the element, or of something inside it, with several spaces
-//               counting as one. An `$exact` is the same with exactly its spaces between words;
+//   - texts:    a string must be the whole text of the element, or of something inside it, ignoring the spaces
+//               around it and counting several as one. An `$exact` is the same, ignoring nothing;
 //               a `$text` (a variable in the spec) is the whole text of the element itself
 //   - children: each must match some descendant (not necessarily a direct child)
 
@@ -22,7 +22,7 @@ export type Present = { $present: true }
 export type Value = string | number | Var | Range | Any | Present
 /** The element's whole text, as a value. Stricter than a string, so what's read is what's found again. */
 export type Text = { $text: Exclude<Value, Range | Present> }
-/** A string in braces, `{"a  b"}`: only the spaces at the ends of the page's text are ignored. */
+/** A string in braces, `{" a  b"}`: the page's text is exactly this. */
 export type Exact = { $exact: string }
 export type PNode = { tags: string[]; attrs: [string, Value][]; texts: (string | Exact | Text)[]; children: PNode[] }
 /** `p | q`: the alternatives. An element matches if it matches any of them. Most patterns have one. */

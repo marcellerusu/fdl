@@ -57,9 +57,8 @@ Each one is a commit, with every test passing. Its open questions are settled fi
    - Settled: a `text_node` has no whitespace at its ends, and whitespace alone makes no node. Between words it can
      only have one space. More is an error: "text can only have one space between words: for exact spaces, use a
      string, {"Buy    milk"}", or for a line break, "...: put it on one line".
-   - Settled: a `str` matches the page's whole text with exactly its spaces between words, ignoring the page's
-     whitespace at the ends. A `text_node` matches any whitespace between words, as today. The runner changes for
-     this in its own commit.
+   - Settled: a `str` matches the page's text exactly, ignoring no whitespace. A `text_node` ignores it around the text
+     and matches any between words, as before. The runner changed for this in its own commit.
    - Settled: an attribute with no value has `value: null`, as `tag: null` is any tag.
 4. **Patterns: values.** Numbers, strings, bools, `_`, enum cases, arithmetic, tuples.
    - Are parentheses in the AST, or only the grouping they cause?

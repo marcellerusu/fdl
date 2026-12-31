@@ -180,8 +180,8 @@ A JSX-like literal is **data**: a description of one element.
     `<button><b>Save</b> (3)</button>`, but not `<button>Save as</button>`.
   - It's written with one space between words. More than one, or a line break, is an error.
   - Text containing `{` or `<` goes in a string: `<p>{"a < b"}</p>`.
-  - A string has exactly its spaces: `<p>{"a  b"}</p>` matches `a  b` on the page, not `a b`. Spaces and line breaks
-    around it still don't matter.
+  - A string matches exactly, with no spaces or line breaks ignored: `<p>{" a  b"}</p>` matches `<p> a  b</p>` but
+    not `<p>a b</p>`, and `<p>{"a < b"}</p>` doesn't match if there's a line break before the `a`.
 
 #### Variables as text
 

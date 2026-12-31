@@ -128,7 +128,8 @@ describe('compile errors', () => {
     fails(`pattern p is <a>{3}</a>`, /expected a pattern, a string or a variable in {...}, found "3"/)
     fails(`pattern p is <a>\n<b>text`, /<b> is never closed/)
     fails(`pattern p is <my-a></my-b>`, /expected <\/my-a>, found <\/my-b>/)
-    fails(`behaviour b() { assert some(<a>{" "}</a>) }`, /can't be empty/)
+    fails(`behaviour b() { assert some(<a>{""}</a>) }`, /can't be empty/)
+    assert.doesNotThrow(() => compile(`behaviour b() { assert some(<a>{" "}</a>) }`))
   })
 
   test('& needs patterns that can match one element', () => {

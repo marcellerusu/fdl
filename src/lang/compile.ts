@@ -498,9 +498,8 @@ class Compiler {
     for (const c of el.children)
       if (c.kind === 'text_node') texts.push(c.text)
       else if (c.kind === 'str') {
-        const text = c.v.trim()
-        if (!text) throw new SpecError(`text in a literal can't be empty`, c.line)
-        texts.push({ $exact: text })
+        if (!c.v) throw new SpecError(`text in a literal can't be empty`, c.line)
+        texts.push({ $exact: c.v })
       } else if (c.kind === 'id' && vars.has(c.id)) {
         if (this.patterns.get(c.id)?.binds.length === 0)
           throw new SpecError(`\`{${c.id}}\` could be the variable or the pattern \`${c.id}\`: rename one of them`, c.line)

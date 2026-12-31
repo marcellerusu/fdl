@@ -71,14 +71,18 @@ describe('patterns', () => {
     for (const inside of ['Save as', 'save', 'Unsaved', '']) await holds(`<button>${inside}</button>`, { no: ['some(<button>Save</button>)'] })
   })
 
-  test('a string as text has exactly its spaces between words, whatever is around the text', async () => {
-    const four = 'some(<p>{"Buy    milk"}</p>)', one = 'some(<p>{"Buy milk"}</p>)', text = 'some(<p>Buy milk</p>)'
-    for (const inside of ['Buy    milk', '\n  Buy    milk\n', '<b>Buy    milk</b> (3)', 'Buy  <b>  milk</b>', '<input value=" Buy    milk ">'])
-      await holds(`<p>${inside}</p>`, { yes: [four, text], no: [one] })
-    for (const inside of ['Buy milk', '\n  Buy milk\n', '<i></i> Buy milk']) await holds(`<p>${inside}</p>`, { yes: [one, text], no: [four] })
-    await holds(`<p>Buy\n milk</p>`, { yes: [text], no: [one, four] })
-    await holds(`<p>\n a &lt; b\n</p><i>a &lt; b c</i>`, { yes: ['some(<p>{"a < b"}</p>)'], no: ['some(<i>{"a < b"}</i>)'] })
-    await expect(/<p>\{"Buy    milk"\}<\/p>/, '<p>Buy milk</p>', `behaviour b() { click <p>{"Buy    milk"}</p> }`)
+  test('a string as text matches exactly, spaces and line breaks too', async () => {
+    const strings = ['Buy milk', 'Buy    milk', ' Buy milk '].map((s) => `some(<p>{"${s}"}</p>)`)
+    const [one, four, ends] = strings
+    const only = (inside: string, yes: string[]) =>
+      holds(`<p>${inside}</p>`, { yes: ['some(<p>Buy milk</p>)', ...yes], no: strings.filter((s) => !yes.includes(s)) })
+    for (const inside of ['Buy milk', 'Buy <b>milk</b>', '<b>Buy milk</b> (3)', '<i></i>Buy milk<i></i>!', '<input value="Buy milk">']) await only(inside, [one])
+    for (const inside of ['Buy    milk', 'Buy  <b>  milk</b>', '<input value="Buy    milk">']) await only(inside, [four])
+    for (const inside of [' Buy milk ', ' <b>Buy milk </b>', '<input value=" Buy milk ">']) await only(inside, [ends])
+    for (const inside of ['\n  Buy milk\n', 'Buy\nmilk', ' Buy milk', '  Buy milk ']) await only(inside, [])
+    await holds(`<p> </p><i></i>`, { yes: ['some(<p>{" "}</p>)'], no: ['some(<i>{" "}</i>)'] })
+    await holds(`<p>a &lt; b</p><i>a &lt; b c</i>`, { yes: ['some(<p>{"a < b"}</p>)'], no: ['some(<i>{"a < b"}</i>)'] })
+    await expect(/<p>\{" Buy  milk"\}<\/p>/, '<p>Buy milk</p>', `behaviour b() { click <p>{" Buy  milk"}</p> }`)
   })
 
   test('numbers compare as numbers', async () => {
