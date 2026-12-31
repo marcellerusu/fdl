@@ -73,19 +73,19 @@ export type Stmt = Pos &
     | { kind: 'drag'; pattern: Expr; to: Expr }
     | { kind: 'type'; text: Expr; pattern: Expr } // text: a string literal, or a name
     | { kind: 'keypress'; key: string }
-    | { kind: 'assert'; conds: Cond[] }
+    | { kind: 'assert'; conditions: Cond[] }
     | { kind: 'for'; read: Expr; in: Source; where: Cond[]; body: Stmt[] } // for read in all(p), or in a snapshot
     | { kind: 'let'; name: string; all: Expr } // name := all(all): the elements as they are now
     | { kind: 'within'; pattern: Expr; body: Stmt[] }
     | { kind: 'call'; name: string; args: Arg[] }
-    | { kind: 'match'; name: string; arms: (Pos & { name: string; body: Stmt[] })[] }
+    | { kind: 'match'; value: Pos & { kind: 'id'; id: string }; arms: (Pos & { case: string; body: Stmt[] })[] }
   )
 
 export type Decl = Pos &
   (
     | { kind: 'enum_definition'; id: string; cases: string[] }
     | { kind: 'pattern_definition'; id: string; binds: Param[]; body: Expr }
-    | { kind: 'behaviour' | 'invariant'; id: string; binds: Param[]; where: Cond[]; body: Stmt[] }
+    | { kind: 'behaviour' | 'invariant_definition'; id: string; binds: Param[]; where: Cond[]; body: Stmt[] }
   )
 
 // Words with a meaning in the language, so nothing can be named after them. Tags and
@@ -104,7 +104,7 @@ export function parse(src: string): Decl[] {
 }
 
 /** One piece of syntax and nothing after it, for the tests to look at it on its own. */
-export function parseAs(what: 'type' | 'value' | 'pattern' | 'condition' | 'definition', src: string): Type | Expr | Cond | Decl {
+export function parseAs(what: 'type' | 'value' | 'pattern' | 'condition' | 'statement' | 'definition', src: string): Type | Expr | Cond | Stmt | Decl {
   const p = parser(src)
   const out = p[what]()
   p.end()
@@ -169,7 +169,7 @@ function parser(src: string) {
       return { kind: 'pattern_definition', id: name, binds: ps, body: patternOnly(expr), line }
     }
     if (is('behaviour') || is('invariant')) {
-      const kind = toks[i++].v as 'behaviour' | 'invariant'
+      const kind = toks[i++].v === 'behaviour' ? 'behaviour' : 'invariant_definition'
       const name = newName(kind === 'behaviour' ? 'a behaviour name' : 'an invariant name')
       eat('(')
       const ps = list(')', param)
@@ -322,19 +322,20 @@ function parser(src: string) {
       i++
       return { kind: 'keypress', key: ident('a key'), line }
     }
-    if (maybe('assert')) return { kind: 'assert', conds: conds(), line }
+    if (maybe('assert')) return { kind: 'assert', conditions: conds(), line }
     if (maybe('for')) return { kind: 'for', ...forHead(), body: block(), line }
-    if (maybe('within')) return { kind: 'within', pattern: target(), body: block(), line }
+    if (maybe('within')) return { kind: 'within', pattern: beforeFor(() => patternOnly(expr)), body: block(), line }
     if (maybe('match')) {
-      const name = newName('the name of an enum value')
+      const { line: at } = peek()
+      const value = { kind: 'id' as const, id: newName('the name of an enum value'), line: at }
       const arms: (Stmt & { kind: 'match' })['arms'] = []
       eat('{')
       while (!maybe('}')) {
         const line = peek().line
         if (!maybe('.')) err(`expected a case, e.g. .open { ... }, found ${show(peek())}`)
-        arms.push({ name: ident('an enum case'), body: block(), line })
+        arms.push({ case: ident('an enum case'), body: block(), line })
       }
-      return { kind: 'match', name, arms, line }
+      return { kind: 'match', value, arms, line }
     }
     if (t.t === 'ident' && is(':=', 1)) {
       const name = newName('a name')
@@ -559,6 +560,7 @@ function parser(src: string) {
     value: expr,
     pattern: () => patternOnly(expr),
     condition: cond,
+    statement: stmt,
     definition: decl,
     atEnd,
     end: () => {

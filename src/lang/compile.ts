@@ -64,7 +64,7 @@ const keyOf = (ast: object, vars: Map<string, Val>) => `${idOf(ast)} ${JSON.stri
 
 type EnumDecl = Decl & { kind: 'enum_definition' }
 type PatternDecl = Decl & { kind: 'pattern_definition' }
-type BehaviourDecl = Decl & { kind: 'behaviour' | 'invariant' }
+type BehaviourDecl = Decl & { kind: 'behaviour' | 'invariant_definition' }
 
 /**
  * What a spec declares, by name: the runner runs the behaviours and checks the invariants as it goes. The patterns are
@@ -135,7 +135,7 @@ class Compiler {
     }
     this.checkRecursion()
     for (const d of this.decls.values())
-      if (d.kind === 'invariant') this.invariants.set(d.id, this.invariant(d))
+      if (d.kind === 'invariant_definition') this.invariants.set(d.id, this.invariant(d))
       else this.behaviours.set(d.id, this.behaviour(d))
     this.dry = true
     for (const d of this.decls.values()) {
@@ -407,7 +407,7 @@ class Compiler {
 
   call(name: string, args: Arg[], vars: Map<string, Val>, line: number): Pattern | Query {
     const d = this.patterns.get(name)
-    if (!d) throw new SpecError(this.decls.has(name) ? `\`${name}\` is ${this.decls.get(name)!.kind === 'invariant' ? 'an invariant' : 'a behaviour'}, not a pattern` : `unknown pattern \`${name}\``, line)
+    if (!d) throw new SpecError(this.decls.has(name) ? `\`${name}\` is ${this.decls.get(name)!.kind === 'invariant_definition' ? 'an invariant' : 'a behaviour'}, not a pattern` : `unknown pattern \`${name}\``, line)
     // `state: .init | .closed` is the pattern with each value in turn, as its alternatives: with several, every combination
     let ways = [new Map<string, Val>()]
     for (const { p, a } of this.args(name, d.binds, args, line)) {
@@ -575,13 +575,13 @@ class Compiler {
     }
     // one that none of them reads is an input: the runner tries each case of an enum, and
     // generates a value of any other type. (an invariant is about the page, so it has no inputs)
-    const inputs = d.kind === 'invariant' ? [] : d.binds.filter((p) => !somes.some((s) => s.read.has(p.id)))
+    const inputs = d.kind === 'invariant_definition' ? [] : d.binds.filter((p) => !somes.some((s) => s.read.has(p.id)))
     const fromPage = d.binds.filter((p) => !inputs.includes(p))
     // the first one that reads every other parameter lists the candidates
     const found = somes.find((s) => fromPage.every((p) => s.read.has(p.id)))
     if (fromPage.length && !found)
       throw new SpecError(
-        `${d.kind} \`${d.id}\` needs a \`where some(...)\` whose pattern takes every parameter (${fromPage.map((p) => p.id).join(', ')}) straight into an attribute or text, so the runner can find values on the page`,
+        `${d.kind === 'behaviour' ? 'behaviour' : 'invariant'} \`${d.id}\` needs a \`where some(...)\` whose pattern takes every parameter (${fromPage.map((p) => p.id).join(', ')}) straight into an attribute or text, so the runner can find values on the page`,
         d.line,
       )
 
@@ -787,10 +787,10 @@ class Compiler {
         if (!isKey(st.key)) throw new SpecError(`unknown key \`.${st.key}\`: the keys are ${Object.keys(KEYS).map((k) => `.${k}`).join(', ')}`, st.line)
         return [{ kind: 'keypress', key: st.key, where }]
       case 'assert':
-        return st.conds.map((c) => ({ kind: 'assert', cond: this.cond(c, s), message: 'assert failed', where }))
+        return st.conditions.map((c) => ({ kind: 'assert', cond: this.cond(c, s), message: 'assert failed', where }))
       case 'call': {
         const d = this.decls.get(st.name)
-        if (d?.kind === 'invariant') throw new SpecError(`\`${st.name}\` is an invariant: it's checked after every action, not called`, st.line)
+        if (d?.kind === 'invariant_definition') throw new SpecError(`\`${st.name}\` is an invariant: it's checked after every action, not called`, st.line)
         const b = this.behaviours.get(st.name)
         if (!d || !b) throw new SpecError(this.patterns.has(st.name) ? `\`${st.name}\` is a pattern: use it in click, some(...) or none(...)` : `unknown behaviour \`${st.name}\``, st.line)
         const c: Record<string, unknown> = {}
@@ -817,19 +817,19 @@ class Compiler {
   // The value is known by the time a body is built, so only the block for its case
   // becomes commands. The dry run builds all of them, to check them.
   match(st: Stmt & { kind: 'match' }, s: Scope): Command[] {
-    const v = this.expr({ kind: 'id', id: st.name, line: st.line }, s)
-    if (!(v instanceof EnumVal)) throw new SpecError(`match needs an enum value, \`${st.name}\` is ${this.describe(v)}`, st.line)
+    const v = this.expr(st.value, s)
+    if (!(v instanceof EnumVal)) throw new SpecError(`match needs an enum value, \`${st.value.id}\` is ${this.describe(v)}`, st.line)
     const { cases } = this.enums.get(v.type)!
     const seen = new Set<string>()
     for (const arm of st.arms) {
-      if (!cases.includes(arm.name)) throw new SpecError(`\`${v.type}\` has no case \`${arm.name}\` (cases: ${cases.join(', ')})`, arm.line)
-      if (seen.has(arm.name)) throw new SpecError(`match has \`.${arm.name}\` twice`, arm.line)
-      seen.add(arm.name)
+      if (!cases.includes(arm.case)) throw new SpecError(`\`${v.type}\` has no case \`${arm.case}\` (cases: ${cases.join(', ')})`, arm.line)
+      if (seen.has(arm.case)) throw new SpecError(`match has \`.${arm.case}\` twice`, arm.line)
+      seen.add(arm.case)
     }
     const missing = cases.filter((c) => !seen.has(c))
     if (missing.length) throw new SpecError(`match needs a block for every case of \`${v.type}\`, missing ${missing.map((c) => `.${c}`).join(', ')}`, st.line)
     if (this.dry) for (const arm of st.arms) this.block(arm.body, s)
-    return this.block(st.arms.find((arm) => arm.name === v.name)!.body, s)
+    return this.block(st.arms.find((arm) => arm.case === v.name)!.body, s)
   }
 
   // `for d in all(p) where cond { ... }`: the body runs for each element, with the values read through `d`

@@ -289,7 +289,7 @@ describe('compile errors', () => {
     assert.doesNotThrow(() => compile(`pattern form is <form /> behaviour b() { within form { click <b /> } within form & <any id="a" /> {} }`))
     fails(`behaviour b() { within { click <b /> } }`, /expected a value, found "{"/)
     fails(`behaviour b() { within <p /> click <b /> }`, /expected "{", found "click"/)
-    fails(`behaviour b() { within 3 {} }`, /expected a pattern, got 3/)
+    fails(`behaviour b() { within 3 {} }`, /expected a pattern, found "3"/)
     // mistakes inside are found
     fails(`behaviour b() { within <p /> { click cell(x: z) } }`, /unknown name `z`/)
   })

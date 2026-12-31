@@ -38,8 +38,7 @@ The case files aren't tests themselves: they import each other's cases, and impo
 
 ## Changes to the parser
 
-- `parseAs(what, src)`, next to `parse`: `type`, `value`, `pattern`, `condition` or `definition`, then
-  `statement` with its slice. It fails if anything is left over.
+- `parseAs(what, src)`, next to `parse`: `type`, `value`, `pattern`, `condition`, `statement` or `definition`. It fails if anything is left over.
 - The reserved words are exported, so `word` never makes one.
 - Node shapes change one slice at a time. `compile.ts` is the only code that reads the AST, so it changes in the
   same commit.
@@ -70,7 +69,9 @@ Each one is a commit, with every test passing. Its open questions are settled fi
    - Settled: what a `for` goes through is its `in`: `{ kind: 'all', pattern }`, or an `id` for a snapshot.
 6. **Conditions.** Also a comprehension's `where`.
    - Settled: `len(p) == 3` is a `compare`, with a `len` node for `len(p)`.
-7. **Invariants.**
+7. **Invariants.** And the statements that only check, which a behaviour has too.
+   - Settled: `invariant_definition`, and later `behaviour_definition`. `match` has its variable as an `id`, its arms
+     have a `case`, and an `assert` has `conditions`.
 8. **Behaviours.**
 9. **Checks over everything.**
    - Each node kind has a case. The list of kinds is typed, so adding one to the AST without listing it doesn't

@@ -180,6 +180,9 @@ export const joinedChild = syntax({ tag, child: joined }, ({ tag, child }) => ({
   out: { kind: 'html_pattern', tag, attrs: [], children: [child.out] },
 }))
 
+// one pattern or several joined, with no for: what an action or a within can have
+export const alone = fc.oneof(one, joined, andParens, orParens, joinedChild)
+
 // ---- for ----------------------------------------------------------------------
 
 export const forAll = syntax({ result: fc.oneof(html, call), read: call, all: joined }, ({ result, read, all }) => ({
@@ -203,7 +206,7 @@ export const forInside = syntax({ result: call, read: call, all: forAll }, ({ re
   out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'all', pattern: all.out }, where: [] },
 }))
 
-export const pattern = fc.oneof(one, joined, andParens, orParens, joinedChild, forAll, forName, forParens, forInside)
+export const pattern = fc.oneof(alone, forAll, forName, forParens, forInside)
 
 // ---- which goes first -----------------------------------------------------------
 
@@ -235,6 +238,29 @@ export const order = {
 export const definition = syntax({ name: word, arg: word, type, body: pattern }, ({ name, arg, type, body }) => ({
   in: p`pattern ${name}(${arg}: ${type}) is ${body}`,
   out: { kind: 'pattern_definition', id: name, binds: [{ id: arg, type: type.out }], body: body.out },
+}))
+
+export const definitionConstant = syntax({ name: word, body: pattern }, ({ name, body }) => ({
+  in: p`pattern ${name} is ${body}`,
+  out: { kind: 'pattern_definition', id: name, binds: [], body: body.out },
+}))
+
+export const definitionEmpty = syntax({ name: word, body: pattern }, ({ name, body }) => ({
+  in: p`pattern ${name}() is ${body}`,
+  out: { kind: 'pattern_definition', id: name, binds: [], body: body.out },
+}))
+
+export const definitionSeveral = syntax({ name: word, x: word, xType: type, y: word, yType: type, body: pattern }, ({ name, x, xType, y, yType, body }) => ({
+  in: p`pattern ${name}(${x}: ${xType}, ${y}: ${yType},) is ${body}`,
+  out: {
+    kind: 'pattern_definition',
+    id: name,
+    binds: [
+      { id: x, type: xType.out },
+      { id: y, type: yType.out },
+    ],
+    body: body.out,
+  },
 }))
 
 // ---- mistakes ---------------------------------------------------------------

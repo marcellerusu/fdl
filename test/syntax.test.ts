@@ -5,6 +5,7 @@ import { describe, test } from 'node:test'
 import fc from 'fast-check'
 import { parseAs } from '../src/lang/parser.ts'
 import * as conditions from './syntax/conditions.ts'
+import * as invariant from './syntax/invariant.ts'
 import * as patterns from './syntax/patterns.ts'
 import type { Case, Pair } from './syntax/syntax.ts'
 import * as types from './syntax/types.ts'
@@ -69,6 +70,18 @@ describe('conditions', () => {
 })
 
 describe('pattern definitions', () => {
-  parses('definition', { definition: patterns.definition })
+  const { definition, definitionConstant, definitionEmpty, definitionSeveral } = patterns
+  parses('definition', { definition, definitionConstant, definitionEmpty, definitionSeveral })
   fails('definition', patterns.mistakes)
+})
+
+describe('statements that only check', () => {
+  const { assert, assertAnd, forEach, forWhere, forEmpty, within, withinEmpty, match, matchEmpty, nested } = invariant
+  parses('statement', { assert, assertAnd, forEach, forWhere, forEmpty, within, withinEmpty, match, matchEmpty, nested })
+  fails('statement', invariant.statementMistakes)
+})
+
+describe('invariants', () => {
+  parses('definition', { invariant: invariant.invariant, invariantWhere: invariant.invariantWhere, invariantEmpty: invariant.invariantEmpty })
+  fails('definition', invariant.mistakes)
 })
