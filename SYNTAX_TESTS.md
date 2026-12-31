@@ -26,7 +26,8 @@ export const definition = syntax({ name: word, arg: word, type, body: html }, ({
 
     test/syntax.test.ts         runs every case (`npm test` only picks up test/*.test.ts)
     test/syntax/syntax.ts       syntax(), p, word
-    test/syntax/types.ts        builtins, user-defined types, ranges, enum definitions
+    test/syntax/show.ts         prints samples of a case
+    test/syntax/types.ts        builtins, user-defined types, enum definitions
     test/syntax/patterns.ts     literals, values, calls, &, |, comprehensions
     test/syntax/conditions.ts   some, none, len, comparisons, for, and
     test/syntax/invariant.ts    the definition, assert, for, within, match
@@ -49,13 +50,13 @@ Each one is a commit, with every test passing. Its open questions are settled fi
 1. **The runner and one case.** First rename `k` to `kind` everywhere in the AST, on its own. Then `syntax.ts`,
    `syntax.test.ts`, `parseAs`, the `definition` case above, and enum
    definitions. `syntax.test.json` goes.
-2. **Types.** Ranges. Also a command that prints samples of a case, to read whole ASTs.
-   - What does a range look like? Today `1..9` is stored as 1 to 8, which isn't what was written.
+2. **Reading whole ASTs.** `npx tsx test/syntax/show.ts <case> [how many]` prints samples of a case. (Types and enum
+   definitions were done with slice 1.)
 3. **Patterns: literals.** Tags, attributes, text, nesting.
    - Are `<b>hi</b>` and `<b>{"hi"}</b>` the same AST? Today they are.
    - Is text kept exactly as written? Today spaces before it are dropped and spaces after it are kept.
    - What is an attribute with no value?
-4. **Patterns: values.** Numbers, strings, bools, `_`, enum cases, arithmetic, ranges, tuples.
+4. **Patterns: values.** Numbers, strings, bools, `_`, enum cases, arithmetic, tuples.
    - Are parentheses in the AST, or only the grouping they cause?
 5. **Patterns: combining.** Calls, `&`, `|`, comprehensions. Patterns can now contain patterns, so generation needs
    a depth limit.
@@ -69,5 +70,7 @@ Each one is a commit, with every test passing. Its open questions are settled fi
      typecheck.
    - Broken input: tokens of valid cases deleted, doubled and swapped. The parser gives an AST or a
      `SpecSyntaxError` with a position inside the text, never another error, and never hangs.
+
+Not planned: ranges (`1..=9`), as a type or anywhere else. They're going to be removed.
 
 Not planned: printing an AST back as source and parsing it again. It needs a printer nothing else uses.
