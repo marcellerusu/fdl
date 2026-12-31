@@ -33,9 +33,12 @@ export type Source = Expr | (Pos & { kind: 'snapshot'; name: string })
 export type HtmlPattern = Pos & {
   kind: 'html_pattern'
   tag: string | null // null: <any>
-  attrs: (Pos & { name: string; value?: Expr })[] // no value: the attribute only has to be there
-  children: Expr[] // patterns, and strings for text
+  attrs: (Pos & { name: string; value: Expr | null })[] // null: the attribute only has to be there
+  children: (Expr | TextNode)[] // an Expr here is a pattern, a string or a name
 }
+
+/** Text written as it is: `<b>text</b>`. One space between words, and none at the ends. */
+export type TextNode = Pos & { kind: 'text_node'; text: string }
 
 /** A builtin type, or a reference to a user-defined one. */
 export type Type = `#${Builtin}` | (Pos & { kind: 'id'; id: string })
@@ -492,7 +495,7 @@ function parser(src: string) {
     while (!is('/>') && !is('>')) {
       const line = peek().line
       const name = ident('an attribute name')
-      let value: Expr | undefined
+      let value: Expr | null = null
       if (maybe('=')) {
         if (peek().t === 'str') value = { kind: 'str', v: toks[i++].v as string, line }
         else {
@@ -503,7 +506,7 @@ function parser(src: string) {
       }
       attrs.push({ name, value, line })
     }
-    const children: Expr[] = []
+    const children: HtmlPattern['children'] = []
     if (maybe('>')) {
       while (!is('</')) {
         if (peek().t === 'eof') err(`<${tag}> is never closed`, start)
@@ -517,11 +520,22 @@ function parser(src: string) {
     return { kind: 'html_pattern', tag: tag === 'any' ? null : tag, attrs, children, line: start.line }
   }
 
+  // the spaces around text are layout. Between words, more than one space isn't: someone who writes it may mean it
+  function textNode(t: Token & { t: 'text' }): TextNode {
+    const text = t.v.trimEnd()
+    const gap = /\s{2,}|[^\S ]/.exec(text)
+    if (gap) {
+      const instead = gap[0].includes('\n') ? 'put it on one line' : `for exact spaces, use a string, {"${text.replace(/["\\]/g, '\\$&')}"}`
+      err(`text can only have one space between words: ${instead}`, { ...t, col: t.col + gap.index })
+    }
+    return { kind: 'text_node', text, line: t.line }
+  }
+
   // a literal, text, or `{...}` around a pattern, a string or a variable
-  function child(): Expr {
+  function child(): Expr | TextNode {
     const t = peek()
     const line = t.line
-    if (t.t === 'text') return i++, { kind: 'str', v: t.v, line }
+    if (t.t === 'text') return i++, textNode(t)
     if (is('<')) return html()
     eat('{')
     const inner = peek()

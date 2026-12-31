@@ -7,7 +7,7 @@ import type { Case } from './syntax.ts'
 import * as types from './types.ts'
 
 const { mistakes: _, ...typeCases } = types
-const { mistakes: __, ...patternCases } = patterns
+const { mistakes: __, literalMistakes: ___, ...patternCases } = patterns
 const cases: Record<string, Case> = { ...typeCases, ...patternCases }
 
 const [name, count = '1'] = process.argv.slice(2)

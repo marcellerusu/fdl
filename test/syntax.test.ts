@@ -32,7 +32,15 @@ describe('enum definitions', () => {
   fails('definition', types.mistakes)
 })
 
-describe('patterns', () => parses('pattern', { id: patterns.id, html: patterns.html }))
+describe('patterns', () => parses('pattern', { id: patterns.id }))
+
+describe('literals', () => {
+  const { anyTag, tagged, closed, attrPresent, attrString, attrValue, attrSeveral } = patterns
+  const { textChild, stringChild, stringEscapes, idChild, literalChild, literalInBraces, severalChildren, layout } = patterns
+  parses('pattern', { anyTag, tagged, closed, attrPresent, attrString, attrValue, attrSeveral })
+  parses('pattern', { textChild, stringChild, stringEscapes, idChild, literalChild, literalInBraces, severalChildren, layout })
+  fails('pattern', patterns.literalMistakes)
+})
 
 describe('pattern definitions', () => {
   parses('definition', { definition: patterns.definition })

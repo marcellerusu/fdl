@@ -178,6 +178,7 @@ A JSX-like literal is **data**: a description of one element.
   count as one.
   - `<button>Save</button>` matches `<button><i></i> Save</button>` and
     `<button><b>Save</b> (3)</button>`, but not `<button>Save as</button>`.
+  - It's written with one space between words. More than one, or a line break, is an error.
   - Text containing `{` or `<` goes in a string: `<p>{"a < b"}</p>`.
 
 #### Variables as text

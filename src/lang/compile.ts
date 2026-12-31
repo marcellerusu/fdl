@@ -496,7 +496,8 @@ class Compiler {
     const texts: PNode['texts'] = []
     const children: Pattern[] = []
     for (const c of el.children)
-      if (c.kind === 'str') {
+      if (c.kind === 'text_node') texts.push(c.text)
+      else if (c.kind === 'str') {
         const text = c.v.replace(/\s+/g, ' ').trim()
         if (!text) throw new SpecError(`text in a literal can't be empty`, c.line)
         texts.push(text)

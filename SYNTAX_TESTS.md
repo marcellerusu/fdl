@@ -53,9 +53,14 @@ Each one is a commit, with every test passing. Its open questions are settled fi
 2. **Reading whole ASTs.** `npx tsx test/syntax/show.ts <case> [how many]` prints samples of a case. (Types and enum
    definitions were done with slice 1.)
 3. **Patterns: literals.** Tags, attributes, text, nesting.
-   - Are `<b>hi</b>` and `<b>{"hi"}</b>` the same AST? Today they are.
-   - Is text kept exactly as written? Today spaces before it are dropped and spaces after it are kept.
-   - What is an attribute with no value?
+   - Settled: `<b>hi</b>` has a `text_node`, `<b>{"hi"}</b>` a `str`.
+   - Settled: a `text_node` has no whitespace at its ends, and whitespace alone makes no node. Between words it can
+     only have one space. More is an error: "text can only have one space between words: for exact spaces, use a
+     string, {"Buy    milk"}", or for a line break, "...: put it on one line".
+   - Settled: a `str` matches the page's whole text with exactly its spaces between words, ignoring the page's
+     whitespace at the ends. A `text_node` matches any whitespace between words, as today. The runner changes for
+     this in its own commit.
+   - Settled: an attribute with no value has `value: null`, as `tag: null` is any tag.
 4. **Patterns: values.** Numbers, strings, bools, `_`, enum cases, arithmetic, tuples.
    - Are parentheses in the AST, or only the grouping they cause?
 5. **Patterns: combining.** Calls, `&`, `|`, comprehensions. Patterns can now contain patterns, so generation needs
