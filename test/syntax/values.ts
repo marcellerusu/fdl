@@ -28,8 +28,8 @@ export const string = syntax({ chars }, ({ chars }) => ({
 }))
 
 export const escapes = syntax({}, () => ({
-  in: String.raw`"say \"hi\" \\ there"`,
-  out: { kind: 'str', v: String.raw`say "hi" \ there` },
+  in: String.raw`"say \"hi\" \\ \n\there"`,
+  out: { kind: 'str', v: 'say "hi" \\ \n\there' },
 }))
 
 export const yes = syntax({}, () => ({
@@ -140,6 +140,11 @@ export const mistakes = {
   'State.': '1:7: expected an enum case, found end of file',
   '"open': '1:1: unterminated string',
   '"open\nflagged"': '1:1: unterminated string',
+  '"open\\': '1:1: unterminated string',
+  '"open\\"': '1:1: unterminated string',
+  '"open\\\nflagged"': '1:1: unterminated string',
+  '"open \\q"': String.raw`1:7: unknown escape \q: the escapes are \n, \t, \" and \\`,
+  '"\\u0041"': String.raw`1:2: unknown escape \u: the escapes are \n, \t, \" and \\`,
   '(a': '1:3: expected ")", found end of file',
   '()': '1:2: expected a value, found ")"',
   '(a,)': '1:1: a tuple has at least two values: (a, b)',

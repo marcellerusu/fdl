@@ -17,6 +17,9 @@ export class SpecSyntaxError extends Error {
 // longest first, so `==` wins over `=`
 const PUNCT = ['..=', '..', '==', '!=', ':=', '/>', '</', '(', ')', '{', '}', '<', '>', ',', ':', '.', '=', '+', '-', '*', '/', '&', '|']
 
+// what can follow a \ in a string
+const ESCAPES: Record<string, string | undefined> = { n: '\n', t: '\t', '"': '"', '\\': '\\' }
+
 // What the characters mean depends on where they are, innermost last:
 //   code      outside literals, and inside `{...}`
 //   open      in `<tag ...`, where names can contain `-`
@@ -70,8 +73,12 @@ export function lex(src: string): Token[] {
       i++
       while (src[i] !== '"') {
         if (i >= src.length || src[i] === '\n') throw new SpecSyntaxError('unterminated string', start.line, start.col)
-        if (src[i] === '\\') i++
-        s += src[i++]
+        if (src[i] === '\\' && i + 1 < src.length && src[i + 1] !== '\n') {
+          const escaped = ESCAPES[src[i + 1]]
+          if (!escaped) throw new SpecSyntaxError(`unknown escape \\${src[i + 1]}: the escapes are \\n, \\t, \\" and \\\\`, line, col())
+          s += escaped
+          i += 2
+        } else s += src[i++]
       }
       i++
       out.push({ t: 'str', v: s, ...start })

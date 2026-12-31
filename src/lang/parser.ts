@@ -525,7 +525,7 @@ function parser(src: string) {
     const text = t.v.trimEnd()
     const gap = /\s{2,}|[^\S ]/.exec(text)
     if (gap) {
-      const instead = gap[0].includes('\n') ? 'put it on one line' : `for exact spaces, use a string, {"${text.replace(/["\\]/g, '\\$&')}"}`
+      const instead = gap[0].includes('\n') ? 'put it on one line' : `for exact spaces, use a string, {"${text.replace(/["\\]/g, '\\$&').replace(/\t/g, '\\t')}"}`
       err(`text can only have one space between words: ${instead}`, { ...t, col: t.col + gap.index })
     }
     return { kind: 'text_node', text, line: t.line }

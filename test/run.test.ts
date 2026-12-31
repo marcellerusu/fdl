@@ -80,6 +80,7 @@ describe('patterns', () => {
     for (const inside of ['Buy    milk', 'Buy  <b>  milk</b>', '<input value="Buy    milk">']) await only(inside, [four])
     for (const inside of [' Buy milk ', ' <b>Buy milk </b>', '<input value=" Buy milk ">']) await only(inside, [ends])
     for (const inside of ['\n  Buy milk\n', 'Buy\nmilk', ' Buy milk', '  Buy milk ']) await only(inside, [])
+    await holds(`<p>Buy\n\tmilk</p>`, { yes: [String.raw`some(<p>{"Buy\n\tmilk"}</p>)`], no: [one] })
     await holds(`<p> </p><i></i>`, { yes: ['some(<p>{" "}</p>)'], no: ['some(<i>{" "}</i>)'] })
     await holds(`<p>a &lt; b</p><i>a &lt; b c</i>`, { yes: ['some(<p>{"a < b"}</p>)'], no: ['some(<i>{"a < b"}</i>)'] })
     await expect(/<p>\{" Buy  milk"\}<\/p>/, '<p>Buy milk</p>', `behaviour b() { click <p>{" Buy  milk"}</p> }`)

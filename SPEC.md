@@ -153,7 +153,8 @@ A JSX-like literal is **data**: a description of one element.
   - a value: `"open"`, `3`, `x`, `x - 1`.
     - Arithmetic is `+`, `-` and `*`, with parentheses. `*` binds tighter. It works
       wherever a number does, e.g. `len(p) == width * height`.
-    - Strings compare as strings.
+    - Strings compare as strings. In one, `\n` is a line break, `\t` a tab, `\"` a quote and `\\` a backslash. Any other
+      backslash is an error.
     - Numbers compare numerically: `data-x={3}` matches `data-x="3"` and
       `data-x="3.0"`.
   - a range, as in Rust: `a..b` is any number from `a` up to but not including

@@ -123,7 +123,7 @@ export const definition = syntax({ name: word, arg: word, type, body: html }, ({
 export const literalMistakes = {
   '<p>Buy    milk</p>': '1:7: text can only have one space between words: for exact spaces, use a string, {"Buy    milk"}',
   '<p> say  "hi" \\ </p>': String.raw`1:8: text can only have one space between words: for exact spaces, use a string, {"say  \"hi\" \\"}`,
-  '<p>Buy\tmilk</p>': '1:7: text can only have one space between words: for exact spaces, use a string, {"Buy\tmilk"}',
+  '<p>Buy\tmilk</p>': '1:7: text can only have one space between words: for exact spaces, use a string, {"Buy\\tmilk"}',
   '<p>Buy\nmilk</p>': '1:7: text can only have one space between words: put it on one line',
   '<p>\n  Buy oat\n  milk\n</p>': '2:10: text can only have one space between words: put it on one line',
   '< />': '1:3: expected a tag name, found "/>"',
