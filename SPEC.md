@@ -123,7 +123,8 @@ enum State { init, open, flagged }
 
 - A case's name is the string compared against the page: `State.open` matches
   `data-state="open"`.
-- Only identifiers are allowed as case names. There's no way to write a case
+- It has at least one case.
+- Only identifiers are allowed as case names, and not [reserved words](#reserved-words). There's no way to write a case
   for a page value like `"in-progress"`. The app has to use identifier-shaped
   values.
 - **Dot shorthand:** where the expected type is known (an argument whose
@@ -794,8 +795,8 @@ invariant cells_are_unique(x: nat, y: nat)
 
 These can't be used as names: `enum`, `pattern`, `behaviour`, `invariant`, `is`,
 `where`, `and`, `click`, `right`, `hover`, `drag`, `type`, `keypress`, `assert`, `for`, `match`, `within`, `in`, `all`, `some`,
-`none`, `len`, `true`, `false`, `nat`, `bool`, `text`, `rawstring`, `_`. Enum cases, tags and
-attributes can be any of these (`Side.right`), because they're the page's words.
+`none`, `len`, `true`, `false`, `nat`, `bool`, `text`, `rawstring`, `_`. Tags and
+attributes can be any of these (`<label for="x">`), because they're the page's words. Enum cases can't.
 
 ## Running
 

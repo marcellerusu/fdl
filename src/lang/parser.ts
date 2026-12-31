@@ -11,13 +11,13 @@ export type Expr = Pos &
     | { kind: 'str'; v: string }
     | { kind: 'bool'; v: boolean }
     | { kind: 'any' } // _
-    | { kind: 'name'; name: string }
+    | { kind: 'id'; id: string } // a variable, or a pattern with no parameters: compile.ts finds out which
     | { kind: 'case'; type?: string; name: string } // .open or State.open
     | { kind: 'binary'; op: '+' | '-' | '*'; l: Expr; r: Expr }
     | { kind: 'neg'; e: Expr }
     | { kind: 'range'; lo: Expr; hi: Expr; inclusive: boolean } // lo..hi or lo..=hi
     | { kind: 'call'; name: string; args: Arg[] }
-    | { kind: 'jsx'; el: Jsx }
+    | HtmlPattern
     | { kind: 'and'; parts: Expr[] } // p & q
     | { kind: 'or'; parts: Expr[] } // p | q
     | { kind: 'oneOf'; parts: Expr[] } // a | b as a pattern's argument: the pattern with each value in turn
@@ -30,14 +30,22 @@ export type Arg = Pos & { label?: string; value: Expr }
 /** What a `for` goes through: `all(p)`, or a snapshot made earlier with `name := all(p)`. */
 export type Source = Expr | (Pos & { kind: 'snapshot'; name: string })
 
-export type Jsx = Pos & {
-  tag: string
+export type HtmlPattern = Pos & {
+  kind: 'html_pattern'
+  tag: string | null // null: <any>
   attrs: (Pos & { name: string; value?: Expr })[] // no value: the attribute only has to be there
   children: Expr[] // patterns, and strings for text
 }
 
+/** A builtin type, or a reference to a user-defined one. */
+export type Type = `#${Builtin}` | (Pos & { kind: 'id'; id: string })
+
+const BUILTINS = ['nat', 'bool', 'text', 'rawstring'] as const
+type Builtin = (typeof BUILTINS)[number]
+export const builtinName = (type: `#${Builtin}`) => type.slice(1) as Builtin
+
 /** `range`: the type was `lo..hi` or `lo..=hi`, a `nat` the runner tries each value of. Kept inclusive. */
-export type Param = Pos & { name: string; type: string; range?: { lo: number; hi: number } }
+export type Param = Pos & { id: string; type: Type; range?: { lo: number; hi: number } }
 
 /**
  * What `some`, `none` and `len` look at: a pattern, `for d in all(p) where cond` (the elements of `p` whose values
@@ -71,19 +79,35 @@ export type Stmt = Pos &
 
 export type Decl = Pos &
   (
-    | { kind: 'enum'; name: string; cases: string[] }
-    | { kind: 'pattern'; name: string; params: Param[]; body: Expr }
-    | { kind: 'behaviour' | 'invariant'; name: string; params: Param[]; where: Cond[]; body: Stmt[] }
+    | { kind: 'enum_definition'; id: string; cases: string[] }
+    | { kind: 'pattern_definition'; id: string; binds: Param[]; body: Expr }
+    | { kind: 'behaviour' | 'invariant'; id: string; binds: Param[]; where: Cond[]; body: Stmt[] }
   )
 
-// Words with a meaning in the language, so nothing can be named after them. Enum cases,
-// tags and attributes can: they're the page's words, and can't be confused with these.
-const KEYWORDS = new Set(
+// Words with a meaning in the language, so nothing can be named after them. Tags and
+// attributes can: they're the page's words, and can't be confused with these.
+export const KEYWORDS = new Set(
   ('enum pattern behaviour invariant is where and click right hover drag type keypress assert for match within in all some none len ' +
     'true false nat bool text rawstring _').split(' '),
 )
 
+/** A whole spec. */
 export function parse(src: string): Decl[] {
+  const { definition, atEnd } = parser(src)
+  const out: Decl[] = []
+  while (!atEnd()) out.push(definition())
+  return out
+}
+
+/** One piece of syntax and nothing after it, for the tests to look at it on its own. */
+export function parseAs(what: 'type' | 'pattern' | 'definition', src: string): Type | Expr | Decl {
+  const p = parser(src)
+  const out = p[what]()
+  p.end()
+  return out
+}
+
+function parser(src: string) {
   const toks = lex(src)
   let i = 0
   const peek = (n = 0) => toks[i + n]
@@ -131,13 +155,14 @@ export function parse(src: string): Decl[] {
     if (maybe('enum')) {
       const name = newName('an enum name')
       eat('{')
-      return { kind: 'enum', name, cases: list('}', () => ident('an enum case')), line }
+      if (is('}')) err(`expected an enum case, found ${show(peek())}`)
+      return { kind: 'enum_definition', id: name, cases: list('}', () => newName('an enum case')), line }
     }
     if (maybe('pattern')) {
       const name = newName('a pattern name')
       const ps = maybe('(') ? list(')', param) : []
       eat('is')
-      return { kind: 'pattern', name, params: ps, body: patternOnly(expr), line }
+      return { kind: 'pattern_definition', id: name, binds: ps, body: patternOnly(expr), line }
     }
     if (is('behaviour') || is('invariant')) {
       const kind = toks[i++].v as 'behaviour' | 'invariant'
@@ -145,16 +170,23 @@ export function parse(src: string): Decl[] {
       eat('(')
       const ps = list(')', param)
       const where = maybe('where') ? conds() : []
-      return { kind, name, params: ps, where, body: block(), line }
+      return { kind, id: name, binds: ps, where, body: block(), line }
     }
     return err(`expected enum, pattern, behaviour or invariant, found ${show(t)}`)
+  }
+
+  function type(): Type {
+    const line = peek().line
+    const name = ident('a type')
+    const builtin = BUILTINS.find((b) => b === name)
+    return builtin ? `#${builtin}` : { kind: 'id', id: name, line }
   }
 
   function param(): Param {
     const line = peek().line
     const name = newName('a parameter name')
     eat(':')
-    if (peek().t !== 'num') return { name, type: ident('a type'), line }
+    if (peek().t !== 'num') return { id: name, type: type(), line }
     const bound = () => {
       const t = peek()
       if (t.t !== 'num') err(`expected a number, found ${show(t)}`)
@@ -165,7 +197,7 @@ export function parse(src: string): Decl[] {
     const op = maybe('..=') ?? maybe('..')
     if (!op) err(`expected .. or ..= after ${lo}, e.g. ${name}: 1..=9`)
     const hi = bound()
-    return { name, type: 'nat', range: { lo, hi: op!.v === '..=' ? hi : hi - 1 }, line }
+    return { id: name, type: '#nat', range: { lo, hi: op!.v === '..=' ? hi : hi - 1 }, line }
   }
 
   function conds(): Cond[] {
@@ -316,7 +348,7 @@ export function parse(src: string): Decl[] {
   // a string or a name. Not `primary`: in `type x (p & q)`, `x (` isn't a call
   function typedText(): Expr {
     const t = toks[i++]
-    return t.t === 'str' ? { kind: 'str', v: t.v, line: t.line } : { kind: 'name', name: t.v as string, line: t.line }
+    return t.t === 'str' ? { kind: 'str', v: t.v, line: t.line } : { kind: 'id', id: t.v as string, line: t.line }
   }
 
   function arg(): Arg {
@@ -380,7 +412,7 @@ export function parse(src: string): Decl[] {
   }
 
   // a name may still turn out not to be a pattern: compile.ts checks that
-  const isPatternLike = (e: Expr) => e.kind === 'jsx' || e.kind === 'call' || e.kind === 'name' || e.kind === 'and' || e.kind === 'or' || e.kind === 'comp'
+  const isPatternLike = (e: Expr) => e.kind === 'html_pattern' || e.kind === 'call' || e.kind === 'id' || e.kind === 'and' || e.kind === 'or' || e.kind === 'comp'
   function patternOnly(parse: () => Expr): Expr {
     const t = peek()
     const e = parse()
@@ -431,7 +463,7 @@ export function parse(src: string): Decl[] {
     const line = t.line
     if (t.t === 'num') return i++, { kind: 'num', v: t.v, line }
     if (t.t === 'str') return i++, { kind: 'str', v: t.v, line }
-    if (is('<')) return comprehension({ kind: 'jsx', el: jsx(), line })
+    if (is('<')) return comprehension(html())
     if (maybe('(')) {
       const e = expr()
       if (!maybe(',')) return eat(')'), parened.add(e), isPatternLike(e) ? comprehension(e) : e
@@ -448,15 +480,15 @@ export function parse(src: string): Decl[] {
       if (KEYWORDS.has(name)) err(`expected a value, found the reserved word \`${name}\``, t)
       if (maybe('(')) return comprehension({ kind: 'call', name, args: list(')', arg), line })
       if (maybe('.')) return { kind: 'case', type: name, name: ident('an enum case'), line }
-      return { kind: 'name', name, line }
+      return { kind: 'id', id: name, line }
     }
     return err(`expected a value, found ${show(t)}`)
   }
 
-  function jsx(): Jsx {
+  function html(): HtmlPattern {
     const start = eat('<')
     const tag = ident('a tag name')
-    const attrs: Jsx['attrs'] = []
+    const attrs: HtmlPattern['attrs'] = []
     while (!is('/>') && !is('>')) {
       const line = peek().line
       const name = ident('an attribute name')
@@ -482,7 +514,7 @@ export function parse(src: string): Decl[] {
       if (close !== tag) err(`expected </${tag}>, found </${close}>`)
       eat('>')
     } else eat('/>')
-    return { tag, attrs, children, line: start.line }
+    return { kind: 'html_pattern', tag: tag === 'any' ? null : tag, attrs, children, line: start.line }
   }
 
   // a literal, text, or `{...}` around a pattern, a string or a variable
@@ -490,7 +522,7 @@ export function parse(src: string): Decl[] {
     const t = peek()
     const line = t.line
     if (t.t === 'text') return i++, { kind: 'str', v: t.v, line }
-    if (is('<')) return { kind: 'jsx', el: jsx(), line }
+    if (is('<')) return html()
     eat('{')
     const inner = peek()
     const e = expr()
@@ -499,7 +531,14 @@ export function parse(src: string): Decl[] {
     return e
   }
 
-  const out: Decl[] = []
-  while (peek().t !== 'eof') out.push(decl())
-  return out
+  const atEnd = () => peek().t === 'eof'
+  return {
+    type,
+    pattern: () => patternOnly(expr),
+    definition: decl,
+    atEnd,
+    end: () => {
+      if (!atEnd()) err(`expected nothing more, found ${show(peek())}`)
+    },
+  }
 }

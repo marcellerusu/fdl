@@ -1,0 +1,73 @@
+# Plan: syntax tests
+
+A reference for the AST, checked against the parser: for each piece of syntax, the text that goes in and the AST
+that comes out. The parser stays hand-written. The files describe the AST we want, and the parser changes to match.
+
+```ts
+export const definition = syntax({ name: word, arg: word, type, body: html }, ({ name, arg, type, body }) => ({
+  in: p`pattern ${name}(${arg}: ${type}) is ${body}`,
+  out: { kind: 'pattern_definition', id: name, binds: [{ id: arg, type: type.out }], body: body.out },
+}))
+```
+
+## Rules
+
+- `make` (the second argument) has no conditions and no helper logic. A case that needs an `if` is two cases.
+- Every case runs on its own, as well as inside the cases that use it.
+- A hole for a whole expression has brackets around it in the source: `{...}`, `(...)`. Precedence and flattening
+  (`a & b | c`, `a | b | c`) are fixed cases.
+- Errors are fixed cases with the exact message and position. Only the parser's errors: the compiler's stay in
+  `test/lang.test.ts`.
+- The AST says what was written. What a name refers to is for `compile.ts` to find out.
+- `line` is ignored when comparing.
+- An empty field is written out: `attrs: []`. So a kind of node always has the same fields.
+
+## Files
+
+    test/syntax.test.ts         runs every case (`npm test` only picks up test/*.test.ts)
+    test/syntax/syntax.ts       syntax(), p, word
+    test/syntax/types.ts        builtins, user-defined types, ranges, enum definitions
+    test/syntax/patterns.ts     literals, values, calls, &, |, comprehensions
+    test/syntax/conditions.ts   some, none, len, comparisons, for, and
+    test/syntax/invariant.ts    the definition, assert, for, within, match
+    test/syntax/behaviour.ts    the definition, actions, snapshots, calls
+
+The case files aren't tests themselves: they import each other's cases, and importing a test file would run it again.
+
+## Changes to the parser
+
+- `parseAs(what, src)`, next to `parse`: `type`, `pattern` or `definition`, then `condition` and `statement` with
+  their slices. It fails if anything is left over.
+- The reserved words are exported, so `word` never makes one.
+- Node shapes change one slice at a time. `compile.ts` is the only code that reads the AST, so it changes in the
+  same commit.
+
+## Slices
+
+Each one is a commit, with every test passing. Its open questions are settled first, one at a time.
+
+1. **The runner and one case.** First rename `k` to `kind` everywhere in the AST, on its own. Then `syntax.ts`,
+   `syntax.test.ts`, `parseAs`, the `definition` case above, and enum
+   definitions. `syntax.test.json` goes.
+2. **Types.** Ranges. Also a command that prints samples of a case, to read whole ASTs.
+   - What does a range look like? Today `1..9` is stored as 1 to 8, which isn't what was written.
+3. **Patterns: literals.** Tags, attributes, text, nesting.
+   - Are `<b>hi</b>` and `<b>{"hi"}</b>` the same AST? Today they are.
+   - Is text kept exactly as written? Today spaces before it are dropped and spaces after it are kept.
+   - What is an attribute with no value?
+4. **Patterns: values.** Numbers, strings, bools, `_`, enum cases, arithmetic, ranges, tuples.
+   - Are parentheses in the AST, or only the grouping they cause?
+5. **Patterns: combining.** Calls, `&`, `|`, comprehensions. Patterns can now contain patterns, so generation needs
+   a depth limit.
+   - Is `|` between values the same node as `|` between patterns? Today they're `oneOf` and `or`.
+   - Does `cell(x)` look different from `cell(x: x)`?
+6. **Conditions.**
+7. **Invariants.**
+8. **Behaviours.**
+9. **Checks over everything.**
+   - Each node kind has a case. The list of kinds is typed, so adding one to the AST without listing it doesn't
+     typecheck.
+   - Broken input: tokens of valid cases deleted, doubled and swapped. The parser gives an AST or a
+     `SpecSyntaxError` with a position inside the text, never another error, and never hangs.
+
+Not planned: printing an AST back as source and parsing it again. It needs a printer nothing else uses.

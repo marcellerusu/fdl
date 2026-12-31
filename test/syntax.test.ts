@@ -1,0 +1,40 @@
+// Runs the syntax cases in test/syntax/, the reference for the AST (see SYNTAX_TESTS.md).
+
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+import fc from 'fast-check'
+import { parseAs } from '../src/lang/parser.ts'
+import * as patterns from './syntax/patterns.ts'
+import type { Case } from './syntax/syntax.ts'
+import * as types from './syntax/types.ts'
+
+type What = Parameters<typeof parseAs>[0]
+
+// an AST without the lines it was on
+const withoutLines = (x: unknown): unknown =>
+  Array.isArray(x) ? x.map(withoutLines)
+  : typeof x === 'object' && x !== null ? Object.fromEntries(Object.entries(x).filter(([key]) => key !== 'line').map(([key, v]) => [key, withoutLines(v)]))
+  : x
+
+const parses = (what: What, cases: Record<string, Case>) => {
+  for (const [name, c] of Object.entries(cases))
+    test(name, () => fc.assert(fc.property(c, (pair) => assert.deepEqual(withoutLines(parseAs(what, pair.in)), pair.out)), { includeErrorInReport: true }))
+}
+
+const fails = (what: What, mistakes: Record<string, string>) => {
+  for (const [src, message] of Object.entries(mistakes)) test(`mistake: ${src}`, () => assert.throws(() => parseAs(what, src), { message }))
+}
+
+describe('types', () => parses('type', { builtin: types.builtin, userDefined: types.userDefined }))
+
+describe('enum definitions', () => {
+  parses('definition', { enumDefinition: types.enumDefinition, enumTrailingComma: types.enumTrailingComma })
+  fails('definition', types.mistakes)
+})
+
+describe('patterns', () => parses('pattern', { id: patterns.id, html: patterns.html }))
+
+describe('pattern definitions', () => {
+  parses('definition', { definition: patterns.definition })
+  fails('definition', patterns.mistakes)
+})

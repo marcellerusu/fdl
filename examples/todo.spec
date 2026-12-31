@@ -1,4 +1,4 @@
-enum Filter { all, done, todo }
+enum Filter { everything, done, todo }
 
 pattern textbox() is <any role="textbox" />
 
@@ -20,7 +20,7 @@ invariant desc_is_unique(desc: text)
 invariant filters_are_one_radiogroup() {
   assert some(
     <any role="radiogroup">
-      {filter(kind: .all)}
+      {filter(kind: .everything)}
       {filter(kind: .todo)}
       {filter(kind: .done)}
     </any>
@@ -36,7 +36,7 @@ invariant filter_decides_whats_hidden(kind: Filter)
 {
   for item(checked, hidden) in all(item()) {
     match kind {
-      .all { assert hidden == false }
+      .everything { assert hidden == false }
       .todo { assert hidden == checked }
       .done { assert hidden != checked }
     }

@@ -109,12 +109,13 @@ describe('compile errors', () => {
       const reserved = new RegExp(`\`${word}\` is a reserved word`)
       fails(`pattern ${word} is <any />`, reserved)
       fails(`enum ${word} { a }`, reserved)
+      fails(`enum E { ${word} }`, reserved)
       fails(`behaviour ${word}() {}`, reserved)
       fails(`behaviour b(${word}: nat) where some(<any data-x={1} />) {}`, reserved)
     }
     fails(`behaviour b() { for cell(x: in) in all(cell()) {} }`, /found the reserved word `in`/)
     // these are the page's words, not the spec's
-    assert.doesNotThrow(() => compile(`enum Side { right, all, none } behaviour b() { assert some(<any in="x" where data-side={Side.right} />) }`))
+    assert.doesNotThrow(() => compile(`behaviour b() { assert some(<any in="x" where />) }`))
   })
 
   test('a variable and a pattern can have the same name', () =>

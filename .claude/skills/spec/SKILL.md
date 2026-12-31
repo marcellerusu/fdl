@@ -66,7 +66,7 @@ Each walk starts from a fresh page and runs up to 20 behaviours (`--steps N`), o
 ## Example
 
 ```
-enum Filter { all, done, todo }
+enum Filter { everything, done, todo }
 
 pattern filter(kind: Filter, active: bool) is
   <any role="radio" data-kind={kind} aria-checked={active} />
