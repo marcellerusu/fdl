@@ -109,7 +109,7 @@ export const layout = syntax({ tag, a: words, b: literal, c: words, d: id }, ({ 
   },
 }))
 
-const html = fc.oneof(literal, literalChild, literalInBraces, severalChildren, layout)
+export const html = fc.oneof(literal, literalChild, literalInBraces, severalChildren, layout)
 
 // ---- calls --------------------------------------------------------------------
 
@@ -148,7 +148,7 @@ export const callOr = syntax({ name: word, label: word, a: value, b: value, c: v
   out: { kind: 'call', name, args: [{ label, value: { kind: 'or', parts: [a.out, b.out, c.out] } }] },
 }))
 
-const call = fc.oneof(callEmpty, callLabel, callNoLabel, callSeveral, callOr)
+export const call = fc.oneof(callEmpty, callLabel, callNoLabel, callSeveral, callOr)
 const one = fc.oneof(id, html, call)
 
 // ---- & and | ------------------------------------------------------------------

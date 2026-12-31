@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import fc from 'fast-check'
 import { parseAs } from '../src/lang/parser.ts'
+import * as conditions from './syntax/conditions.ts'
 import * as patterns from './syntax/patterns.ts'
 import type { Case, Pair } from './syntax/syntax.ts'
 import * as types from './syntax/types.ts'
@@ -59,6 +60,12 @@ describe('calls, &, | and for', () => {
   parses('pattern', { forAll, forName, forParens, forInside })
   for (const [name, pair] of Object.entries(patterns.order)) test(`${name}: ${pair.in}`, () => same('pattern', pair))
   fails('pattern', patterns.joinMistakes)
+})
+
+describe('conditions', () => {
+  const { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere } = conditions
+  parses('condition', { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere })
+  fails('condition', conditions.mistakes)
 })
 
 describe('pattern definitions', () => {

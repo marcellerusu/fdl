@@ -58,11 +58,13 @@ export type Matches =
   | (Pos & { kind: 'for'; read: Expr; in: Source; where: Cond[] })
   | (Pos & { kind: 'forRange'; name: string; range: Expr; where: Cond[] })
 
+export type Len = Pos & { kind: 'len'; pattern: Matches }
+
 export type Cond = Pos &
   (
     | { kind: 'some' | 'none'; pattern: Matches }
-    | { kind: 'count'; l: Matches; r: { kind: 'len'; pattern: Matches } | { kind: 'num'; e: Expr } } // len(l) == r
-    | { kind: 'compare'; op: '==' | '!='; l: Expr; r: Expr } // between values: nothing on the page is read
+    // between values, or how many elements match: with a `len` on the left (never only on the right), `op` is ==
+    | { kind: 'compare'; op: '==' | '!='; l: Expr | Len; r: Expr | Len }
   )
 
 export type Stmt = Pos &
@@ -102,7 +104,7 @@ export function parse(src: string): Decl[] {
 }
 
 /** One piece of syntax and nothing after it, for the tests to look at it on its own. */
-export function parseAs(what: 'type' | 'value' | 'pattern' | 'definition', src: string): Type | Expr | Decl {
+export function parseAs(what: 'type' | 'value' | 'pattern' | 'condition' | 'definition', src: string): Type | Expr | Cond | Decl {
   const p = parser(src)
   const out = p[what]()
   p.end()
@@ -213,8 +215,7 @@ function parser(src: string) {
     const l = len()
     if (l) {
       eat('==')
-      const r = len()
-      return { kind: 'count', l, r: r ? { kind: 'len', pattern: r } : { kind: 'num', e: compared() }, line: t.line }
+      return { kind: 'compare', op: '==', l, r: len() ?? compared(), line: t.line }
     }
     if (!is('some') && !is('none')) {
       const expected = 'expected some(...), none(...), len(...) == ... or a comparison (a == b, a != b)'
@@ -226,16 +227,16 @@ function parser(src: string) {
     }
     i++
     eat('(')
-    const pattern = matches(expr)
+    const pattern = matches()
     eat(')')
     return { kind: t.v as 'some' | 'none', pattern, line: t.line }
   }
 
   // a pattern, `for d in all(p) where cond` or `for n in lo..=hi where cond`, with no body: the elements of `p`, or the
   // numbers, that pass
-  function matches(pattern: () => Expr): Matches {
+  function matches(): Matches {
     const line = peek().line
-    if (!maybe('for')) return pattern()
+    if (!maybe('for')) return patternOnly(expr)
     if (overRange()) {
       const name = newName('a name')
       eat('in')
@@ -278,12 +279,13 @@ function parser(src: string) {
     (t.t === 'punct' && ['.', '(', '-'].includes(t.v)) ||
     (t.t === 'ident' && (!KEYWORDS.has(t.v) || ['true', 'false', '_'].includes(t.v)))
 
-  function len(): Matches | undefined {
+  function len(): Len | undefined {
     if (!(is('len') && is('(', 1))) return
+    const { line } = peek()
     i += 2
-    const pattern = matches(() => patternOnly(expr))
+    const pattern = matches()
     eat(')')
-    return pattern
+    return { kind: 'len', pattern, line }
   }
 
   function block(): Stmt[] {
@@ -556,6 +558,7 @@ function parser(src: string) {
     type,
     value: expr,
     pattern: () => patternOnly(expr),
+    condition: cond,
     definition: decl,
     atEnd,
     end: () => {

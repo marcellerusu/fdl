@@ -677,11 +677,14 @@ class Compiler {
   }
 
   condOf(c: CondAst, vars: Scope): Cond {
-    if (c.kind === 'compare') return { kind: 'known', ok: this.equal(c.l, c.r, vars, c.line) === (c.op === '==') }
-    if (c.kind !== 'count') return { kind: c.kind, node: this.matches(c.pattern, vars) }
-    const l = this.matches(c.l, vars)
+    if (c.kind !== 'compare') return { kind: c.kind, node: this.matches(c.pattern, vars) }
+    if (c.l.kind !== 'len') {
+      if (c.r.kind === 'len') throw new Error('the parser only has a `len` on the right when there is one on the left')
+      return { kind: 'known', ok: this.equal(c.l, c.r, vars, c.line) === (c.op === '==') }
+    }
+    const l = this.matches(c.l.pattern, vars)
     if (c.r.kind === 'len') return { kind: 'count', l, r: this.matches(c.r.pattern, vars) }
-    const r = this.expr(c.r.e, vars)
+    const r = this.expr(c.r, vars)
     if (typeof r !== 'number') throw new SpecError(`len(...) can only be compared to a number or another len(...), got ${this.describe(r)}`, c.line)
     return { kind: 'count', l, r }
   }

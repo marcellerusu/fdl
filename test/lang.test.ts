@@ -254,7 +254,7 @@ describe('compile errors', () => {
     fails(x('(1..2) + 3'), /arithmetic needs numbers, got a range/)
     fails(`behaviour b() { assert some(cell(x: 1..2)) }`, /`x` is a nat, got a range/)
     fails(`behaviour b() { assert some(1..2 & <any />) }`, /expected a pattern before &/)
-    fails(`behaviour b() { assert some(1..2) }`, /expected a pattern, got a range/)
+    fails(`behaviour b() { assert some(1..2) }`, /expected a pattern, found "1"/)
   })
 
   test('type needs a text (a string or a variable) and a target', () => {
