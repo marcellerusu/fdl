@@ -214,15 +214,15 @@ function parser(src: string) {
     if (l) {
       eat('==')
       const r = len()
-      return { kind: 'count', l, r: r ? { kind: 'len', pattern: r } : { kind: 'num', e: sum() }, line: t.line }
+      return { kind: 'count', l, r: r ? { kind: 'len', pattern: r } : { kind: 'num', e: compared() }, line: t.line }
     }
     if (!is('some') && !is('none')) {
       const expected = 'expected some(...), none(...), len(...) == ... or a comparison (a == b, a != b)'
       if (!startsValue(t)) err(`${expected}, found ${show(t)}`)
-      const l = sum()
+      const l = compared()
       const op = maybe('==') ?? maybe('!=')
       if (!op) err(`${expected}, found ${show(t)}`, t)
-      return { kind: 'compare', op: op!.v as '==' | '!=', l, r: sum(), line: t.line }
+      return { kind: 'compare', op: op!.v as '==' | '!=', l, r: compared(), line: t.line }
     }
     i++
     eat('(')
@@ -366,21 +366,25 @@ function parser(src: string) {
     return { label: null, value: argValue(), line }
   }
 
-  // a pattern an action acts on: no comprehension, so `click cell(x, y)` followed by a `for` statement reads as two
+  // what an action acts on and what's compared can't be a comprehension, so a `for` after `click cell(x, y)` or
+  // `assert x == y` is the next statement
   let comps = true
-  function target(): Expr {
+  function beforeFor(parse: () => Expr): Expr {
     const was = comps
     comps = false
     try {
-      return expr()
+      return parse()
     } finally {
       comps = was
     }
   }
+  const target = () => beforeFor(expr)
+  const compared = () => beforeFor(sum)
 
   // `result for d in all(p) where cond`: the `for` takes the one pattern right before it, so it binds tighter than & and |
-  function comprehension(result: Expr): Expr {
+  function comprehension(result: Expr, start: Token): Expr {
     if (!comps || !is('for')) return result
+    if (result.kind === 'id') err(`\`${result.id}\` is the same for every element, so it doesn't need a for`, start)
     const line = peek().line
     i++
     return { kind: 'comp', result, ...forHead(), line }
@@ -468,10 +472,10 @@ function parser(src: string) {
     const line = t.line
     if (t.t === 'num') return i++, { kind: 'num', v: t.v, line }
     if (t.t === 'str') return i++, { kind: 'str', v: t.v, line }
-    if (is('<')) return comprehension(html())
+    if (is('<')) return comprehension(html(), t)
     if (maybe('(')) {
       const e = expr()
-      if (!maybe(',')) return eat(')'), parened.add(e), isPatternLike(e) ? comprehension(e) : e
+      if (!maybe(',')) return eat(')'), parened.add(e), isPatternLike(e) ? comprehension(e, t) : e
       const items = [e, ...list(')', expr)]
       if (items.length < 2) err(`a tuple has at least two values: (a, b)`, t)
       return { kind: 'tuple', items, line }
@@ -483,9 +487,9 @@ function parser(src: string) {
       if (name === '_') return { kind: 'any', line }
       if (name === 'true' || name === 'false') return { kind: 'bool', v: name === 'true', line }
       if (KEYWORDS.has(name)) err(`expected a value, found the reserved word \`${name}\``, t)
-      if (maybe('(')) return comprehension({ kind: 'call', name, args: list(')', arg), line })
+      if (maybe('(')) return comprehension({ kind: 'call', name, args: list(')', arg), line }, t)
       if (maybe('.')) return { kind: 'case', type: name, name: ident('an enum case'), line }
-      return { kind: 'id', id: name, line }
+      return comprehension({ kind: 'id', id: name, line }, t)
     }
     return err(`expected a value, found ${show(t)}`)
   }

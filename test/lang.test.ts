@@ -164,6 +164,11 @@ describe('compile errors', () => {
     fails(`invariant i(x: nat, y: nat) where some(cell(x: x | y)) {}`, /takes every parameter \(x, y\)/)
   })
 
+  test('a for after a comparison is the next statement', () => {
+    for (const cond of ['x == y', 'x == (y)', 'x != ((y))', 'len(cell()) == y', 'len(cell()) == (y)', 'x == y and y == (x)'])
+      assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y)) { assert ${cond}\n for cell(x: x1) in all(cell()) { assert x == x1 } }`), cond)
+  })
+
   test('a comprehension, p for d in all(q) where cond, asks the page, so it only goes where the page is asked', () => {
     const C = `cell(x: x1) for cell(x: x1) in all(cell())`
     assert.doesNotThrow(() => compile(HEADER + `pattern c is ${C} behaviour b() { assert some(c) and len(${C}) == len(c) r := all(c) for cell(y: y1) in all(c) {} }`))

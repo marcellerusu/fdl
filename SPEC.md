@@ -352,13 +352,15 @@ built with those values. Like a list comprehension, a `map` that gives several e
   looks at the page, like the `where` of a [`for` in a condition](#for-in-a-condition).
 - **An element counts once**, however many elements of `q` give it.
 - **The `for` takes the one pattern right before it**, so it binds tighter than `&` and `|`:
-  `a | b for ...` is `a | (b for ...)`, and `a & b for ...` is `a & (b for ...)`. To take more, use
-  parentheses: `(a | b) for ...`.
+  `a() | b() for ...` is `a() | (b() for ...)`, and `a() & b() for ...` is `a() & (b() for ...)`. To take more,
+  use parentheses: `(a() | b()) for ...`.
+- **A name alone can't go before `for`:** `flag for ...` is an error, also as `(flag) for ...`. It's the same
+  pattern for every element.
 - **It asks the page.** A pattern is about one element alone; a comprehension needs the other elements on
   the page to say which ones it gives. So it only goes where the page is asked: `some`, `none`, `len`,
   `all(...)` (also as a [snapshot](#snapshots-name--allp)), and in other patterns that end up there.
-  - Not in an action or a `within`, and not inside a literal. A `for` after an action's target is the
-    next statement: `click cell(x, y)` then `for ...`.
+  - Not in an action or a `within`, and not inside a literal. A `for` after an action's target or
+    a comparison is the next statement: `click cell(x, y)` or `assert x == y`, then `for ...`.
   - `& p` narrows what it gives, so `p` has to be a pattern: two comprehensions can't be joined with `&`.
   - Values aren't [read back](#reading-values-back) through it: it can't give a behaviour its values,
     and it can't go after `for`, as `d`.
