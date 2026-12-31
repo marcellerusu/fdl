@@ -47,7 +47,7 @@ function namesOf(ast: object): string[] {
     const walk = (x: unknown) => {
       if (Array.isArray(x)) x.forEach(walk)
       else if (isObj(x)) {
-        if (x.k === 'name' || x.k === 'snapshot') all.add(x.name as string)
+        if (x.kind === 'name' || x.kind === 'snapshot') all.add(x.name as string)
         Object.values(x).forEach(walk)
       }
     }
@@ -62,9 +62,9 @@ const idOf = (ast: object) => ids.get(ast) ?? (ids.set(ast, ++lastId), lastId)
 // what a piece of syntax compiles to depends only on it and the values of the names it uses
 const keyOf = (ast: object, vars: Map<string, Val>) => `${idOf(ast)} ${JSON.stringify(namesOf(ast).map((n) => vars.get(n) ?? null))}`
 
-type EnumDecl = Decl & { k: 'enum' }
-type PatternDecl = Decl & { k: 'pattern' }
-type BehaviourDecl = Decl & { k: 'behaviour' | 'invariant' }
+type EnumDecl = Decl & { kind: 'enum' }
+type PatternDecl = Decl & { kind: 'pattern' }
+type BehaviourDecl = Decl & { kind: 'behaviour' | 'invariant' }
 
 /**
  * What a spec declares, by name: the runner runs the behaviours and checks the invariants as it goes. The patterns are
@@ -117,17 +117,17 @@ class Compiler {
     for (const d of this.ast) {
       if (this.enums.has(d.name) || this.patterns.has(d.name) || this.decls.has(d.name))
         throw new SpecError(`\`${d.name}\` is already defined`, d.line)
-      if (d.k === 'enum') {
+      if (d.kind === 'enum') {
         if (new Set(d.cases).size !== d.cases.length) throw new SpecError(`enum \`${d.name}\` repeats a case`, d.line)
         this.enums.set(d.name, d)
-      } else if (d.k === 'pattern') this.patterns.set(d.name, d)
+      } else if (d.kind === 'pattern') this.patterns.set(d.name, d)
       else this.decls.set(d.name, d)
     }
     for (const d of [...this.patterns.values(), ...this.decls.values()]) {
       const seen = new Set<string>()
       for (const p of d.params) {
         if (seen.has(p.name)) throw new SpecError(`parameter \`${p.name}\` is declared twice`, p.line)
-        if (p.range && d.k === 'pattern')
+        if (p.range && d.kind === 'pattern')
           throw new SpecError(`\`${p.name}\`: a pattern's parameter can't be a range. Narrow it where it's used, e.g. p & <any data-x={1..=9} />`, p.line)
         seen.add(p.name)
         this.kind(p)
@@ -135,7 +135,7 @@ class Compiler {
     }
     this.checkRecursion()
     for (const d of this.decls.values())
-      if (d.k === 'invariant') this.invariants.set(d.name, this.invariant(d))
+      if (d.kind === 'invariant') this.invariants.set(d.name, this.invariant(d))
       else this.behaviours.set(d.name, this.behaviour(d))
     this.dry = true
     for (const d of this.decls.values()) {
@@ -161,7 +161,7 @@ class Compiler {
       const walk = (x: unknown) => {
         if (Array.isArray(x)) x.forEach(walk)
         else if (isObj(x)) {
-          if ((x.k === 'call' || (x.k === 'name' && this.patterns.get(x.name as string)?.params.length === 0)) && this.patterns.has(x.name as string))
+          if ((x.kind === 'call' || (x.kind === 'name' && this.patterns.get(x.name as string)?.params.length === 0)) && this.patterns.has(x.name as string))
             found.add(x.name as string)
           Object.values(x).forEach(walk)
         }
@@ -199,19 +199,19 @@ class Compiler {
     const walk = (x: unknown, parent: Record<string, unknown> | undefined, underAnd: boolean) => {
       if (Array.isArray(x)) return x.forEach((y) => walk(y, parent, underAnd))
       if (!isObj(x)) return
-      if ((x.k === 'call' || x.k === 'name') && x.name === d.name) {
-        const comp = parent?.k === 'comp' && parent.result === x ? (parent as Expr & { k: 'comp' }) : undefined
+      if ((x.kind === 'call' || x.kind === 'name') && x.name === d.name) {
+        const comp = parent?.kind === 'comp' && parent.result === x ? (parent as Expr & { kind: 'comp' }) : undefined
         if (!comp) throw new SpecError(`\`${d.name}\` can only call itself as the whole result of a comprehension: ${d.name}(...) for d in all(...)`, x.line as number)
         if (underAnd) throw new SpecError(`the comprehension that calls \`${d.name}\` can't be joined with &: narrow what goes in its all(...) instead`, x.line as number)
-        const read = comp.read.k === 'call' ? comp.read.args.flatMap((a) => (a.value.k === 'name' ? [a.value.name] : [])) : []
-        const args = x.k === 'call' ? (x.args as Arg[]) : []
+        const read = comp.read.kind === 'call' ? comp.read.args.flatMap((a) => (a.value.kind === 'name' ? [a.value.name] : [])) : []
+        const args = x.kind === 'call' ? (x.args as Arg[]) : []
         for (const { p, a } of this.args(d.name, d.params, args, x.line as number, true)) {
           const v = a.value
-          if (v.k !== 'name' || !(read.includes(v.name) || v.name === p.name))
+          if (v.kind !== 'name' || !(read.includes(v.name) || v.name === p.name))
             throw new SpecError(`\`${d.name}\` calls itself with \`${p.name}\` being something else than a name its for reads (${read.join(', ') || 'none'}) or its own \`${p.name}\`: then the calls could go on forever`, a.line)
         }
       }
-      for (const v of Object.values(x)) walk(v, x.k ? x : parent, underAnd || x.k === 'and')
+      for (const v of Object.values(x)) walk(v, x.kind ? x : parent, underAnd || x.kind === 'and')
     }
     walk(d.body, undefined, false)
   }
@@ -285,7 +285,7 @@ class Compiler {
 
   // `expected`: the parameter this value is for, so `.open` knows its enum
   expr(e: Expr, vars: Map<string, Val>, expected?: Param): Val {
-    switch (e.k) {
+    switch (e.kind) {
       case 'num':
         return e.v
       case 'str':
@@ -313,7 +313,7 @@ class Compiler {
       }
       case 'neg':
       case 'binary': {
-        if (e.k === 'neg') return -this.number(e.e, vars, 'arithmetic')
+        if (e.kind === 'neg') return -this.number(e.e, vars, 'arithmetic')
         const l = this.number(e.l, vars, 'arithmetic')
         const r = this.number(e.r, vars, 'arithmetic')
         return e.op === '+' ? l + r : e.op === '-' ? l - r : l * r
@@ -356,9 +356,9 @@ class Compiler {
   found(e: Expr, vars: Map<string, Val>): Pattern | Query {
     return this.cached(this.compiledPatterns, e, vars, () => {
       // patterns aren't values, so a variable with the same name is something else
-      if (e.k === 'name' && vars.get(e.name) instanceof Snapshot)
+      if (e.kind === 'name' && vars.get(e.name) instanceof Snapshot)
         throw new SpecError(`\`${e.name}\` is a snapshot: it can only go after \`in\`, e.g. for cell(x: x1) in ${e.name}`, e.line)
-      const constant = e.k === 'name' ? this.patterns.get(e.name) : undefined
+      const constant = e.kind === 'name' ? this.patterns.get(e.name) : undefined
       if (constant && !constant.params.length) return this.found(constant.body, new Map())
       const v = this.expr(e, vars)
       if (!isPat(v)) throw new SpecError(`expected a pattern, got ${this.describe(v)}`, e.line)
@@ -383,8 +383,8 @@ class Compiler {
     const sig = `${what}(${params.map((p) => p.name).join(', ')})`
     const given = new Map<string, Arg>()
     for (const a of args) {
-      const punned = a.label === undefined && a.value.k === 'name' ? a.value.name : undefined
-      if (a.label === undefined && a.value.k === 'any')
+      const punned = a.label === undefined && a.value.kind === 'name' ? a.value.name : undefined
+      if (a.label === undefined && a.value.kind === 'any')
         throw new SpecError(`${sig}: leave out \`_\`. Arguments have no positions, and a parameter with no argument is any value`, a.line)
       const name = a.label ?? punned
       if (name === undefined) throw new SpecError(`${sig}: this argument needs a label, the parameter it's for, e.g. ${params[0]?.name ?? 'x'}: ...`, a.line)
@@ -397,18 +397,18 @@ class Compiler {
       const a = given.get(p.name)
       if (a) return { p, a }
       if (all) throw new SpecError(`${sig} needs a value for \`${p.name}\``, line)
-      return { p, a: { label: p.name, value: { k: 'any', line }, line } }
+      return { p, a: { label: p.name, value: { kind: 'any', line }, line } }
     })
   }
 
   call(name: string, args: Arg[], vars: Map<string, Val>, line: number): Pattern | Query {
     const d = this.patterns.get(name)
-    if (!d) throw new SpecError(this.decls.has(name) ? `\`${name}\` is ${this.decls.get(name)!.k === 'invariant' ? 'an invariant' : 'a behaviour'}, not a pattern` : `unknown pattern \`${name}\``, line)
+    if (!d) throw new SpecError(this.decls.has(name) ? `\`${name}\` is ${this.decls.get(name)!.kind === 'invariant' ? 'an invariant' : 'a behaviour'}, not a pattern` : `unknown pattern \`${name}\``, line)
     // `state: .init | .closed` is the pattern with each value in turn, as its alternatives: with several, every combination
     let ways = [new Map<string, Val>()]
     for (const { p, a } of this.args(name, d.params, args, line)) {
-      const values = (a.value.k === 'oneOf' ? a.value.parts : [a.value]).map((part) => {
-        if (a.value.k === 'oneOf' && part.k === 'any') throw new SpecError(`\`_\` is already any value, so it can't be one of several`, part.line)
+      const values = (a.value.kind === 'oneOf' ? a.value.parts : [a.value]).map((part) => {
+        if (a.value.kind === 'oneOf' && part.kind === 'any') throw new SpecError(`\`_\` is already any value, so it can't be one of several`, part.line)
         const v = this.expr(part, vars, p)
         this.check(v, p, part.line, name)
         return v
@@ -451,7 +451,7 @@ class Compiler {
   }
 
   // `result for d in all(list) where cond`, built for each element's values when it's asked
-  comprehension(e: Expr & { k: 'comp' }, vars: Scope): Query {
+  comprehension(e: Expr & { kind: 'comp' }, vars: Scope): Query {
     const list = this.source(e.all, vars)
     const { read, node, binders, bind } = this.reading(e.read, list, vars)
     const where = (b: Record<string, unknown>) => e.where.map((c) => this.cond(c, bind(b)))
@@ -489,11 +489,11 @@ class Compiler {
     const texts: PNode['texts'] = []
     const children: Pattern[] = []
     for (const c of el.children)
-      if (c.k === 'str') {
+      if (c.kind === 'str') {
         const text = c.v.replace(/\s+/g, ' ').trim()
         if (!text) throw new SpecError(`text in a literal can't be empty`, c.line)
         texts.push(text)
-      } else if (c.k === 'name' && vars.has(c.name)) {
+      } else if (c.kind === 'name' && vars.has(c.name)) {
         if (this.patterns.get(c.name)?.params.length === 0)
           throw new SpecError(`\`{${c.name}}\` could be the variable or the pattern \`${c.name}\`: rename one of them`, c.line)
         texts.push({ $text: this.attr(vars.get(c.name)!, c.line) as Text['$text'] })
@@ -517,7 +517,7 @@ class Compiler {
   // `d` as the debugger's patterns tab lists it: which parameters are read off the page, and which are inputs
   declaredPattern(d: PatternDecl): DeclaredPattern {
     // `d` called with each parameter by its own name: what it is depends only on their values
-    const call: Expr = { k: 'call', name: d.name, args: d.params.map((p) => ({ label: p.name, value: { k: 'name', name: p.name, line: d.line }, line: d.line })), line: d.line }
+    const call: Expr = { kind: 'call', name: d.name, args: d.params.map((p) => ({ label: p.name, value: { kind: 'name', name: p.name, line: d.line }, line: d.line })), line: d.line }
     // those in `read` with no value in `values` as variables, the others with their `values`
     const scope = (read: Param[], values: Record<string, unknown>): Scope =>
       new Map(d.params.map((p) => [p.name, read.includes(p) && !(p.name in values) ? { $var: p.name, ...this.kind(p) } : this.fromPage(p, values[p.name])]))
@@ -556,7 +556,7 @@ class Compiler {
     // (not a `some(for ...)`: its names are its own)
     const somes: { cond: CondAst; pattern: Expr; node: Pattern; read: Set<string> }[] = []
     for (const c of d.where) {
-      if (c.k !== 'some' || c.pattern.k === 'for' || c.pattern.k === 'forRange') continue
+      if (c.kind !== 'some' || c.pattern.kind === 'for' || c.pattern.kind === 'forRange') continue
       let n: Pattern | Query
       try {
         n = this.found(c.pattern, asVars)
@@ -570,13 +570,13 @@ class Compiler {
     }
     // one that none of them reads is an input: the runner tries each case of an enum, and
     // generates a value of any other type. (an invariant is about the page, so it has no inputs)
-    const inputs = d.k === 'invariant' ? [] : d.params.filter((p) => !somes.some((s) => s.read.has(p.name)))
+    const inputs = d.kind === 'invariant' ? [] : d.params.filter((p) => !somes.some((s) => s.read.has(p.name)))
     const fromPage = d.params.filter((p) => !inputs.includes(p))
     // the first one that reads every other parameter lists the candidates
     const found = somes.find((s) => fromPage.every((p) => s.read.has(p.name)))
     if (fromPage.length && !found)
       throw new SpecError(
-        `${d.k} \`${d.name}\` needs a \`where some(...)\` whose pattern takes every parameter (${fromPage.map((p) => p.name).join(', ')}) straight into an attribute or text, so the runner can find values on the page`,
+        `${d.kind} \`${d.name}\` needs a \`where some(...)\` whose pattern takes every parameter (${fromPage.map((p) => p.name).join(', ')}) straight into an attribute or text, so the runner can find values on the page`,
         d.line,
       )
 
@@ -641,9 +641,9 @@ class Compiler {
   // an invariant only looks at the page
   onlyChecks(stmts: Stmt[]) {
     for (const st of stmts)
-      if (st.k === 'for' || st.k === 'within') this.onlyChecks(st.body)
-      else if (st.k === 'match') for (const arm of st.arms) this.onlyChecks(arm.body)
-      else if (st.k !== 'assert') throw new SpecError(`an invariant can only contain \`assert\`, \`for\`, \`match\` and \`within\``, st.line)
+      if (st.kind === 'for' || st.kind === 'within') this.onlyChecks(st.body)
+      else if (st.kind === 'match') for (const arm of st.arms) this.onlyChecks(arm.body)
+      else if (st.kind !== 'assert') throw new SpecError(`an invariant can only contain \`assert\`, \`for\`, \`match\` and \`within\``, st.line)
   }
 
   // a number that isn't a `nat` fails the run, but only if what it's used in is reached
@@ -672,10 +672,10 @@ class Compiler {
   }
 
   condOf(c: CondAst, vars: Scope): Cond {
-    if (c.k === 'compare') return { kind: 'known', ok: this.equal(c.l, c.r, vars, c.line) === (c.op === '==') }
-    if (c.k !== 'count') return { kind: c.k, node: this.matches(c.pattern, vars) }
+    if (c.kind === 'compare') return { kind: 'known', ok: this.equal(c.l, c.r, vars, c.line) === (c.op === '==') }
+    if (c.kind !== 'count') return { kind: c.kind, node: this.matches(c.pattern, vars) }
     const l = this.matches(c.l, vars)
-    if (c.r.k === 'len') return { kind: 'count', l, r: this.matches(c.r.pattern, vars) }
+    if (c.r.kind === 'len') return { kind: 'count', l, r: this.matches(c.r.pattern, vars) }
     const r = this.expr(c.r.e, vars)
     if (typeof r !== 'number') throw new SpecError(`len(...) can only be compared to a number or another len(...), got ${this.describe(r)}`, c.line)
     return { kind: 'count', l, r }
@@ -683,8 +683,8 @@ class Compiler {
 
   // a pattern, or `for d in all(p) where cond`: the elements of `p` whose values, read through `d`, pass
   matches(m: MatchesAst, vars: Scope): Matches {
-    if (m.k === 'forRange') return this.numbers(m, vars)
-    if (m.k !== 'for') return this.found(m, vars)
+    if (m.kind === 'forRange') return this.numbers(m, vars)
+    if (m.kind !== 'for') return this.found(m, vars)
     const list = this.source(m.all, vars)
     const { read, node, binders, bind } = this.reading(m.read, list, vars)
     const where = (b: Record<string, unknown>) => m.where.map((c) => this.cond(c, bind(b)))
@@ -694,7 +694,7 @@ class Compiler {
 
   // `for n in lo..=hi where cond`: the bounds are known by the time a condition is built, so it's one list of
   // conditions for each number
-  numbers(m: MatchesAst & { k: 'forRange' }, vars: Scope): Matches {
+  numbers(m: MatchesAst & { kind: 'forRange' }, vars: Scope): Matches {
     if (vars.has(m.name)) throw new SpecError(`\`${m.name}\` is already defined: reusing a name isn't allowed, choose a new one`, m.line)
     const r = this.expr(m.range, vars) as Range
     const lo = r.$range.lo
@@ -709,13 +709,13 @@ class Compiler {
   // values are known by the time a condition is built, so comparing them doesn't need the page
   equal(le: Expr, re: Expr, vars: Scope, line: number): boolean {
     // (a, b) == (c, d): every position is equal. Each one is compared, so its types are checked
-    if (le.k === 'tuple' || re.k === 'tuple') {
-      if (le.k !== 'tuple' || re.k !== 'tuple') throw new SpecError(`can't compare a tuple with a single value`, line)
+    if (le.kind === 'tuple' || re.kind === 'tuple') {
+      if (le.kind !== 'tuple' || re.kind !== 'tuple') throw new SpecError(`can't compare a tuple with a single value`, line)
       if (le.items.length !== re.items.length) throw new SpecError(`can't compare tuples of different lengths: ${le.items.length} and ${re.items.length}`, line)
       return le.items.map((l, i) => this.equal(l, re.items[i], vars, line)).every(Boolean)
     }
     // `.open` gets its enum from the other side
-    const shorthand = (e: Expr) => e.k === 'case' && !e.type
+    const shorthand = (e: Expr) => e.kind === 'case' && !e.type
     const side = (e: Expr, other?: Val) =>
       this.expr(e, vars, other instanceof EnumVal ? { name: '', type: other.type, line } : undefined)
     let l: Val, r: Val
@@ -741,7 +741,7 @@ class Compiler {
     let scope = s
     for (const st of stmts) {
       const where = this.where(st.line)
-      if (st.k !== 'let') {
+      if (st.kind !== 'let') {
         out.push(...this.commands(where, () => this.stmt(st, scope)))
         continue
       }
@@ -755,7 +755,7 @@ class Compiler {
 
   // what a `for` goes through: the elements of all(p) on the page, or a snapshot's
   source(src: Source, s: Scope): Pattern | Query | Snapshot {
-    if (src.k !== 'snapshot') return this.found(src, s)
+    if (src.kind !== 'snapshot') return this.found(src, s)
     const v = s.get(src.name)
     if (v instanceof Snapshot) return v
     throw new SpecError(v === undefined && !this.patterns.has(src.name)
@@ -765,7 +765,7 @@ class Compiler {
 
   stmt(st: Stmt, s: Scope): Command[] {
     const where = this.where(st.line)
-    switch (st.k) {
+    switch (st.kind) {
       case 'press':
         return [{ kind: 'press', name: st.button, node: this.pattern(st.pattern, s), where }]
       case 'drag':
@@ -782,13 +782,13 @@ class Compiler {
         return st.conds.map((c) => ({ kind: 'assert', cond: this.cond(c, s), message: 'assert failed', where }))
       case 'call': {
         const d = this.decls.get(st.name)
-        if (d?.k === 'invariant') throw new SpecError(`\`${st.name}\` is an invariant: it's checked after every action, not called`, st.line)
+        if (d?.kind === 'invariant') throw new SpecError(`\`${st.name}\` is an invariant: it's checked after every action, not called`, st.line)
         const b = this.behaviours.get(st.name)
         if (!d || !b) throw new SpecError(this.patterns.has(st.name) ? `\`${st.name}\` is a pattern: use it in click, some(...) or none(...)` : `unknown behaviour \`${st.name}\``, st.line)
         const c: Record<string, unknown> = {}
         for (const { p, a } of this.args(st.name, d.params, st.args, st.line, true)) {
-          if (a.value.k === 'any') throw new SpecError(`a behaviour argument can't be _: pass a value`, a.line)
-          if (a.value.k === 'oneOf') throw new SpecError(`a behaviour argument is one value, not several (a | b)`, a.line)
+          if (a.value.kind === 'any') throw new SpecError(`a behaviour argument can't be _: pass a value`, a.line)
+          if (a.value.kind === 'oneOf') throw new SpecError(`a behaviour argument is one value, not several (a | b)`, a.line)
           const v = this.expr(a.value, s, p)
           this.check(v, p, a.line, st.name)
           c[p.name] = v instanceof EnumVal ? v.name : v
@@ -808,8 +808,8 @@ class Compiler {
 
   // The value is known by the time a body is built, so only the block for its case
   // becomes commands. The dry run builds all of them, to check them.
-  match(st: Stmt & { k: 'match' }, s: Scope): Command[] {
-    const v = this.expr({ k: 'name', name: st.name, line: st.line }, s)
+  match(st: Stmt & { kind: 'match' }, s: Scope): Command[] {
+    const v = this.expr({ kind: 'name', name: st.name, line: st.line }, s)
     if (!(v instanceof EnumVal)) throw new SpecError(`match needs an enum value, \`${st.name}\` is ${this.describe(v)}`, st.line)
     const { cases } = this.enums.get(v.type)!
     const seen = new Set<string>()
@@ -825,7 +825,7 @@ class Compiler {
   }
 
   // `for d in all(p) where cond { ... }`: the body runs for each element, with the values read through `d`
-  forIn(st: Stmt & { k: 'for' }, s: Scope, where: Where): Command[] {
+  forIn(st: Stmt & { kind: 'for' }, s: Scope, where: Where): Command[] {
     const list = this.source(st.all, s)
     const { read, node, binders, labels, bind } = this.reading(st.read, list, s)
     const fits: Command = { kind: 'assert', cond: { kind: 'fits', node: list, read }, message: `an element in ${list instanceof Snapshot ? list.name : 'all(...)'} doesn't fit ${display(read)}`, where }
@@ -835,7 +835,7 @@ class Compiler {
     }
     if (this.dry) body(this.standIns(binders))
     // its line, with the values in place of the new names: `for item(checked: true, hidden: false) in all(item())`
-    const name = st.read.k === 'call' ? st.read.name : ''
+    const name = st.read.kind === 'call' ? st.read.name : ''
     const show = (b: Record<string, unknown>) => this.label(where).replace(/^for\s+[^)]*\)/, `for ${this.written(name, binders, b, labels)}`)
     return [fits, { kind: 'forAll', node, from: Array.isArray(list) ? undefined : list, body, where, show }]
   }
@@ -843,14 +843,14 @@ class Compiler {
   // `d` in `for d in all(p)`, a pattern call with only new names and _: what it reads, `p` and `d` together as one
   // element, the new names, and a copy of the scope with them filled in
   reading(r: Expr, list: Pattern | Snapshot | Query, s: Scope) {
-    if (r.k !== 'call') throw new SpecError(`expected a pattern call after \`for\`, e.g. for cell(x: x1, y: y1, _, _) in ...`, r.line)
+    if (r.kind !== 'call') throw new SpecError(`expected a pattern call after \`for\`, e.g. for cell(x: x1, y: y1, _, _) in ...`, r.line)
     const d = this.patterns.get(r.name)
     if (!d) throw new SpecError(`unknown pattern \`${r.name}\``, r.line)
     const binders: Param[] = []
     const labels: string[] = [] // the parameter each one reads
     const args = this.args(r.name, d.params, r.args, r.line).map(({ p, a }) => {
-      if (a.value.k === 'any') return a
-      if (a.value.k !== 'name')
+      if (a.value.kind === 'any') return a
+      if (a.value.kind !== 'name')
         throw new SpecError(`after \`for\`, each argument is a new name or _ (filter in all(...) instead)`, a.line)
       const name = a.value.name
       if (s.has(name) || binders.some((b) => b.name === name))
