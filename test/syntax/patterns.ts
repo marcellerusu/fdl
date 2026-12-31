@@ -318,6 +318,7 @@ export const joinMistakes = {
   '<p /> for b() in <p />': '1:18: expected all(...) or the name of a snapshot, found "<"',
   '<p /> for b() in all b()': '1:22: expected "(", found "b"',
   '<p /> for b() in all()': '1:22: expected a value, found ")"',
+  '<p /> for b() in all(1)': '1:22: expected a pattern, found "1"',
   '<p /> for b() in all(b()': '1:25: expected ")", found end of file',
   '<p /> for b() in c for b() in c': '1:20: expected nothing more, found "for"',
   'is(x)': '1:1: expected a value, found the reserved word `is`',

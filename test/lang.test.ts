@@ -270,7 +270,7 @@ describe('compile errors', () => {
     fails(`enum E { on, off } behaviour b(e: E) { type e <input /> }`, /type needs a text or a nat, got E\.on/)
     fails(`pattern field is <input /> behaviour b() { type field <input /> }`, /type needs a text or a nat, got a pattern/)
     fails(`behaviour b() { type "a" }`, /expected a value, found "}"/)
-    fails(`behaviour b() { type "a" "b" }`, /expected a pattern, got "b"/)
+    fails(`behaviour b() { type "a" "b" }`, /expected a pattern, found "b"/)
   })
 
   test('drag needs two patterns', () => {
@@ -281,8 +281,8 @@ describe('compile errors', () => {
     fails(`behaviour b() { drag <b /> }`, /expected "to", found "}"/)
     fails(`behaviour b() { drag <b /> <p /> }`, /expected "to", found "<"/)
     fails(`behaviour b() { drag <b /> to }`, /expected a value, found "}"/)
-    fails(`behaviour b() { drag "a" to <p /> }`, /expected a pattern, got "a"/)
-    fails(`behaviour b() { drag <b /> to 3 }`, /expected a pattern, got 3/)
+    fails(`behaviour b() { drag "a" to <p /> }`, /expected a pattern, found "a"/)
+    fails(`behaviour b() { drag <b /> to 3 }`, /expected a pattern, found "3"/)
   })
 
   test('within needs a pattern and a block', () => {

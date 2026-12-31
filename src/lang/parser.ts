@@ -27,7 +27,8 @@ export type Expr = Pos &
 export type Arg = Pos & { label: string | null; value: Expr } // cell(x: 1), or cell(x) with null
 
 /** What a `for` goes through: `all(p)`, or the name of a snapshot made earlier with `name := all(p)`. */
-export type Source = Pos & ({ kind: 'all'; pattern: Expr } | { kind: 'id'; id: string })
+export type Source = All | (Pos & { kind: 'id'; id: string })
+export type All = Pos & { kind: 'all'; pattern: Expr }
 
 export type HtmlPattern = Pos & {
   kind: 'html_pattern'
@@ -69,13 +70,13 @@ export type Cond = Pos &
 
 export type Stmt = Pos &
   (
-    | { kind: 'press'; button: 'click' | 'right click' | 'hover'; pattern: Expr }
-    | { kind: 'drag'; pattern: Expr; to: Expr }
+    | { kind: 'click' | 'right_click' | 'hover'; pattern: Expr }
+    | { kind: 'drag'; from: Expr; to: Expr }
     | { kind: 'type'; text: Expr; pattern: Expr } // text: a string literal, or a name
     | { kind: 'keypress'; key: string }
     | { kind: 'assert'; conditions: Cond[] }
     | { kind: 'for'; read: Expr; in: Source; where: Cond[]; body: Stmt[] } // for read in all(p), or in a snapshot
-    | { kind: 'let'; name: string; all: Expr } // name := all(all): the elements as they are now
+    | { kind: 'snapshot'; id: string; value: All } // id := all(p): the elements as they are now
     | { kind: 'within'; pattern: Expr; body: Stmt[] }
     | { kind: 'call'; name: string; args: Arg[] }
     | { kind: 'match'; value: Pos & { kind: 'id'; id: string }; arms: (Pos & { case: string; body: Stmt[] })[] }
@@ -85,7 +86,7 @@ export type Decl = Pos &
   (
     | { kind: 'enum_definition'; id: string; cases: string[] }
     | { kind: 'pattern_definition'; id: string; binds: Param[]; body: Expr }
-    | { kind: 'behaviour' | 'invariant_definition'; id: string; binds: Param[]; where: Cond[]; body: Stmt[] }
+    | { kind: 'behaviour_definition' | 'invariant_definition'; id: string; binds: Param[]; where: Cond[]; body: Stmt[] }
   )
 
 // Words with a meaning in the language, so nothing can be named after them. Tags and
@@ -169,8 +170,8 @@ function parser(src: string) {
       return { kind: 'pattern_definition', id: name, binds: ps, body: patternOnly(expr), line }
     }
     if (is('behaviour') || is('invariant')) {
-      const kind = toks[i++].v === 'behaviour' ? 'behaviour' : 'invariant_definition'
-      const name = newName(kind === 'behaviour' ? 'a behaviour name' : 'an invariant name')
+      const kind = toks[i++].v === 'behaviour' ? 'behaviour_definition' : 'invariant_definition'
+      const name = newName(kind === 'behaviour_definition' ? 'a behaviour name' : 'an invariant name')
       eat('(')
       const ps = list(')', param)
       const where = maybe('where') ? conds() : []
@@ -259,14 +260,17 @@ function parser(src: string) {
     return { read, in: source(), where: maybe('where') ? conds() : [] }
   }
 
+  function all(): All {
+    const { line } = eat('all')
+    eat('(')
+    const pattern = patternOnly(expr)
+    eat(')')
+    return { kind: 'all', pattern, line }
+  }
+
   function source(): Source {
     const t = peek()
-    if (maybe('all')) {
-      eat('(')
-      const pattern = expr()
-      eat(')')
-      return { kind: 'all', pattern, line: t.line }
-    }
+    if (is('all')) return all()
     const isName = t.t === 'ident' && !KEYWORDS.has(t.v)
     if (!isName || is('(', 1))
       err(`expected all(...) or the name of a snapshot, found ${show(t)}${isName ? `: did you mean all(${t.v}(...))?` : ''}`)
@@ -300,16 +304,16 @@ function parser(src: string) {
     const t = peek()
     const line = t.line
     // an action's target can't be a comprehension, so a `for` after it is the next statement
-    if (maybe('click')) return { kind: 'press', button: 'click', pattern: target(), line }
-    if (is('right') && is('click', 1)) {
-      i += 2
-      return { kind: 'press', button: 'right click', pattern: target(), line }
+    if (maybe('click')) return { kind: 'click', pattern: target(), line }
+    if (maybe('right')) {
+      eat('click')
+      return { kind: 'right_click', pattern: target(), line }
     }
-    if (maybe('hover')) return { kind: 'press', button: 'hover', pattern: target(), line }
+    if (maybe('hover')) return { kind: 'hover', pattern: target(), line }
     if (maybe('drag')) {
-      const pattern = target()
+      const from = target()
       eat('to') // only means something here, so it isn't reserved
-      return { kind: 'drag', pattern, to: target(), line }
+      return { kind: 'drag', from, to: target(), line }
     }
     if (maybe('type')) {
       const text = peek()
@@ -324,7 +328,7 @@ function parser(src: string) {
     }
     if (maybe('assert')) return { kind: 'assert', conditions: conds(), line }
     if (maybe('for')) return { kind: 'for', ...forHead(), body: block(), line }
-    if (maybe('within')) return { kind: 'within', pattern: beforeFor(() => patternOnly(expr)), body: block(), line }
+    if (maybe('within')) return { kind: 'within', pattern: target(), body: block(), line }
     if (maybe('match')) {
       const { line: at } = peek()
       const value = { kind: 'id' as const, id: newName('the name of an enum value'), line: at }
@@ -340,11 +344,7 @@ function parser(src: string) {
     if (t.t === 'ident' && is(':=', 1)) {
       const name = newName('a name')
       i++
-      eat('all')
-      eat('(')
-      const all = expr()
-      eat(')')
-      return { kind: 'let', name, all, line }
+      return { kind: 'snapshot', id: name, value: all(), line }
     }
     if (t.t === 'ident' && !KEYWORDS.has(t.v) && is('(', 1)) {
       i += 2
@@ -381,7 +381,7 @@ function parser(src: string) {
       comps = was
     }
   }
-  const target = () => beforeFor(expr)
+  const target = () => beforeFor(() => patternOnly(expr))
   const compared = () => beforeFor(sum)
 
   // `result for d in all(p) where cond`: the `for` takes the one pattern right before it, so it binds tighter than & and |

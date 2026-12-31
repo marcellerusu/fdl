@@ -2,6 +2,7 @@
 
 import { inspect } from 'node:util'
 import fc from 'fast-check'
+import * as behaviour from './behaviour.ts'
 import * as conditions from './conditions.ts'
 import * as invariant from './invariant.ts'
 import * as patterns from './patterns.ts'
@@ -11,7 +12,7 @@ import * as values from './values.ts'
 
 // the other exports are mistakes and the like
 const isCase = (entry: [string, unknown]): entry is [string, Case] => entry[1] instanceof fc.Arbitrary
-const exports: Record<string, unknown> = { ...types, ...values, ...patterns, ...conditions, ...invariant }
+const exports: Record<string, unknown> = { ...types, ...values, ...patterns, ...conditions, ...invariant, ...behaviour }
 const cases = Object.fromEntries(Object.entries(exports).filter(isCase).filter(([name]) => name !== 'chars'))
 
 const [name, count = '1'] = process.argv.slice(2)

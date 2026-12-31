@@ -64,7 +64,7 @@ const keyOf = (ast: object, vars: Map<string, Val>) => `${idOf(ast)} ${JSON.stri
 
 type EnumDecl = Decl & { kind: 'enum_definition' }
 type PatternDecl = Decl & { kind: 'pattern_definition' }
-type BehaviourDecl = Decl & { kind: 'behaviour' | 'invariant_definition' }
+type BehaviourDecl = Decl & { kind: 'behaviour_definition' | 'invariant_definition' }
 
 /**
  * What a spec declares, by name: the runner runs the behaviours and checks the invariants as it goes. The patterns are
@@ -581,7 +581,7 @@ class Compiler {
     const found = somes.find((s) => fromPage.every((p) => s.read.has(p.id)))
     if (fromPage.length && !found)
       throw new SpecError(
-        `${d.kind === 'behaviour' ? 'behaviour' : 'invariant'} \`${d.id}\` needs a \`where some(...)\` whose pattern takes every parameter (${fromPage.map((p) => p.id).join(', ')}) straight into an attribute or text, so the runner can find values on the page`,
+        `${d.kind === 'behaviour_definition' ? 'behaviour' : 'invariant'} \`${d.id}\` needs a \`where some(...)\` whose pattern takes every parameter (${fromPage.map((p) => p.id).join(', ')}) straight into an attribute or text, so the runner can find values on the page`,
         d.line,
       )
 
@@ -749,14 +749,14 @@ class Compiler {
     let scope = s
     for (const st of stmts) {
       const where = this.where(st.line)
-      if (st.kind !== 'let') {
+      if (st.kind !== 'snapshot') {
         out.push(...this.commands(where, () => this.stmt(st, scope)))
         continue
       }
-      if (scope.has(st.name)) throw new SpecError(`\`${st.name}\` is already defined: reusing a name isn't allowed, choose a new one`, st.line)
-      const into = new Snapshot(st.name)
-      out.push(...this.commands(where, () => [{ kind: 'remember', node: this.found(st.all, scope), into, where }]))
-      scope = new Map(scope).set(st.name, into)
+      if (scope.has(st.id)) throw new SpecError(`\`${st.id}\` is already defined: reusing a name isn't allowed, choose a new one`, st.line)
+      const into = new Snapshot(st.id)
+      out.push(...this.commands(where, () => [{ kind: 'remember', node: this.found(st.value.pattern, scope), into, where }]))
+      scope = new Map(scope).set(st.id, into)
     }
     return out
   }
@@ -774,10 +774,12 @@ class Compiler {
   stmt(st: Stmt, s: Scope): Command[] {
     const where = this.where(st.line)
     switch (st.kind) {
-      case 'press':
-        return [{ kind: 'press', name: st.button, node: this.pattern(st.pattern, s), where }]
+      case 'click':
+      case 'right_click':
+      case 'hover':
+        return [{ kind: 'press', name: st.kind === 'right_click' ? 'right click' : st.kind, node: this.pattern(st.pattern, s), where }]
       case 'drag':
-        return [{ kind: 'drag', node: this.pattern(st.pattern, s), to: this.pattern(st.to, s), where }]
+        return [{ kind: 'drag', node: this.pattern(st.from, s), to: this.pattern(st.to, s), where }]
       case 'type': {
         const text = this.expr(st.text, s)
         if (typeof text !== 'string' && typeof text !== 'number') throw new SpecError(`type needs a text or a nat, got ${this.describe(text)}`, st.line)
@@ -809,7 +811,7 @@ class Compiler {
         return [{ kind: 'within', node: this.pattern(st.pattern, s), body: this.block(st.body, s), where, label: this.label(where) }]
       case 'for':
         return this.forIn(st, s, where)
-      case 'let':
+      case 'snapshot':
         throw new Error('`block` makes snapshots')
     }
   }

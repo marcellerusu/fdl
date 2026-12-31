@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import fc from 'fast-check'
 import { parseAs } from '../src/lang/parser.ts'
+import * as behaviour from './syntax/behaviour.ts'
 import * as conditions from './syntax/conditions.ts'
 import * as invariant from './syntax/invariant.ts'
 import * as patterns from './syntax/patterns.ts'
@@ -84,4 +85,17 @@ describe('statements that only check', () => {
 describe('invariants', () => {
   parses('definition', { invariant: invariant.invariant, invariantWhere: invariant.invariantWhere, invariantEmpty: invariant.invariantEmpty })
   fails('definition', invariant.mistakes)
+})
+
+describe('actions, snapshots and behaviour calls', () => {
+  const { click, rightClick, hover, drag, typeText, keypress, snapshot, steps } = behaviour
+  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr } = patterns
+  parses('statement', { click, rightClick, hover, drag, typeText, keypress, snapshot, steps })
+  parses('statement', { callEmpty, callLabel, callNoLabel, callSeveral, callOr })
+  fails('statement', behaviour.statementMistakes)
+})
+
+describe('behaviours', () => {
+  parses('definition', { behaviour: behaviour.behaviour, behaviourWhere: behaviour.behaviourWhere, behaviourEmpty: behaviour.behaviourEmpty })
+  fails('definition', behaviour.mistakes)
 })

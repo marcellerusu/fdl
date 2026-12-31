@@ -72,7 +72,9 @@ Each one is a commit, with every test passing. Its open questions are settled fi
 7. **Invariants.** And the statements that only check, which a behaviour has too.
    - Settled: `invariant_definition`, and later `behaviour_definition`. `match` has its variable as an `id`, its arms
      have a `case`, and an `assert` has `conditions`.
-8. **Behaviours.**
+8. **Behaviours.** Actions, snapshots and calls.
+   - Settled: each action has its own kind, a `drag` has `from` and `to`, and `r := all(p)` is a `snapshot` with an
+     `all` node as its `value`.
 9. **Checks over everything.**
    - Each node kind has a case. The list of kinds is typed, so adding one to the AST without listing it doesn't
      typecheck.
