@@ -196,38 +196,38 @@ describe('patterns', () => {
 describe('reading values', () => {
   test('are typed, distinct, and left out when not valid', async () => {
     assert.deepEqual(await reads(['3.0', '4', '4', '-1', '1.5', 'x', ''].map((x) => `<b data-x="${x}"></b>`).join(''), 'x: nat', '<b data-x={x} />'), [{ x: 3 }, { x: 4 }])
-    assert.deepEqual(await reads(`<p data-v=" A 1"></p><p data-v=""></p><p></p>`, 'v: string', '<p data-v={v} />'), [{ v: ' A 1' }, { v: '' }])
+    assert.deepEqual(await reads(`<p data-v=" A 1"></p><p data-v=""></p><p></p>`, 'v: text', '<p data-v={v} />'), [{ v: ' A 1' }, { v: '' }])
     assert.deepEqual(await reads(`<p data-v="true"></p><p data-v="yes"></p>`, 'v: bool', '<p data-v={v} />'), [{ v: true }])
     assert.deepEqual(await reads(`<p data-v="open"></p><p data-v="shut"></p>`, 'v: State', '<p data-v={v} />'), [{ v: 'open' }])
   })
 
   test('the same parameter in two places has one value', async () => {
     assert.deepEqual(await reads(`<b data-x="1" data-z="1"></b><b data-x="2" data-z="9"></b>`, 'x: nat', '<b data-x={x} data-z={x} />'), [{ x: 1 }])
-    assert.deepEqual(await reads(`<p data-d="a">a</p><p data-d="b">c</p><p data-d=" d ">d</p>`, 'd: string', '<p data-d={d}>{d}</p>'), [{ d: ' d ' }, { d: 'a' }])
+    assert.deepEqual(await reads(`<p data-d="a">a</p><p data-d="b">c</p><p data-d=" d ">d</p>`, 'd: text', '<p data-d={d}>{d}</p>'), [{ d: ' d ' }, { d: 'a' }])
   })
 
   test('from nested elements', async () =>
     assert.deepEqual(await reads(`<ul data-r="0"><li data-x="5"></li><li data-x="6"></li></ul>`, 'r: nat, x: nat', '<ul data-r={r}><li data-x={x} /></ul>'), [{ r: 0, x: 5 }, { r: 0, x: 6 }]))
 
   test('from text: the whole text of the element, spaces squashed, never empty', async () => {
-    assert.deepEqual(await reads(`<p> buy \n <b>oat</b>  milk </p><p> </p>`, 't: string', '<p>{t}</p>'), [{ t: 'buy oat milk' }])
+    assert.deepEqual(await reads(`<p> buy \n <b>oat</b>  milk </p><p> </p>`, 't: text', '<p>{t}</p>'), [{ t: 'buy oat milk' }])
     assert.deepEqual(await reads(`<p>3</p><p> 04 </p><p>x</p><p>-1</p>`, 'n: nat', '<p>{n}</p>'), [{ n: 3 }, { n: 4 }])
   })
 
   test(`a field's text is what's in it, which can be nothing`, async () => {
     for (const more of ['', 'type="email"', 'type="nonsense"', 'readonly', 'disabled'])
-      assert.deepEqual(await reads(`<input value=" a  b " ${more}><input ${more}>`, 't: string', '<input>{t}</input>'), [{ t: '' }, { t: 'a b' }])
-    assert.deepEqual(await reads(`<textarea>a</textarea><textarea></textarea>`, 't: string', '<textarea>{t}</textarea>'), [{ t: '' }, { t: 'a' }])
+      assert.deepEqual(await reads(`<input value=" a  b " ${more}><input ${more}>`, 't: text', '<input>{t}</input>'), [{ t: '' }, { t: 'a b' }])
+    assert.deepEqual(await reads(`<textarea>a</textarea><textarea></textarea>`, 't: text', '<textarea>{t}</textarea>'), [{ t: '' }, { t: 'a' }])
     assert.deepEqual(await reads(`<input type="number" value="3"><input value="x"><input>`, 'n: nat', '<input>{n}</input>'), [{ n: 3 }])
     await holds(`<input value="Save"><p></p>`, { yes: ['some(<input>Save</input>)', 'some(<body>Save</body>)'], no: ['some(<input>Sav</input>)'] })
     for (const other of ['<input type="checkbox">', '<input type="submit">', '<input type="hidden" value="a">'])
-      assert.deepEqual(await reads(other, 't: string', '<input>{t}</input>'), [])
+      assert.deepEqual(await reads(other, 't: text', '<input>{t}</input>'), [])
   })
 
   test('one pattern matches a value where it is shown and where it is edited', async () =>
     void await expect('pass', `<b data-f="t"></b><input data-f="t" oninput="b.textContent = this.value" value="old"><b id="b" data-f="t"></b>
       <textarea data-f="t">old</textarea>`, `
-      pattern field(v: string) is <any data-f="t">{v}</any>
+      pattern field(v: text) is <any data-f="t">{v}</any>
       behaviour b(s: rawstring) where s != "old" {
         assert len(field(v: "old")) == 2 and none(field(v: s))
         type s <input /> assert len(field(v: s)) == 2
@@ -238,7 +238,7 @@ describe('reading values', () => {
   test('what is read finds its element again, whatever it contains', async () => {
     for (const v of ['in-progress', `&quot;]\\ '`, 'a&#10;b', 'a&#13;1', '&lt;i>', ' a  b '])
       await expect('pass', `<p data-v="${v}">${v}</p><p>other</p>`, `
-        behaviour b(v: string, t: string) where some(<p data-v={v}>{t}</p>) { assert len(<p data-v={v} />) == 1 and len(<p>{t}</p>) == 1 }`)
+        behaviour b(v: text, t: text) where some(<p data-v={v}>{t}</p>) { assert len(<p data-v={v} />) == 1 and len(<p>{t}</p>) == 1 }`)
   })
 })
 
@@ -368,8 +368,8 @@ describe('behaviours', () => {
       document.querySelector('input').value = 'bye'
     }</script>`
     await expect('pass', page, `
-      pattern item(desc: string) is <li><i>{desc}</i></li>
-      pattern field(text: string) is <input>{text}</input>
+      pattern item(desc: text) is <li><i>{desc}</i></li>
+      pattern field(value: text) is <input>{value}</input>
       behaviour b() {
         type "hello" <input />
         items := all(item())
@@ -377,13 +377,13 @@ describe('behaviours', () => {
         click <button />
         assert none(item())
         for item(desc) in items { assert desc == "milk" }
-        for field(text) in fields { assert text == "hello" }
-        assert some(field(text: "bye"))
+        for field(value) in fields { assert value == "hello" }
+        assert some(field(value: "bye"))
       }`)
   })
 
   test('every combination of enum inputs is run, and other inputs are generated', async () => {
-    const results = await run(`<p data-x="7">`, `enum I { a, b } behaviour t(x: nat, i: I, s: string, n: nat, on: bool) where some(<p data-x={x} />) { assert 1 == 2 }`, 40)
+    const results = await run(`<p data-x="7">`, `enum I { a, b } behaviour t(x: nat, i: I, s: text, n: nat, on: bool) where some(<p data-x={x} />) { assert 1 == 2 }`, 40)
     assert.deepEqual(results.map((r) => [r.name, r.failures.length > 0]), [['t(i: .a)', true], ['t(i: .b)', true]])
     assert.equal(results[0].failures.length + results[1].failures.length, 40)
     const { x, i, s, n, on } = results[1].failures[0].steps[0].values
@@ -407,8 +407,8 @@ describe('behaviours', () => {
     await expect('pass', page, `${D} behaviour b${ANY} { d(v: x + 1) }`)
   })
 
-  test('a generated string is words, and a rawstring is any characters', async () => {
-    const [{ failures }] = await run('', `behaviour t(s: string, raw: rawstring) { assert 1 == 2 }`, 50)
+  test('a generated text is words, and a rawstring is any characters', async () => {
+    const [{ failures }] = await run('', `behaviour t(s: text, raw: rawstring) { assert 1 == 2 }`, 50)
     const values = failures.map((f) => f.steps[0].values as { s: string; raw: string })
     for (const { s, raw } of values) {
       assert.match(s, /^[a-z]+( [a-z]+)*$/)
@@ -420,7 +420,7 @@ describe('behaviours', () => {
   test('only a rawstring finds an app that does not escape its HTML', async () => {
     const page = `<input oninput="p.innerHTML = this.value"><p id="p"></p>`
     const b = (type: string) => `behaviour b(s: ${type}) { type s <input /> assert some(<p>{s}</p>) }`
-    await expect('pass', page, b('string'), 50)
+    await expect('pass', page, b('text'), 50)
     const [{ failures }] = await run(page, b('rawstring'), 500)
     assert.ok(failures.length > 0)
     assert.ok(failures.every((f) => /[<&]/.test(String(f.steps[0].values.s))))
@@ -521,7 +521,7 @@ describe('within', () => {
   })
 
   test('works in an invariant', async () => {
-    const inv = `behaviour b() {} invariant i(id: string) where some(<div id={id} />) { within <div id={id} /> { assert len(<b />) == 1 } }`
+    const inv = `behaviour b() {} invariant i(id: text) where some(<div id={id} />) { within <div id={id} /> { assert len(<b />) == 1 } }`
     await expect('pass', `<div id="a"><b></b></div><div id="b"><b></b></div>`, inv)
     await failsOnLoad(page, inv)
   })
@@ -568,7 +568,7 @@ describe('actions', () => {
   test('right click is a contextmenu, not a click', async () =>
     void await expect('pass', button(OPENS, `oncontextmenu="this.dataset.state = 'flagged'"`), `behaviour b() { right click <button /> assert some(<button data-state="flagged" />) }`))
 
-  test('type replaces what is there, with any string or nat', async () =>
+  test('type replaces what is there, with any text or nat', async () =>
     void await expect('pass', `<input value="old" oninput="p.textContent = p.dataset.v = this.value"><p id="p"></p>`, `
       behaviour b(s: rawstring, n: nat) {
         type s <input /> assert some(<p data-v={s}>{s}</p>)
@@ -695,12 +695,12 @@ describe('walks', () => {
 
   // a list that a button adds to. Clicking an item is meant to do nothing, but with 3 or more it removes the item
   const LIST = `<input><button onclick="const li = document.createElement('li'); li.textContent = document.querySelector('input').value; li.onclick = () => document.querySelectorAll('li').length >= 3 && li.remove(); document.querySelector('ul').append(li)">add</button><ul></ul>`
-  const ADD = `behaviour add(s: string) {
+  const ADD = `behaviour add(s: text) {
     type s <input />
     click <button>add</button>
     assert some(<li>{s}</li>)
   }`
-  const CLICK_ITEM = `behaviour click_item(s: string) where some(<li>{s}</li>) and len(<li>{s}</li>) == 1 {
+  const CLICK_ITEM = `behaviour click_item(s: text) where some(<li>{s}</li>) and len(<li>{s}</li>) == 1 {
     click <li>{s}</li>
     assert some(<li>{s}</li>)
   }`
@@ -746,7 +746,7 @@ describe('walks', () => {
 
   test(`the seed is the app's Math.random too`, async () => {
     const page = `<p></p><script>document.querySelector('p').textContent = String(Math.random())</script>`
-    const spec = `behaviour b(s: string) where some(<p>{s}</p>) { assert none(<p>{s}</p>) }`
+    const spec = `behaviour b(s: text) where some(<p>{s}</p>) { assert none(<p>{s}</p>) }`
     const shown = async (seed: number) => (await walk(page, spec, 1, 1, seed)).results[0].failures[0].steps[0].values.s
     assert.equal(await shown(1), await shown(1))
     assert.notEqual(await shown(1), await shown(2))
@@ -768,7 +768,7 @@ describe('walks', () => {
 
   test('the debugger lists the behaviours that can run, leaving out the parts of `where` that read a string or nat', async () => {
     const spec = ADD + CLICK_ITEM + `
-      behaviour add_new(s: string) where none(<li>{s}</li>) and some(<button>add</button>) { type s <input /> }
+      behaviour add_new(s: text) where none(<li>{s}</li>) and some(<button>add</button>) { type s <input /> }
       behaviour count(n: 1..=3) where len(<li />) == n {}
       behaviour flagged(on: bool) where on == true {}
       behaviour never(on: bool) where on == true and on == false {}`
@@ -786,7 +786,7 @@ describe('walks', () => {
 
   test('the debugger lists the patterns, and which match nothing: one with a typed input may match, as nothing is typed yet', async () => {
     const spec = ADD + `
-      pattern item(s: string) is <li>{s}</li>
+      pattern item(s: text) is <li>{s}</li>
       pattern near(n: nat) is <li data-n={(n - 1)..=(n + 1)} />
       pattern flag(on: bool) is <p data-on={on} />
       pattern adder is <button>add</button>`

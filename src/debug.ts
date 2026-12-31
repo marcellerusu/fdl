@@ -86,7 +86,7 @@ export function debug(src: string, file: string, html: string, seed: number, ste
   /** the behaviours that can run after the shown step, and those that can't: worked out once for each step */
   let listed: { can: Listed[]; cannot: Listed[] } | undefined
   /**
-   * the behaviour whose form is open: the values chosen from a list, what's typed for each `string` and `nat`, and
+   * the behaviour whose form is open: the values chosen from a list, what's typed for each `text` and `nat`, and
    * which dropdown is open
    */
   let form:
@@ -472,19 +472,19 @@ export function debug(src: string, file: string, html: string, seed: number, ste
 
   /**
    * The form for `b`'s values. A value chosen from a list has a dropdown of those it can run with, given the others
-   * and what's typed. Values from the page are grouped, with the elements that give each one under it. A `string` or
+   * and what's typed. Values from the page are grouped, with the elements that give each one under it. A `text` or
    * `nat` is typed; left empty, it's `_`, which the runner will make up.
    *
    * A pattern's form is the same, but nothing is run: a dropdown has the values that give an element, and the footer
    * says how many elements match. They're outlined over the app while the form is open, except while a value or an
-   * element in a dropdown is hovered, which outlines its own. Its `string`s and `nat`s are required: until each is typed, nothing matches, and
+   * element in a dropdown is hovered, which outlines its own. Its `text`s and `nat`s are required: until each is typed, nothing matches, and
    * the dropdowns are disabled.
    */
   function values(b: Listed | ListedPattern) {
     const f = form!
     const pattern = !('make' in b)
     const box = el('div', '', 'margin-top: 8px; padding: 8px 10px; border: 1px solid #999; border-radius: 6px; background: #fff; display: flex; flex-direction: column; gap: 6px')
-    const isTyped = (kind: string) => kind === 'string' || kind === 'nat'
+    const isTyped = (kind: string) => kind === 'text' || kind === 'nat'
 
     // what's typed, as the step would get it: trimmed, and a nat has to be a whole number
     const typed: Values = {}

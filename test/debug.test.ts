@@ -17,13 +17,13 @@ const HTML = `<!doctype html><body><input><button>add</button><ul></ul><script>
   }
   window.addEventListener('keydown', (e) => (document.body.dataset.key = e.key), true)
 </script></body>`
-const SPEC = `behaviour add(s: string) {
+const SPEC = `behaviour add(s: text) {
   type s <input />
   click <button>add</button>
   assert some(<li>{s}</li>)
 }
 behaviour never() where some(<p />) {}
-pattern item(s: string) is <li>{s}</li>
+pattern item(s: text) is <li>{s}</li>
 pattern adder is <button>add</button>
 pattern para is <p />`
 

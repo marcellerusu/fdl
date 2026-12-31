@@ -100,7 +100,7 @@ export const GENERATORS = {
   bool: fc.boolean(),
   // both are text as a page shows it, or it couldn't be found again: not empty, and no spaces to drop.
   // words, so a failure is easy to read
-  string: fc.lorem(),
+  text: fc.lorem(),
   // any characters. longer than fast-check's default, which rarely finds an app that doesn't escape its HTML
   rawstring: fc
     .string({ minLength: 1, size: 'medium' })
@@ -159,7 +159,7 @@ export type DeclaredPattern = {
   kind: 'pattern'
   name: string
   /** its parameters, in order, and where each one's value comes from */
-  params: { name: string; kind: 'page' | 'enum' | 'bool' | 'string' | 'nat'; cases?: string[] }[]
+  params: { name: string; kind: 'page' | 'enum' | 'bool' | 'text' | 'nat'; cases?: string[] }[]
   /** one of its parameter's values, as the spec writes it: `"a"`, `3`, `State.open` */
   describe(param: string, v: unknown): string
   /**

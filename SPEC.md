@@ -100,12 +100,12 @@ value that doesn't convert doesn't match.
     be negative, and just doesn't match.
 - `bool`: the page value must be exactly `"true"` or `"false"`. A missing or
   empty attribute is invalid and never matches.
-- `string`: the attribute's value exactly as it is, with case and spaces kept. Any
+- `text`: the attribute's value exactly as it is, with case and spaces kept. Any
   value converts, also an empty one. A missing attribute never matches.
   - Read from text, spaces around it are dropped and several in a row count as one.
   - It can be [typed](#type).
   - If the possible values are known, prefer an enum: its cases are checked.
-  - `rawstring` is a `string` whose generated [inputs](#inputs) are random printable ASCII
+  - `rawstring` is a `text` whose generated [inputs](#inputs) are random printable ASCII
     instead of words. It can find an app that doesn't escape its HTML.
 - A range of whole numbers, `1..=9` or `0..9`: a `nat` that is one of them. Only a
   behaviour's or an invariant's parameter can have one.
@@ -182,7 +182,7 @@ A JSX-like literal is **data**: a description of one element.
 #### Variables as text
 
 ```
-pattern item(desc: string, checked: bool) is
+pattern item(desc: text, checked: bool) is
   <any role="listitem">
     <any>{desc}</any>
     <any role="checkbox" aria-checked={checked} />
@@ -215,7 +215,7 @@ The text of a text-like `<input>` or a `<textarea>` is **what's in it now**, so 
 describe a value both where it's shown and where it's edited:
 
 ```
-pattern title(value: string) is <any data-field="title">{value}</any>
+pattern title(value: text) is <any data-field="title">{value}</any>
 ```
 
 `title(value: "Buy milk")` matches `<b data-field="title">Buy milk</b>`, and an
@@ -412,7 +412,7 @@ a behaviour's values come from, and the names in a `for`.
   - Prefer `none` for "all": a fixed count like "9 neighbours" breaks at the
     board's edges, while `none` is safe there.
 - `a == b`, `a != b`: whether two values are the same, e.g. `hidden == checked`.
-  - Both sides have the same type: two `bool`s, two `string`s, two numbers (with
+  - Both sides have the same type: two `bool`s, two `text`s, two numbers (with
     arithmetic: `x == y + 1`) or two values of the same enum. Anything else is an error.
   - `.open` gets its enum from the other side: `state != .open`.
   - Only values can be compared, not patterns, ranges or `_`.
@@ -538,21 +538,21 @@ page, and `input` is an input.
   ```
 
   Unlike an enum, it's one behaviour with one line in the report.
-- **A `string`, `nat` or `bool`: a random value for each step.** It's for saying
+- **A `text`, `nat` or `bool`: a random value for each step.** It's for saying
   something about any value, e.g. what a user types:
 
   ```
-  behaviour add_item(text: string) {
-    type text new_item()
+  behaviour add_item(desc: text) {
+    type desc new_item()
     keypress .enter
-    assert some(item(desc: text))
+    assert some(item(desc))
   }
   ```
 
-  - A `string` is a few lowercase words, like `mauris amet sapien`, so a failure is easy to
+  - A `text` is a few lowercase words, like `mauris amet sapien`, so a failure is easy to
     read. It's never empty, with no spaces around it and never several in a row, so it can be
     found again as [text](#variables-as-text).
-  - The report shows the values a failed step had, renamed after the parameter (`"text 1"`)
+  - The report shows the values a failed step had, renamed after the parameter (`"desc 1"`)
     if the failure doesn't depend on them.
   - A generated value is rarely one that's on the page. To act on something that's
     there, read it with a `some(...)`.
@@ -590,7 +590,7 @@ page, and `input` is an input.
 | `right click p` | The same, with the right mouse button. |
 | `hover p` | Move the mouse over the one element matching `p`. |
 | `drag p to q` | Drag the one element matching `p` onto the one matching `q`. |
-| `type text p` | Replace what's in the one field matching `p` with `text`, a string literal or a variable. |
+| `type value p` | Replace what's in the one field matching `p` with `value`, a string literal or a variable. |
 | `keypress .key` | Press a key. |
 | `assert cond` | Fail the test if `cond` is false. |
 | `for d in all(p) where cond { ... }` | Run the block for each set of values `d` reads from the elements matching `p`. The `where` is optional. |
@@ -641,10 +641,10 @@ the element.
 - It's one action: the invariants are checked after the drop, not during the drag.
 - `to` isn't a reserved word: it can still be a name.
 
-**`type text p`** focuses the field, replaces its value and sends one `input` event.
+**`type value p`** focuses the field, replaces its value and sends one `input` event.
 
 - The field is a text-like `<input>` or a `<textarea>` that isn't disabled or read-only.
-- The text is a string literal, or a `string` or `nat` variable. Any other type is a
+- The text is a string literal, or a `text` or `nat` variable. Any other type is a
   compile error. `type "" p` clears the field.
 - What's in a field can be [read as its text](#text-in-a-field), so it can be asserted on.
 
@@ -794,7 +794,7 @@ invariant cells_are_unique(x: nat, y: nat)
 
 These can't be used as names: `enum`, `pattern`, `behaviour`, `invariant`, `is`,
 `where`, `and`, `click`, `right`, `hover`, `drag`, `type`, `keypress`, `assert`, `for`, `match`, `within`, `in`, `all`, `some`,
-`none`, `len`, `true`, `false`, `nat`, `bool`, `string`, `rawstring`, `_`. Enum cases, tags and
+`none`, `len`, `true`, `false`, `nat`, `bool`, `text`, `rawstring`, `_`. Enum cases, tags and
 attributes can be any of these (`Side.right`), because they're the page's words.
 
 ## Running

@@ -8,7 +8,7 @@
 //   - children: each must match some descendant (not necessarily a direct child)
 
 /** The type of a parameter (an enum carries its cases). */
-export type Kind = 'nat' | 'bool' | 'string' | 'enum'
+export type Kind = 'nat' | 'bool' | 'text' | 'enum'
 
 /** `range`: a `nat` parameter typed `lo..=hi` only reads values in it. */
 export type Var = { $var: string; kind: Kind; cases?: string[]; range?: { lo: number; hi: number } }

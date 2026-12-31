@@ -150,7 +150,7 @@ const number = (s: string) => (/^-?\d+(\.\d+)?$/.test(s) ? Number(s) : undefined
 
 // a string from the page as a value of the type, or undefined when it isn't one
 function convert(s: string, kind: Kind, cases?: string[]): unknown {
-  if (kind === 'string') return s
+  if (kind === 'text') return s
   if (kind === 'bool') return { true: true, false: false }[s]
   if (kind === 'enum') return cases!.includes(s) ? s : undefined
   const n = number(s)

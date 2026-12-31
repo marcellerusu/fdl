@@ -2,13 +2,13 @@ enum Status { todo, in_progress, in_review, done }
 
 enum Field { title, description, assignee }
 
-pattern field(name: Field, value: string) is
+pattern field(name: Field, value: text) is
   <any data-field={name}>{value}</any>
 
 pattern card(
-  title: string,
-  description: string,
-  assignee: string,
+  title: text,
+  description: text,
+  assignee: text,
   status: Status
 ) is
   <any role="listitem">
@@ -22,7 +22,7 @@ pattern card(
 pattern column(status: Status) is
   <any role="list" data-status={status} />
 
-pattern card_in(title: string, column: Status) is
+pattern card_in(title: text, column: Status) is
   column(status: column) & <any>{card(title)}</any>
 
 pattern input(name: Field) is
@@ -31,51 +31,51 @@ pattern input(name: Field) is
 pattern assignee_input is
   <any role="combobox" data-field="assignee" />
 
-pattern option(assignee: string) is
+pattern option(assignee: text) is
   <any role="option">{assignee}</any>
 
-pattern filter(assignee: string, active: bool) is
+pattern filter(assignee: text, active: bool) is
   <button aria-pressed={active}>{assignee}</button>
 
-invariant cards_are_in_their_column(title: string, status: Status)
+invariant cards_are_in_their_column(title: text, status: Status)
   where some(card(title, status))
 {
   assert some(card_in(title, column: status))
 }
 
-invariant card_titles_are_unique(title: string)
+invariant card_titles_are_unique(title: text)
   where some(card(title))
 {
   assert len(card(title)) == 1
 }
 
-invariant one_filter_per_assignee(assignee: string)
+invariant one_filter_per_assignee(assignee: text)
   where some(card(assignee))
 {
   assert len(filter(assignee)) == 1
 }
 
-invariant only_active_assignees_are_shown(assignee: string)
+invariant only_active_assignees_are_shown(assignee: text)
   where some(card(assignee))
     and some(filter(active: true))
 {
   assert some(filter(assignee, active: true))
 }
 
-invariant active_filters_show_their_cards(assignee: string)
+invariant active_filters_show_their_cards(assignee: text)
   where some(filter(assignee, active: true))
 {
   assert some(card(assignee))
 }
 
-invariant no_active_filter_shows_every_card(assignee: string)
+invariant no_active_filter_shows_every_card(assignee: text)
   where some(filter(assignee, active: false))
     and none(filter(active: true))
 {
   assert some(card(assignee))
 }
 
-behaviour create(title: string, description: string, assignee: string) {
+behaviour create(title: text, description: text, assignee: text) {
   click <button>Create ticket</button>
   within <dialog open /> {
     for field(value) in all(field()) {
@@ -91,9 +91,9 @@ behaviour create(title: string, description: string, assignee: string) {
 }
 
 behaviour create_for_existing(
-  title: string,
-  description: string,
-  assignee: string
+  title: text,
+  description: text,
+  assignee: text
 ) where some(filter(assignee)) {
   click <button>Create ticket</button>
   within <dialog open /> {
@@ -106,14 +106,14 @@ behaviour create_for_existing(
   assert some(card(title, description, assignee, status: .todo))
 }
 
-behaviour move(title: string, to: Status)
+behaviour move(title: text, to: Status)
   where some(card(title))
 {
   drag card(title) to column(status: to)
   assert some(card(title, status: to))
 }
 
-behaviour toggle_filter(assignee: string, active: bool)
+behaviour toggle_filter(assignee: text, active: bool)
   where some(filter(assignee, active))
 {
   click filter(assignee)

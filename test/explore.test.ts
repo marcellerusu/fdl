@@ -14,7 +14,7 @@ const HTML = `<!doctype html><body><ul>
 // `name`'s second condition reads `s`, from the page, and `n`, typed
 const SPEC = `enum Mode { fast, slow }
 behaviour cell(x: nat, y: nat) where some(<li data-x={x} data-y={y} />) {}
-behaviour name(s: string, n: nat) where some(<li>{s}</li>) and none(<li data-x={n}>{s}</li>) {}
+behaviour name(s: text, n: nat) where some(<li>{s}</li>) and none(<li data-x={n}>{s}</li>) {}
 behaviour mode(m: Mode, on: bool) where on == true {}
 behaviour row(y: nat) where some(<i data-y={y} />) {}
 behaviour many(n: nat) where some(<b data-n={n} />) {}

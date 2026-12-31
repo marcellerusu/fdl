@@ -2,7 +2,7 @@ enum Filter { all, done, todo }
 
 pattern textbox() is <any role="textbox" />
 
-pattern item(desc: string, checked: bool, hidden: bool) is
+pattern item(desc: text, checked: bool, hidden: bool) is
   <any role="listitem" aria-hidden={hidden}>
     <any>{desc}</any>
     <any role="checkbox" aria-checked={checked} />
@@ -11,7 +11,7 @@ pattern item(desc: string, checked: bool, hidden: bool) is
 pattern filter(kind: Filter, active: bool) is
   <any role="radio" data-kind={kind} aria-checked={active} />
 
-invariant desc_is_unique(desc: string)
+invariant desc_is_unique(desc: text)
   where some(item(desc))
 {
   assert len(item(desc)) == 1
@@ -43,13 +43,13 @@ invariant filter_decides_whats_hidden(kind: Filter)
   }
 }
 
-behaviour add_item(text: string) {
-  type text textbox()
+behaviour add_item(desc: text) {
+  type desc textbox()
   keypress .enter
-  assert some(item(desc: text, checked: false))
+  assert some(item(desc, checked: false))
 }
 
-behaviour toggle_item(desc: string, checked: bool)
+behaviour toggle_item(desc: text, checked: bool)
   where some(item(desc, checked, hidden: false))
 {
   click item(desc)

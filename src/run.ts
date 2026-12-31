@@ -100,7 +100,7 @@ class Run {
 
   /**
    * Whether `b` can happen now, for the debugger's list: some choice of the values that are chosen from a list (the
-   * page's, enum cases, a range's numbers, true or false) passes its `where`. A `string` or `nat` input is typed in
+   * page's, enum cases, a range's numbers, true or false) passes its `where`. A `text` or `nat` input is typed in
    * the debugger, so it has no value yet, and the parts of `where` that read one are left out. A `where` that fails
    * the run (a computed nat was negative) doesn't pass.
    */
@@ -112,7 +112,7 @@ class Run {
 
   /**
    * For the debugger's form: every choice of the values chosen from a list with which `b` can run, given `typed`, the
-   * `string` and `nat` inputs typed so far (as `canRun`, leaving out the parts of `where` that read one not typed yet).
+   * `text` and `nat` inputs typed so far (as `canRun`, leaving out the parts of `where` that read one not typed yet).
    * Each comes with the elements on the page that give its page values.
    */
   choices(b: Behaviour, typed: Values): { values: Values; elements: Element[] }[] {
@@ -127,21 +127,21 @@ class Run {
 
   /**
    * Whether pattern `p` matches something now, for the debugger's list: some choice of its inputs from a list (an
-   * enum's cases, `true` or `false`) gives an element. One with a `string` or `nat` input does: what it matches depends
+   * enum's cases, `true` or `false`) gives an element. One with a `text` or `nat` input does: what it matches depends
    * on what's typed, and nothing is yet.
    */
   matchesSomething(p: DeclaredPattern): boolean {
-    if (p.params.some((q) => q.kind === 'string' || q.kind === 'nat')) return true
+    if (p.params.some((q) => q.kind === 'text' || q.kind === 'nat')) return true
     return inputsOf(p).some((c) => this.els(this.app.doc, p.apply(c)).length > 0)
   }
 
   /**
    * For the debugger's form of pattern `p`: every choice of its values from a list (those read off the page, its
-   * enums' cases, `true` or `false`) that gives an element, given `typed`, its `string` and `nat` inputs. Each comes
+   * enums' cases, `true` or `false`) that gives an element, given `typed`, its `text` and `nat` inputs. Each comes
    * with the elements it gives. Nothing, until every one of them is typed.
    */
   patternChoices(p: DeclaredPattern, typed: Values): { values: Values; elements: Element[] }[] {
-    if (p.params.some((q) => (q.kind === 'string' || q.kind === 'nat') && !(q.name in typed))) return []
+    if (p.params.some((q) => (q.kind === 'text' || q.kind === 'nat') && !(q.name in typed))) return []
     const found: { values: Values; elements: Element[] }[] = []
     for (const inputs of inputsOf(p)) {
       const node = p.apply({ ...inputs, ...typed })
@@ -360,15 +360,15 @@ class Run {
   }
 }
 
-/** Where a parameter's value comes from: the page, an enum's cases, a range, `true` or `false`, or typed (a `string` or `nat` input). */
-export type ParamKind = 'page' | 'enum' | 'range' | 'bool' | 'string' | 'nat'
+/** Where a parameter's value comes from: the page, an enum's cases, a range, `true` or `false`, or typed (a `text` or `nat` input). */
+export type ParamKind = 'page' | 'enum' | 'range' | 'bool' | 'text' | 'nat'
 export function paramsOf(b: Behaviour): { name: string; kind: ParamKind }[] {
   return b.params.map((name) => {
     if (name in b.cases[0]) return { name, kind: 'enum' }
     if (b.enumerated.some((e) => e.name === name)) return { name, kind: 'range' }
     const g = b.generated.find((g) => g.name === name)
     if (!g) return { name, kind: 'page' }
-    return { name, kind: g.type === 'bool' ? 'bool' : g.type === 'nat' ? 'nat' : 'string' }
+    return { name, kind: g.type === 'bool' ? 'bool' : g.type === 'nat' ? 'nat' : 'text' }
   })
 }
 /** Every choice of pattern `p`'s inputs from a list: its enums' cases, `true` or `false`. */
@@ -377,8 +377,8 @@ function inputsOf(p: DeclaredPattern): Values[] {
   return lists.reduce<Values[]>((all, { name, values }) => all.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])
 }
 
-/** The inputs that are typed in the debugger: `string`s and `nat`s. */
-const typedOf = (b: Behaviour) => paramsOf(b).filter((p) => p.kind === 'string' || p.kind === 'nat').map((p) => p.name)
+/** The inputs that are typed in the debugger: `text`s and `nat`s. */
+const typedOf = (b: Behaviour) => paramsOf(b).filter((p) => p.kind === 'text' || p.kind === 'nat').map((p) => p.name)
 
 function one(root: ParentNode, node: Pattern, where: Where, what = ''): HTMLElement {
   const found = elements(root, node)

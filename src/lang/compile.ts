@@ -225,18 +225,18 @@ class Compiler {
       if (lo > hi) throw new SpecError(`\`${p.name}\`: the range is empty, so it has no values`, p.line)
       return { kind: 'nat', range: p.range }
     }
-    if (p.type === 'nat' || p.type === 'bool' || p.type === 'string') return { kind: p.type }
-    if (p.type === 'rawstring') return { kind: 'string' } // only generated differently
+    if (p.type === 'nat' || p.type === 'bool' || p.type === 'text') return { kind: p.type }
+    if (p.type === 'rawstring') return { kind: 'text' } // only generated differently
     const e = this.enums.get(p.type)
     if (e) return { kind: 'enum', cases: e.cases }
-    throw new SpecError(`unknown type \`${p.type}\` (expected nat, bool, string, rawstring or an enum)`, p.line)
+    throw new SpecError(`unknown type \`${p.type}\` (expected nat, bool, text, rawstring or an enum)`, p.line)
   }
 
   standIns(params: Param[]): Record<string, unknown> {
     return Object.fromEntries(
       params.map((p) => {
         const { kind, cases, range } = this.kind(p)
-        return [p.name, range ? range.lo : kind === 'nat' ? 0 : kind === 'bool' ? false : kind === 'string' ? '' : cases![0]]
+        return [p.name, range ? range.lo : kind === 'nat' ? 0 : kind === 'bool' ? false : kind === 'text' ? '' : cases![0]]
       }),
     )
   }
@@ -276,7 +276,7 @@ class Compiler {
       if (!this.dry && (!Number.isInteger(v) || v < 0)) throw new NotNat(bad().message, line)
     } else if (p.type === 'bool') {
       if (typeof v !== 'boolean') throw bad()
-    } else if (this.kind(p).kind === 'string') {
+    } else if (this.kind(p).kind === 'text') {
       if (typeof v !== 'string') throw bad()
     } else if (!(v instanceof EnumVal) || v.type !== p.type) throw bad()
   }
@@ -724,7 +724,7 @@ class Compiler {
     const type = (v: Val) => {
       if (v instanceof EnumVal) return v.type
       if (typeof v === 'object') throw new SpecError(`only values can be compared, got ${this.describe(v)}`, line)
-      return typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'bool' : 'string'
+      return typeof v === 'number' ? 'number' : typeof v === 'boolean' ? 'bool' : 'text'
     }
     if (type(l) !== type(r)) throw new SpecError(`can't compare different types: ${type(l)} and ${type(r)}`, line)
     return l instanceof EnumVal ? l.name === (r as EnumVal).name : l === r
@@ -772,7 +772,7 @@ class Compiler {
         return [{ kind: 'drag', node: this.pattern(st.pattern, s), to: this.pattern(st.to, s), where }]
       case 'type': {
         const text = this.expr(st.text, s)
-        if (typeof text !== 'string' && typeof text !== 'number') throw new SpecError(`type needs a string or a nat, got ${this.describe(text)}`, st.line)
+        if (typeof text !== 'string' && typeof text !== 'number') throw new SpecError(`type needs a text or a nat, got ${this.describe(text)}`, st.line)
         return [{ kind: 'type', text: String(text), node: this.pattern(st.pattern, s), where }]
       }
       case 'keypress':

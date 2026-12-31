@@ -65,20 +65,20 @@ describe('compile errors', () => {
   test('types are checked at calls', () =>
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, mine: 1)) {}`, /`mine` is a bool, got 1/))
 
-  test('a string only takes strings, and only strings are strings', () => {
-    const P = `pattern item(id: string) is <any data-id={id} />`
-    fails(`${P} behaviour b() { click item(id: 1) }`, /`id` is a string, got 1/)
-    fails(`${P} behaviour b() { click item(id: State.open) }`, /`id` is a string, got State\.open/)
-    fails(`${P} behaviour b(x: nat) where some(<any data-x={x} />) { click item(id: x) }`, /`id` is a string/)
+  test('a text only takes strings, and only strings are texts', () => {
+    const P = `pattern item(id: text) is <any data-id={id} />`
+    fails(`${P} behaviour b() { click item(id: 1) }`, /`id` is a text, got 1/)
+    fails(`${P} behaviour b() { click item(id: State.open) }`, /`id` is a text, got State\.open/)
+    fails(`${P} behaviour b(x: nat) where some(<any data-x={x} />) { click item(id: x) }`, /`id` is a text/)
     fails(`behaviour b() { click cell(x: "1") }`, /`x` is a nat, got "1"/)
-    fails(`pattern string is <any />`, /`string` is a reserved word/)
+    fails(`pattern text is <any />`, /`text` is a reserved word/)
   })
 
-  test('a rawstring is a string that is generated differently', () => {
-    const P = `pattern item(id: string) is <any data-id={id} /> pattern raw(id: rawstring) is <any data-id={id} />`
+  test('a rawstring is a text that is generated differently', () => {
+    const P = `pattern item(id: text) is <any data-id={id} /> pattern raw(id: rawstring) is <any data-id={id} />`
     assert.doesNotThrow(() => compile(`${P}
       behaviour a(id: rawstring) { click item(id) b(id) }
-      behaviour b(id: string) where id != "x" { type id raw(id) }
+      behaviour b(id: text) where id != "x" { type id raw(id) }
       behaviour c(id: rawstring) where some(item(id)) { a(id) for raw(id: other) in all(item()) where other == id { b(id: other) } }`))
     fails(`${P} behaviour b() { click raw(id: 1) }`, /`id` is a rawstring, got 1/)
     fails(`${P} behaviour b(x: nat) where some(<any data-x={x} />) { click raw(id: x) }`, /`id` is a rawstring/)
@@ -253,14 +253,14 @@ describe('compile errors', () => {
     assert.doesNotThrow(() => compile(HEADER + `behaviour b() { type "a" <input type="text" /> type "" cell() }`))
     fails(`behaviour b() { type <input /> }`, /expected the text to type \(a string or a variable\), e\.g\. type "hello" <input \/>, found "<"/)
     fails(`behaviour b() { type 1 <input /> }`, /expected the text to type/)
-    const P = `pattern item(id: string) is <any data-id={id} /> behaviour b(id: string) where some(item(id))`
+    const P = `pattern item(id: text) is <any data-id={id} /> behaviour b(id: text) where some(item(id))`
     assert.doesNotThrow(() => compile(HEADER + `${P} { type id <input /> type id (<input /> & <any name="q" />) type id item(id) }`))
     fails(`${P} { type nope <input /> }`, /unknown name `nope`/)
     fails(`${P} { type where <input /> }`, /expected the text to type .*found "where"/)
     assert.doesNotThrow(() => compile(`behaviour b(x: nat) where some(<any data-x={x} />) { type x <input /> }`))
-    fails(`behaviour b(x: bool) { type x <input /> }`, /type needs a string or a nat, got false/)
-    fails(`enum E { on, off } behaviour b(e: E) { type e <input /> }`, /type needs a string or a nat, got E\.on/)
-    fails(`pattern field is <input /> behaviour b() { type field <input /> }`, /type needs a string or a nat, got a pattern/)
+    fails(`behaviour b(x: bool) { type x <input /> }`, /type needs a text or a nat, got false/)
+    fails(`enum E { on, off } behaviour b(e: E) { type e <input /> }`, /type needs a text or a nat, got E\.on/)
+    fails(`pattern field is <input /> behaviour b() { type field <input /> }`, /type needs a text or a nat, got a pattern/)
     fails(`behaviour b() { type "a" }`, /expected a value, found "}"/)
     fails(`behaviour b() { type "a" "b" }`, /expected a pattern, got "b"/)
   })
@@ -319,7 +319,7 @@ describe('compile errors', () => {
 
   test('mistakes in comparisons', () => {
     const mistake = (cond: string, message: RegExp) => fails(`enum Other { open } behaviour b() { assert ${cond} }`, message)
-    mistake('1 == "1"', /can't compare different types: number and string/)
+    mistake('1 == "1"', /can't compare different types: number and text/)
     mistake('true != 1', /can't compare different types: bool and number/)
     mistake('State.open == Other.open', /can't compare different types: State and Other/)
     mistake('State.open == .closed', /`State` has no case `closed`/)
@@ -336,7 +336,7 @@ describe('compile errors', () => {
     const mistake = (cond: string, message: RegExp) => fails(`behaviour b(x: nat, y: nat) where some(cell(x, y)) { assert ${cond} }`, message)
     mistake('(x, y) == x', /can't compare a tuple with a single value/)
     mistake('(x, y) == (x, y, 1)', /can't compare tuples of different lengths: 2 and 3/)
-    mistake('(x, y) == (y, "1")', /can't compare different types: number and string/)
+    mistake('(x, y) == (y, "1")', /can't compare different types: number and text/)
     mistake('(x, .open) == (y, .open)', /needs a known enum type/)
     mistake('(x,) == (y,)', /a tuple has at least two values/)
     mistake('some(cell(x: (x, y), y))', /a tuple can only be compared/)
@@ -384,9 +384,9 @@ describe('inputs and match', () => {
 
   test('any other type no some(...) reads is generated', () => {
     const m = compile(HEADER + IN + `
-      behaviour mix(x: nat, y: nat, on: bool, input: Input, text: string, raw: rawstring, n: nat) ${W} and none(cell(x: n, y)) {}
+      behaviour mix(x: nat, y: nat, on: bool, input: Input, words: text, raw: rawstring, n: nat) ${W} and none(cell(x: n, y)) {}
       behaviour read(x: nat, y: nat) ${W} {}`)
-    assert.deepEqual(m.mix.generated, [{ name: 'on', type: 'bool' }, { name: 'text', type: 'string' }, { name: 'raw', type: 'rawstring' }, { name: 'n', type: 'nat' }])
+    assert.deepEqual(m.mix.generated, [{ name: 'on', type: 'bool' }, { name: 'words', type: 'text' }, { name: 'raw', type: 'rawstring' }, { name: 'n', type: 'nat' }])
     assert.deepEqual(m.mix.cases, [{ input: 'mouse' }, { input: 'key' }])
     assert.deepEqual(m.read.generated, [])
   })
@@ -412,7 +412,7 @@ describe('inputs and match', () => {
   })
 
   test('invariants have no inputs', () => {
-    fails(`invariant i(text: string) {}`, /takes every parameter \(text\)/)
+    fails(`invariant i(words: text) {}`, /takes every parameter \(words\)/)
     fails(`${IN} invariant i(x: nat, y: nat, input: Input) ${W} {}`, /takes every parameter \(x, y, input\)/)
   })
 

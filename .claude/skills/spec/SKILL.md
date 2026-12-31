@@ -71,13 +71,13 @@ enum Filter { all, done, todo }
 pattern filter(kind: Filter, active: bool) is
   <any role="radio" data-kind={kind} aria-checked={active} />
 
-pattern item(desc: string, checked: bool) is
+pattern item(desc: text, checked: bool) is
   <any role="listitem">
     <any>{desc}</any>
     <any role="checkbox" aria-checked={checked} />
   </any>
 
-invariant desc_is_unique(desc: string)
+invariant desc_is_unique(desc: text)
   where some(item(desc))
 {
   assert len(item(desc)) == 1
@@ -92,13 +92,13 @@ behaviour apply_filter(kind: Filter) {
   assert some(filter(kind, active: true))
 }
 
-behaviour add_item(text: string) {
-  type text <any role="textbox" />
+behaviour add_item(desc: text) {
+  type desc <any role="textbox" />
   keypress .enter
-  assert some(item(desc: text, checked: false))
+  assert some(item(desc, checked: false))
 }
 
-behaviour toggle_item(desc: string, checked: bool)
+behaviour toggle_item(desc: text, checked: bool)
   where some(item(desc, checked))
 {
   click item(desc)
