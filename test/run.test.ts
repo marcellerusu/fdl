@@ -9,7 +9,7 @@ pattern State is "init" | "open" | "flagged"
 pattern cell(x: nat, y: nat, state: State, mine: bool) is
   <any data-x={x} data-y={y} data-state={state} data-is-mine={mine} />
 pattern around(x: nat, y: nat, state: State, mine: bool) is
-  <any data-x={(x - 1)..=(x + 1)} data-y={(y - 1)..=(y + 1)} data-state={state} data-is-mine={mine} />
+  <any data-x={nat(min: x - 1, max: x + 1)} data-y={nat(min: y - 1, max: y + 1)} data-state={state} data-is-mine={mine} />
 `
 const cell = (x: number | string, y: number | string, state: string, mine: string) =>
   `<b data-x="${x}" data-y="${y}" data-state="${state}" data-is-mine="${mine}">.</b>`
@@ -87,18 +87,11 @@ describe('patterns', () => {
   })
 
   test('a number is the text it is written as, and is written one way', async () => {
-    const yes = ['some(<any data-x={3} />)', 'some(<any data-x="3" />)', 'some(<any data-x={2..=4} />)', 'some(<any data-x={1 + 2} />)']
-    await holds(`<b data-x="3"></b>`, { yes, no: ['some(<any data-x={4..=5} />)'] })
+    const yes = ['some(<any data-x={3} />)', 'some(<any data-x="3" />)', 'some(<any data-x={nat(min: 2, max: 4)} />)', 'some(<any data-x={1 + 2} />)']
+    await holds(`<b data-x="3"></b>`, { yes, no: ['some(<any data-x={nat(min: 4, max: 5)} />)'] })
     for (const other of ['3.0', '03', ' 3', '+3']) await holds(`<b data-x="${other}"></b>`, { no: yes })
     await holds(`<b data-x="1.5"></b><b data-x="2.50"></b><b data-x="-1"></b>`, { yes: ['some(<any data-x={1.5} />)', 'some(<any data-x={0 - 1} />)'], no: ['some(<any data-x={2.5} />)'] })
-    for (const bad of ['', 'abc', '0x3', ' 3 ', '1e1', 'Infinity']) await holds(`<b data-x="${bad}"></b>`, { no: ['some(<any data-x={-1000..=1000} />)'] })
-  })
-
-  test('ranges', async () => {
-    const range = (r: string) => `some(<any data-x={${r}} />)`
-    await holds(`<b data-x="4"></b>`, { yes: ['0..5', '0..=4', '4..5', '4..=4'].map(range), no: ['0..4', '0..=3', '5..9', '4..4', '9..0'].map(range) })
-    await holds(`<b data-x="3.5"></b>`, { yes: ['0..4', '3.5..4'].map(range), no: ['0..=3'].map(range) })
-    await holds(`<b data-x="-1"></b>`, { yes: ['(1 - 2)..=(1 + 1)', '-1..0'].map(range), no: ['(-1 + 1)..(2 * 2)'].map(range) })
+    for (const bad of ['', 'abc', '0x3', ' 3 ', '1e1', 'Infinity']) await holds(`<b data-x="${bad}"></b>`, { no: ['some(<any data-x={nat(max: 1000)} />)'] })
   })
 
   test('_ needs a valid value', async () => {
@@ -111,8 +104,8 @@ describe('patterns', () => {
 
   test('&: one element matches every part', async () => {
     await holds(cell(2, 0, 'init', 'false'), {
-      yes: ['some(cell(state: "init") & <any data-x={1..=3} />)'],
-      no: ['some(cell(state: "init") & <any data-x={3..=5} />)', 'some(cell(state: "open") & <any data-x={2} />)'],
+      yes: ['some(cell(state: "init") & <any data-x={nat(min: 1, max: 3)} />)'],
+      no: ['some(cell(state: "init") & <any data-x={nat(min: 3, max: 5)} />)', 'some(cell(state: "open") & <any data-x={2} />)'],
     })
     const both = 'some(<any><span /></any> & <div><i /></div>)'
     for (const page of ['<div><span></span><i></i></div>', '<div><i></i><span></span></div>']) await holds(page, { yes: [both] })
@@ -590,18 +583,37 @@ describe('conditions', () => {
       `behaviour b() { assert some(for cell(x: a) in all(<any data-state="open" />)) }`)
   })
 
-  test('for over a range in a condition: the numbers that pass its where', async () => {
+  test('for over values: those that pass its where, each once', async () => {
     const page = cell(0, 0, 'open', 'false') + cell(2, 0, 'open', 'false') + cell(3, 0, 'init', 'false')
-    const open = (r: string) => `for n in ${r} where some(cell(x: n, state: "open"))`
-    await holds(page, {
-      yes: [`len(${open('0..=3')}) == 2`, `len(${open('0..3')}) == 2`, `len(${open('1..=3')}) == 1`, `none(${open('3..=9')})`, `none(${open('5..=2')})`,
-        `some(for n in 0..=3 where n == 3 and some(cell(x: n, state: "init")))`, `len(for n in 1..=9) == 9`, `len(for n in (2 * 2)..(2 + 3)) == 1`,
-        `none(for n in 0..=3 where none(cell(x: n)) and n != 1)`],
-      no: [`some(${open('1..2')})`, `len(${open('0..=9')}) == 3`],
-    })
-    await expect('pass', page, `behaviour b(x: nat) where some(cell(x, state: "open")) and len(for n in 0..=x where some(cell(x: n))) == 1 {
-      assert x == 0 }`, 20)
-    await expect(/`n` is a nat, got -1/, page, `behaviour b(x: nat) where some(cell(x, state: "init")) { assert some(for n in (x - 4)..=x) }`)
+    const P = `pattern Odd(half: nat, value) where value == half * 2 + 1 is nat`
+    const open = (list: string) => `for n in all(${list}) where some(cell(x: n, state: "open"))`
+    await expect('pass', page, `${P} behaviour b() {
+      assert len(${open('nat(max: 3)')}) == 2 and len(${open('nat(min: 1, max: 3)')}) == 1 and none(${open('nat(min: 3, max: 9)')})
+      assert some(for n in all(nat(max: 3)) where n == 3 and some(cell(x: n, state: "init")))
+      assert none(for n in all(nat(max: 3)) where none(cell(x: n)) and n != 1)
+      assert len(for n in all(nat(min: 1, max: 9))) == 9 and len(for n in all(Odd & nat(max: 9))) == 5
+      assert len(for n in all(1 | 2 | 2 | nat(max: 2) | "many")) == 4 and len(for n in all(bool)) == 2
+      assert len(for s in all(State) where none(cell(state: s))) == 1 and some(for s in all(State) where s == "flagged")
+    }`)
+    // with values that are only known while it runs, which can leave none
+    await expect('pass', page, `behaviour b(x: nat) where some(cell(x, state: "open")) and len(for n in all(nat(max: x)) where some(cell(x: n))) == 1 { assert x == 0 }`, 20)
+    await expect(/can't go through all of `nat\(max: x \* 9999\)`: it has too many values/, page, `behaviour b(x: nat) where some(cell(x)) and x == 2 { assert some(for n in all(nat(max: x * 9999))) }`, 20)
+    await expect('pass', page, `behaviour b(x: nat) where some(cell(x)) { assert none(for n in all(nat(max: x - 4))) and some(for n in all(x | 7) where n == x) }`, 20)
+  })
+
+  test('a for statement over values runs its block for each, in order', async () => {
+    const page = `<button data-n="1">0</button><button data-n="3">0</button><p></p>
+      <script>onclick = (e) => { const p = document.querySelector('p'); e.target.dataset.n && (p.textContent += e.target.dataset.n) }</script>`
+    const button = `pattern button(n: nat) is <button data-n={n} />`
+    await expect('pass', page, `${button} behaviour b() { for n in all(nat(max: 5)) where some(button(n)) { click button(n) } assert some(<p>{"13"}</p>) }`)
+    await expect('pass', page, `${button} behaviour b() { for n in all(3 | 1) { click button(n) } assert some(<p>{"31"}</p>) }`)
+    // it's in the steps, with its value
+    const r = await expect(/^assert failed$/, page, `${button} behaviour b() {
+  for n in all(nat(max: 3)) where n != 0 {
+    assert some(button(n))
+  }
+}`)
+    assert.deepEqual(r.failures[0].steps.at(-1), { text: 'for 2 in all(nat(max: 3)) where n != 0', values: { n: '2' } })
   })
 
   test('a computed value that is not a nat matches nothing', async () => {
@@ -955,20 +967,31 @@ describe('behaviours', () => {
     await expect('never', page, `${D} behaviour b(x: nat) where some(<p data-v={x} />) { d(v: x + 2) }`)
   })
 
-  test('a range input tries every value in it, and the where picks', async () => {
+  test('an input with few values tries every one, and the where picks', async () => {
     const page = [1, 2, 4].map((v) => `<p data-v="${v}"></p>`).join('')
-    await expect('pass', page, `behaviour b(d: 1..=4) where none(<p data-v={d} />) { assert d == 3 }`)
-    await expect('never', page, `behaviour b(d: 1..3) where none(<p data-v={d} />) {}`)
-    const [r] = await run(`<p data-x="0"></p><p data-x="1"></p>`, `behaviour b(x: nat, d: 1..=3) where some(<p data-x={x} />) { assert 1 == 2 }`, 60)
+    await expect('pass', page, `behaviour b(d: nat(min: 1, max: 4)) where none(<p data-v={d} />) { assert d == 3 }`)
+    await expect('never', page, `behaviour b(d: nat(min: 1, max: 2)) where none(<p data-v={d} />) {}`)
+    const [r] = await run(`<p data-x="0"></p><p data-x="1"></p>`, `behaviour b(x: nat, d: nat(min: 1, max: 3)) where some(<p data-x={x} />) { assert 1 == 2 }`, 60)
     assert.equal(new Set(r.failures.map((f) => JSON.stringify(f.steps[0].values))).size, 6)
   })
 
-  test('a range read from the page only reads values in it, and a call outside it is a step that cannot happen', async () => {
-    assert.deepEqual(await reads([0, 3, 9, 10].map((x) => `<b data-x="${x}"></b>`).join(''), 'x: 1..=9', '<b data-x={x} />'), [{ x: '3' }, { x: '9' }])
+  test('a nat with limits read from the page only reads values within them, and a call outside it is a step that cannot happen', async () => {
+    assert.deepEqual(await reads([0, 3, 9, 10].map((x) => `<b data-x="${x}"></b>`).join(''), 'x: nat(min: 1, max: 9)', '<b data-x={x} />'), [{ x: '3' }, { x: '9' }])
     const page = cell(0, 0, 'init', 'false')
-    const D = `behaviour d(v: 1..=9) { assert v != 0 }`
+    const D = `behaviour d(v: nat(min: 1, max: 9)) { assert v != 0 }`
     await expect('never', page, `${D} behaviour b${ANY} { d(v: x) }`)
     await expect('pass', page, `${D} behaviour b${ANY} { d(v: x + 1) }`)
+  })
+
+  // about 1 in 20 of the values pass
+  test('a generated value that the where rules out is tried again, with another one', async () => {
+    const often = async (spec: string, page = '') => (await run(page, spec, 40))[0].passed
+    assert.ok((await often(`behaviour b(n: nat(max: 200)) where nat(max: 9, value: n) { assert n != 10 }`)) >= 35)
+    assert.ok((await often(`behaviour b(n: nat(max: 200), m: nat(max: n)) where n == m + 1 { assert n != m }`)) >= 20)
+    // also with a value from the page, which may be the wrong one
+    assert.ok((await often(`behaviour b(x: nat, n: nat(max: 200)) where some(<b data-x={x} />) and x == 2 and nat(max: 9, value: n) { assert x == 2 }`, '<b data-x="1"></b><b data-x="2"></b>')) >= 35)
+    // there's none, so it gives up
+    await expect('never', '', `behaviour b(n: nat) where n + 1 == n {}`)
   })
 
   test('a generated text is words, and a rawstring is any characters', async () => {
@@ -1359,7 +1382,7 @@ describe('walks', () => {
   test('the debugger lists the behaviours that can run, leaving out the parts of `where` that read a string or nat', async () => {
     const spec = ADD + CLICK_ITEM + `
       behaviour add_new(s: text) where none(<li>{s}</li>) and some(<button>add</button>) { type s <input /> }
-      behaviour count(n: 1..=3) where len(<li />) == n {}
+      behaviour count(n: nat(min: 1, max: 3)) where len(<li />) == n {}
       behaviour flagged(on: bool) where on == true {}
       behaviour never(on: bool) where on == true and on == false {}`
     const listed = (body: string) =>
@@ -1377,7 +1400,7 @@ describe('walks', () => {
   test('the debugger lists the patterns, and which match nothing: one with a typed input may match, as nothing is typed yet', async () => {
     const spec = ADD + `
       pattern item(s: text) is <li>{s}</li>
-      pattern near(n: nat) is <li data-n={(n - 1)..=(n + 1)} />
+      pattern near(n: nat) is <li data-n={nat(min: n - 1, max: n + 1)} />
       pattern flag(on: bool) is <p data-on={on} />
       pattern adder is <button>add</button>`
     const listed = (body: string) =>

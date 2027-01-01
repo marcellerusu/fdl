@@ -143,11 +143,6 @@ function fits(actual: string, value: Value, values: Values, isText = false): boo
   if (typeof value === 'string') return (isText ? squash(value) : value) === actual
   if ('$present' in value) return true
   if ('$any' in value) return value.pattern.matches(actual)
-  if ('$range' in value) {
-    const { lo, hi, inclusive } = value.$range
-    const n = numberIn(actual)
-    return n !== undefined && n >= lo && (inclusive ? n <= hi : n < hi)
-  }
   if (!value.pattern.matches(actual)) return false
   const known = (values[value.$var] ??= actual)
   return (isText ? squash(known as string) : known) === actual

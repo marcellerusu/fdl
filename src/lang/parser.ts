@@ -13,7 +13,6 @@ export type Expr = Pos &
     | { kind: 'id'; id: string } // a variable, or a pattern with no parameters: compile.ts finds out which
     | { kind: 'binary'; op: '+' | '-' | '*'; l: Expr; r: Expr }
     | { kind: 'neg'; e: Expr }
-    | { kind: 'range'; lo: Expr; hi: Expr; inclusive: boolean } // lo..hi or lo..=hi
     | { kind: 'call'; name: string; args: Arg[] }
     | HtmlPattern
     | { kind: 'and'; parts: Expr[] } // p & q
@@ -55,21 +54,19 @@ const BUILTINS = ['nat', 'bool', 'text', 'rawstring']
 
 /**
  * A bind in a definition, and the pattern its value matches: `age: nat`, `age: 1 | 2`.
- * `range`: it was `lo..hi` or `lo..=hi`, a `nat` the runner tries each value of. Kept inclusive.
  */
-export type Bind = Pos & { id: string; pattern: Expr; range?: { lo: number; hi: number } }
+export type Bind = Pos & { id: string; pattern: Expr }
 
 /** `value` among the binds of a pattern, to mention it in its `where`. What it fits goes after `is`. */
 export type ListedValue = Pos & { id: 'value'; pattern: null }
 
 /**
  * What `some`, `none` and `len` look at: a pattern, `for d in all(p) where cond` (the elements of `p` whose values
- * pass), or `for n in lo..=hi where cond` (the numbers that pass).
+ * pass), or `for n in all(Digit) where cond` (the values that pass).
  */
 export type Matches =
   | Expr
   | (Pos & { kind: 'for'; read: Expr; in: Source; where: Cond[] })
-  | (Pos & { kind: 'forRange'; name: string; range: Expr; where: Cond[] })
 
 export type Len = Pos & { kind: 'len'; pattern: Matches }
 
@@ -134,7 +131,6 @@ function parser(src: string) {
   const err = (msg: string, t: Token = peek()): never => {
     throw new FdlSyntaxError(msg, t.line, t.col)
   }
-  const parened = new WeakSet<Expr>() // written in parentheses, for range()
   const show = (t: Token) => (t.t === 'eof' ? 'end of file' : JSON.stringify(String(t.v)))
   const is = (v: string, n = 0) => {
     const t = peek(n)
@@ -204,7 +200,6 @@ function parser(src: string) {
     const line = peek().line
     const id = newName('a bind name')
     eat(':')
-    if (peek().t === 'num' && (is('..', 1) || is('..=', 1))) return { id, pattern: { kind: 'id', id: 'nat', line }, range: bindRange(), line }
     return { id, pattern: valuePattern(bindPart), line }
   }
 
@@ -249,7 +244,7 @@ function parser(src: string) {
     }
     const isValue = t.t === 'num' || t.t === 'str' || is('true') || is('false') || (t.t === 'ident' && BUILTINS.includes(t.v))
     const isOther = is('<') || is('(') || (t.t === 'ident' && !KEYWORDS.has(t.v))
-    return isValue || (after === 'values' && !isOther) ? bindPart() : patternOnly(range)
+    return isValue || (after === 'values' && !isOther) ? bindPart() : patternOnly(sum)
   }
 
   // a value, or a pattern by its name: `nat`, `nat(max: 18)`
@@ -271,19 +266,6 @@ function parser(src: string) {
     const t = toks[i++]
     const name = t.v as string
     return maybe('(') ? { kind: 'call', name, args: list(')', arg), line: t.line } : { kind: 'id', id: name, line: t.line }
-  }
-
-  function bindRange() {
-    const bound = () => {
-      const t = peek()
-      if (t.t !== 'num') err(`expected a number, found ${show(t)}`)
-      i++
-      return t.v as number
-    }
-    const lo = bound()
-    const inclusive = toks[i++].v === '..='
-    const hi = bound()
-    return { lo, hi: inclusive ? hi : hi - 1 }
   }
 
   function conds(one = () => cond()): Cond[] {
@@ -322,44 +304,33 @@ function parser(src: string) {
     return { kind: t.v as 'some' | 'none', pattern, line: t.line }
   }
 
-  // a pattern, `for d in all(p) where cond` or `for n in lo..=hi where cond`, with no body: the elements of `p`, or the
-  // numbers, that pass
+  // a pattern, `for d in all(p) where cond` or `for n in all(Digit) where cond`, with no body: the elements of `p`, or the
+  // values, that pass
   function matches(): Matches {
     const line = peek().line
     if (!maybe('for')) return patternOnly(expr)
-    if (overRange()) {
-      const name = newName('a name')
-      eat('in')
-      const t = peek()
-      const r = range()
-      if (r.kind !== 'range') err(`expected all(...) or a range after \`in\`, e.g. for n in 1..=9`, t)
-      return { kind: 'forRange', name, range: r, where: maybe('where') ? conds() : [], line }
-    }
     return { kind: 'for', ...forHead(), line }
   }
 
-  // after `for`: `n in lo..=hi`, not `d in all(p)`
-  const overRange = () => peek().t === 'ident' && is('in', 1) && !is('all', 2)
-
-  // `d in all(p) where cond`, after `for`
+  // `d in all(p) where cond`, after `for`: `d` is a name when it goes through values, `n in all(Digit)`
   function forHead() {
-    if (overRange()) err(`a for over a range only goes in a condition: some(for ...), none(for ...) or len(for ...)`)
     const read = expr()
     eat('in')
     return { read, in: source(), where: maybe('where') ? conds() : [] }
   }
 
-  function all(): All {
+  // `pattern`: what can go in it
+  function all(pattern = () => patternOnly(expr)): All {
     const { line } = eat('all')
     eat('(')
-    const pattern = patternOnly(expr)
+    const of = pattern()
     eat(')')
-    return { kind: 'all', pattern, line }
+    return { kind: 'all', pattern: of, line }
   }
 
   function source(): Source {
     const t = peek()
-    if (is('all')) return all()
+    if (is('all')) return all(definitionBody)
     const isName = t.t === 'ident' && !KEYWORDS.has(t.v)
     if (!isName || is('(', 1))
       err(`expected all(...) or the name of a snapshot, found ${show(t)}${isName ? `: did you mean all(${t.v}(...))?` : ''}`)
@@ -496,10 +467,10 @@ function parser(src: string) {
   // A built-in pattern narrows it, `x: nat(max: 9)`, and is a whole part: it's not in an expression
   function argPart(): Expr {
     if (peek().t === 'ident' && BUILTINS.includes(peek().v as string)) return byName()
-    return (is('(') && bracketed()) || range()
+    return (is('(') && bracketed()) || sum()
   }
 
-  // `(1 | 2)`: a pattern in brackets. Nothing, if what's in them is an expression or a tuple, `(x + 1) * 2`: that's `range`'s
+  // `(1 | 2)`: a pattern in brackets. Nothing, if what's in them is an expression or a tuple, `(x + 1) * 2`: that's `sum`'s
   function bracketed(): Expr | undefined {
     const start = i++
     try {
@@ -525,11 +496,11 @@ function parser(src: string) {
 
   function both(): Expr {
     const start = i
-    const first = range()
+    const first = sum()
     if (!is('&')) return first
     if (!isPatternLike(first)) err(`expected a pattern before &`, toks[start])
     const parts = [first]
-    while (maybe('&')) parts.push(patternOnly(range))
+    while (maybe('&')) parts.push(patternOnly(sum))
     return { kind: 'and', parts, line: first.line }
   }
 
@@ -540,23 +511,6 @@ function parser(src: string) {
     const e = parse()
     if (!isPatternLike(e)) err(`expected a pattern, found ${show(t)}`, t)
     return e
-  }
-
-  // doesn't chain. Each end is a number, a name or in parentheses: `a * 3..a * 3 + 3` would
-  // parse, but you have to know `..` binds looser than arithmetic to read it.
-  function range(): Expr {
-    const start = peek()
-    const lo = sum()
-    const op = maybe('..=') ?? maybe('..')
-    if (!op) return lo
-    bound(lo, start)
-    const end = peek()
-    const hi = sum()
-    bound(hi, end)
-    return { kind: 'range', lo, hi, inclusive: op.v === '..=', line: lo.line }
-  }
-  function bound(e: Expr, t: Token) {
-    if (e.kind === 'binary' && !parened.has(e)) err(`put a range's end in parentheses unless it's a number or a name, e.g. (x - 1)..=(x + 1)`, t)
   }
 
   function sum(): Expr {
@@ -588,7 +542,7 @@ function parser(src: string) {
     if (is('<')) return comprehension(html(), t)
     if (maybe('(')) {
       const e = expr()
-      if (!maybe(',')) return eat(')'), parened.add(e), isPatternLike(e) ? comprehension(e, t) : e
+      if (!maybe(',')) return eat(')'), isPatternLike(e) ? comprehension(e, t) : e
       const items = [e, ...list(')', expr)]
       if (items.length < 2) err(`a tuple has at least two values: (a, b)`, t)
       return { kind: 'tuple', items, line }

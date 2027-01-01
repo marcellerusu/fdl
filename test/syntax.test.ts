@@ -71,9 +71,9 @@ describe('calls, &, | and for', () => {
 })
 
 describe('conditions', () => {
-  const { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere, matches, matchesBuiltin } = conditions
+  const { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere, someValues, lenValues, matches, matchesBuiltin } = conditions
   parses('condition', { matches, matchesBuiltin })
-  parses('condition', { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere })
+  parses('condition', { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere, someValues, lenValues })
   fails('condition', conditions.mistakes)
 })
 
@@ -89,8 +89,8 @@ describe('pattern definitions', () => {
 })
 
 describe('statements that only check', () => {
-  const { assert, assertAnd, forEach, forWhere, forEmpty, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty, nested } = invariant
-  parses('statement', { assert, assertAnd, forEach, forWhere, forEmpty, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty, nested })
+  const { assert, assertAnd, forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty, nested } = invariant
+  parses('statement', { assert, assertAnd, forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty, nested })
   fails('statement', invariant.statementMistakes)
 })
 
@@ -156,9 +156,6 @@ const KINDS: Record<Kind, 'has a case' | 'no case'> = {
   pattern_definition: 'has a case',
   invariant_definition: 'has a case',
   behaviour_definition: 'has a case',
-  // ranges are going to be removed from the language
-  range: 'no case',
-  forRange: 'no case',
 }
 
 const kindsIn = (x: unknown): string[] =>

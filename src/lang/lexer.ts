@@ -15,7 +15,7 @@ export class FdlSyntaxError extends Error {
 }
 
 // longest first, so `==` wins over `=`
-const PUNCT = ['..=', '..', '==', '!=', ':=', '/>', '</', '(', ')', '{', '}', '<', '>', ',', ':', '.', '=', '+', '-', '*', '/', '&', '|']
+const PUNCT = ['==', '!=', ':=', '/>', '</', '(', ')', '{', '}', '<', '>', ',', ':', '.', '=', '+', '-', '*', '/', '&', '|']
 
 // what can follow a \ in a string
 const ESCAPES: Record<string, string | undefined> = { n: '\n', t: '\t', '"': '"', '\\': '\\' }

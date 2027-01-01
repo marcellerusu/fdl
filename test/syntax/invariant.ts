@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { condition } from './conditions.ts'
-import { alone, call, pattern } from './patterns.ts'
+import { allValues, alone, call, pattern } from './patterns.ts'
 import { bind } from './binds.ts'
 import { p, syntax, word } from './syntax.ts'
 import { string, value, whole, yes } from './values.ts'
@@ -32,6 +32,11 @@ export const forWhere = syntax({ read: call, name: word, a: condition, b: condit
 export const forEmpty = syntax({ read: call, name: word }, ({ read, name }) => ({
   in: p`for ${read} in ${name} {}`,
   out: { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [], body: [] },
+}))
+
+export const forValues = syntax({ n: word, all: allValues, a: condition, body: asserts }, ({ n, all, a, body }) => ({
+  in: p`for ${n} in all(${all}) where ${a} { ${body} }`,
+  out: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [a.out], body: [body.out] },
 }))
 
 export const within = syntax({ pattern: alone, a: asserts, b: asserts }, ({ pattern, a, b }) => ({
@@ -99,7 +104,7 @@ export const matchEmpty = syntax({ name: word }, ({ name }) => ({
   out: { kind: 'match', value: { kind: 'id', id: name }, arms: [], else: null },
 }))
 
-const blocks = fc.oneof(forEach, forWhere, forEmpty, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty)
+const blocks = fc.oneof(forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty)
 
 // a for right after an assert is the next statement
 export const nested = syntax({ name: word, arm: one, pattern: alone, a: asserts, b: blocks, c: blocks }, ({ name, arm, pattern, a, b, c }) => ({

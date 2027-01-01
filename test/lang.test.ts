@@ -10,7 +10,7 @@ pattern cell(x: nat, y: nat, state: State, mine: bool) is
   <any data-x={x} data-y={y} data-state={state} data-is-mine={mine} />
 
 pattern around(x: nat, y: nat, state: State, mine: bool) is
-  <any data-x={(x - 1)..=(x + 1)} data-y={(y - 1)..=(y + 1)} data-state={state} data-is-mine={mine} />
+  <any data-x={nat(min: x - 1, max: x + 1)} data-y={nat(min: y - 1, max: y + 1)} data-state={state} data-is-mine={mine} />
 `
 
 const fails = (body: string, message: RegExp) => assert.throws(() => compile(HEADER + body), message)
@@ -138,7 +138,7 @@ describe('compile errors', () => {
       fails(`${P} behaviour b() { ${name} := all(tile()) }`, taken)
       fails(`${P} behaviour b() { for tile(x: ${name}) in all(tile()) {} }`, taken)
       fails(`${P} behaviour b() { assert len(for tile(x: ${name}) in all(tile())) == 1 }`, taken)
-      fails(`${P} behaviour b() { assert some(for ${name} in 1..3) }`, taken)
+      fails(`${P} behaviour b() { assert some(for ${name} in all(1 | 2)) }`, taken)
       // wherever the pattern is defined
       fails(`behaviour b(${name}: nat) {} ${P}`, taken)
     }
@@ -221,7 +221,6 @@ describe('compile errors', () => {
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y, state: "init" | "flagged")) {}`))
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat) where some(cell(x, y: x | x + 1 | 3)) {}`))
     fails(`behaviour b() where some(cell(state: "init" | 3)) {}`, /`state` is a State, got 3/)
-    fails(`behaviour b() where some(cell(x: 1..3 | 5)) {}`, /`x` is a nat, got a range/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x | y)) {}`, /this argument needs a label/)
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y)) { click cell(x: (x | y)) }`))
     fails(`behaviour b() { assert some(for cell(x: a | c) in all(cell())) }`, /each argument is a new name \(filter in all\(\.\.\.\) instead\)/)
@@ -288,40 +287,59 @@ describe('compile errors', () => {
     assert.doesNotThrow(() => compile(`${P} behaviour b() { assert some(for either(x: a) in all(either())) }`))
   })
 
-  test('a for over a range', () => {
-    fails(`behaviour b() { for n in 1..=9 {} }`, /a for over a range only goes in a condition/)
-    fails(`behaviour b() { assert some(for n in 3 where n == 3) }`, /expected all\(\.\.\.\) or a range after `in`/)
-    fails(`behaviour b(x: nat, y: nat) where some(cell(x, y)) { assert some(for x in 1..=9) }`, /`x` is already defined/)
-    fails(`behaviour b() { assert some(for n in 1..=9 where m == 1) }`, /unknown name `m`/)
-    fails(`behaviour b() { assert some(for n in 0.5..=9) }`, /whole numbers/)
-    fails(`behaviour b() { assert some(for n in 1 + 1..=9) }`, /put a range's end in parentheses/)
-    fails(`behaviour b() { assert some(for n in 1..=3 * 3) }`, /put a range's end in parentheses/)
-    fails(`behaviour b() { assert some(<any data-x={(1) + 1..2} />) }`, /put a range's end in parentheses/)
-    assert.doesNotThrow(() => compile(`behaviour b(x: nat) where some(<any data-x={x} />) { assert some(<any data-y={(x * 3)..=(x * 3 + 2)} data-z={-x..x} />) }`))
-    fails(`behaviour b() { assert some(for in in 1..=9) }`, /reserved word/)
+  test('a for over values', () => {
+    const P = `pattern Digit is nat(min: 1, max: 9) pattern AtMost(n: nat) is nat(max: n) pattern Even(half: nat, value) where value == half * 2 is nat`
+    const b = (body: string) => `${P} behaviour b(x: nat, y: nat) where some(cell(x, y)) { ${body} }`
+    const some = (list: string) => b(`assert some(for n in all(${list}) where some(<b data-v={n} />))`)
+    for (const list of ['Digit', 'nat(max: 3)', 'nat(max: x + 1)', 'nat(min: 2, max: x)', 'AtMost(n: x)', 'Even & Digit', 'bool', '1 | 2 | "many"', 'State', 'x | y', '3', 'text(length: 0)', 'nat(max: 9999)']) {
+      assert.doesNotThrow(() => compile(HEADER + some(list)), list)
+      assert.doesNotThrow(() => compile(HEADER + b(`for n in all(${list}) where none(<b data-v={n} />) { assert none(<b data-v={n} />) }`)), list)
+    }
+    assert.doesNotThrow(() => compile(HEADER + `${P} invariant i() { for n in all(Digit) { assert none(cell(x: n)) } }`))
+
+    // before anything runs
+    for (const list of ['nat', 'nat(min: 3)', 'nat(min: x)', 'text', 'text(length: 2)', 'Even', 'AtMost', 'Digit | text', '1 | nat(min: x)', 'nat(max: 10000)', 'nat & text(length: 9)'])
+      fails(some(list), /can't go through all of `.*`: it has too many values/)
+    fails(b('for n in all(nat) {}'), /can't go through all of `nat`: it has too many values/)
+    fails(some('1 & 2'), /`1 & 2` can never match: nothing fits both/)
+    fails(some('nat(max: z)'), /unknown name `z`/)
+
+    // `n` is a new name, for one of the values
+    fails(b('assert some(for x in all(Digit))'), /`x` is already defined/)
+    fails(b('assert some(for Digit in all(Digit))'), /`Digit` is a pattern, so a variable can't have its name/)
+    // one side of a `|` can be one that nothing fits, also beside one that's only known by trying values
+    for (const list of ['1 | "a" & nat(max: 5)', 'Even & nat(max: 9) | "a" & nat(max: 5)', 'x & Even', '(Even | x) & nat(max: 9)'])
+      assert.doesNotThrow(() => compile(HEADER + some(list)), list)
+    fails(some('Even & bool'), /`Even & bool` can never match: nothing fits both/)
+    fails(b('assert some(for n in all(Digit) where m == 1)'), /unknown name `m`/)
+    fails(b('assert some(for n in all(Digit)) and n == 1'), /unknown name `n`/)
+    fails(b('for n in all(Digit) { click cell(x: z, y) }'), /unknown name `z`/)
+    fails(b('assert some(for n in all(Digit) where n == 10)'), /these are never the same: `n`, which is Digit, and 10/)
+    fails(b('for n in all(State) { assert n == 3 }'), /these are never the same: `n`, which is State, and 3/)
+
+    fails(b('assert some(for in in all(Digit))'), /the reserved word `in`/)
+    fails(b('assert some(for n in 3)'), /expected all\(\.\.\.\) or the name of a snapshot, found "3"/)
+    fails(b('assert some(for n in x)'), /`x` isn't a snapshot/)
+
+    // values take a name, and elements are read through a pattern
+    fails(b('assert some(for cell(x: a) in all(Digit))'), /`all\(\.\.\.\)` has values here, so each takes a name: for n in all\(\.\.\.\)/)
+    fails(b('for cell(x: a) in all(1 | 2) {}'), /`all\(\.\.\.\)` has values here, so each takes a name: for n in all\(\.\.\.\)/)
+    fails(b('assert some(for c in all(cell()))'), /expected a pattern call after `for`/)
+    fails(b('for c in all(cell()) {}'), /expected a pattern call after `for`/)
+    // they aren't on the page
+    fails(b('r := all(Digit)'), /`Digit` is about values, and this needs a pattern that matches elements/)
+    fails(b('assert some(Digit)'), /`Digit` is about values, and this needs a pattern that matches elements/)
+    fails(b('assert some(cell(x: n) for n in all(Digit))'), /a `for` over values can't go after a pattern: give it the values, e\.g\. cell\(x: Digit\)/)
   })
 
   test('an attribute can only be written once in a literal', () =>
     fails(`behaviour b() where some(<any data-s="a" data-s="b" />) {}`, /`data-s` is written twice/))
 
-  test('there is no spread', () => fails(`pattern p is <any ...cell() />`, /expected an attribute name, found "\.\."/))
+  test('there is no spread', () => fails(`pattern p is <any ...cell() />`, /expected an attribute name, found "\."/))
 
   test('there are no comments', () => {
     for (const src of ['// why\npattern A is "a"', 'pattern A is "a" // why', 'pattern A is "a" /* why */ | "b"', 'pattern p is <a // why\n/>', 'pattern p is <a>{/* why */}</a>'])
       assert.throws(() => compile(src), /there are no comments/, src)
-  })
-
-  test('mistakes in ranges', () => {
-    const x = (value: string) => `behaviour b() { assert some(<any data-x={${value}} />) }`
-    fails(x('1..'), /expected a value, found "}"/)
-    fails(x('..4'), /expected a value, found "\.\."/)
-    fails(x('1..2..3'), /expected "}", found "\.\."/)
-    fails(x('1..true'), /a range needs numbers, got true/)
-    fails(x('(1..2)..3'), /a range needs numbers, got a range/)
-    fails(x('(1..2) + 3'), /arithmetic needs numbers, got a range/)
-    fails(`behaviour b() { assert some(cell(x: 1..2)) }`, /`x` is a nat, got a range/)
-    fails(`behaviour b() { assert some(1..2 & <any />) }`, /expected a pattern before &/)
-    fails(`behaviour b() { assert some(1..2) }`, /expected a pattern, found "1"/)
   })
 
   test('type needs a text (a string or a variable) and a target', () => {
@@ -485,15 +503,6 @@ describe('inputs and match', () => {
     assert.deepEqual(m.read.generated, [])
   })
 
-  test('a range no some(...) reads is an input, with every value in it', () => {
-    const m = compile(HEADER + `
-      behaviour b(x: nat, y: nat, d: 1..=3, e: 0..2) ${W} {}
-      behaviour read(x: nat, y: nat) where some(cell(x, y)) {}`)
-    assert.deepEqual(m.b.enumerated, [{ name: 'd', values: ['1', '2', '3'] }, { name: 'e', values: ['0', '1'] }])
-    assert.deepEqual([m.b.cases, m.b.generated], [[{}], []])
-    assert.deepEqual(m.read.enumerated, [])
-  })
-
   test('with a nat or a text beside them, listed values are generated', () => {
     const m = compile(`behaviour b(d: nat | "99+", e: "none" | text(length: 3)) {}`)
     assert.deepEqual(m.b.generated.map(written), ['d: nat | "99+"', 'e: "none" | text(length: 3)'])
@@ -501,10 +510,9 @@ describe('inputs and match', () => {
   })
 
   test('a nat with limits is an input with every value when there are few, and is generated when there are many', () => {
-    const m = compile(HEADER + `behaviour b(a: nat(min: 2, max: 4), b: nat(max: 1) | 7, c: nat(max: 1000), d: nat(min: 3), e: nat()) {} behaviour r(a: 1..=200) {}`)
+    const m = compile(HEADER + `behaviour b(a: nat(min: 2, max: 4), b: nat(max: 1) | 7, c: nat(max: 1000), d: nat(min: 3), e: nat()) {}`)
     assert.deepEqual(m.b.enumerated, [{ name: 'a', values: ['2', '3', '4'] }, { name: 'b', values: ['0', '1', '7'] }])
     assert.deepEqual(m.b.generated.map(written), ['c: nat(max: 1000)', 'd: nat(min: 3)', 'e: nat'])
-    assert.equal(m.r.enumerated[0].values.length, 200) // a range always has every value
   })
 
   test('mistakes in limits say where they are', () => {
@@ -680,7 +688,7 @@ describe('inputs and match', () => {
     fails(`${P} behaviour b(x: 1 | key) {}`, /`key` matches elements/)
     fails(`${P} behaviour b() { assert none(key(digit: flag)) }`, /`digit` is a Digit, got a pattern/)
     // where elements go
-    for (const use of ['assert some(Digit)', 'click Digit', 'assert len(Digit) == 1', 'assert some(<p>{Digit}</p>)', 'assert some(flag & Digit)', 'for key(digit: d) in all(Digit) {}'])
+    for (const use of ['assert some(Digit)', 'click Digit', 'assert len(Digit) == 1', 'assert some(<p>{Digit}</p>)', 'assert some(flag & Digit)'])
       fails(`${P} behaviour b() { ${use} }`, /`Digit` is about values, and this needs a pattern that matches elements/)
     // one of each
     for (const body of ['flag | Digit', 'Digit & key()', '<b /> | Digit'])
@@ -747,16 +755,6 @@ describe('inputs and match', () => {
     fails(`${P} behaviour b() { click p(s: "flagged") }`, /`s` is "init" \| "open", got "flagged"/)
     assert.doesNotThrow(() => compile(HEADER + `${P} behaviour b(x: nat, t: text) { click p(n: t) click p(n: "1") click p(m: t) click p(m: x) click p(m: "99+") click p(n: x) click p(s: "open") }`))
     fails(`behaviour b(s: 1 | Sate) {}`, /unknown pattern `Sate`/)
-  })
-
-  test('mistakes in range types', () => {
-    fails(`behaviour b(d: 3..3) {}`, /the range is empty/)
-    fails(`behaviour b(d: 4..=1) {}`, /the range is empty/)
-    fails(`behaviour b(d: 1.5..=3) {}`, /whole numbers/)
-    fails(`behaviour b(d: 1..=x) {}`, /expected a number, found "x"/)
-    fails(`pattern p(d: 1..=9) is <any data-d={d} />`, /a pattern's parameter can't be a range/)
-    fails(`invariant i(d: 1..=9) {}`, /takes every parameter \(d\)/)
-    assert.doesNotThrow(() => compile(HEADER + `invariant i(x: 1..=9, y: nat) where some(cell(x, y)) { assert x != 0 }`))
   })
 
   test('invariants have no inputs', () => {

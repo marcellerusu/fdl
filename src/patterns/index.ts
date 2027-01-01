@@ -140,11 +140,14 @@ export const isBuiltin = (e: Expr) => builtins.has(e.kind === 'id' ? e.id : e.ki
 /** Whether `e` says what fits, as a built-in pattern or one of the spec's own does: `nat(max: 3)`, `Digit`. */
 export const isPattern = (e: Expr) => isBuiltin(e) || isNamed(e)
 
-/** The pattern a piece of syntax stands for. Throws an error that says what's wrong with it, if something is. */
-export function build(e: Expr, around: Around): ValuePattern {
+/**
+ * The pattern a piece of syntax stands for. Throws an error that says what's wrong with it, if something is. `orNothing`: it's one
+ * side of a `|`, which can be one that nothing fits.
+ */
+export function build(e: Expr, around: Around, orNothing = false): ValuePattern {
   const p = built(e, around)
   // computed limits can leave nothing, and then it just doesn't match
-  if (!p.parts.length && !usesNames(e)) throw new Error(neverMatches(e, p.src))
+  if (!orNothing && !p.parts.length && !usesNames(e)) throw new Error(neverMatches(e, p.src))
   return p
 }
 

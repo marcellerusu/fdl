@@ -75,6 +75,14 @@ describe('laws', () => {
     assert.equal(or(parts).matches(made), true, `generated ${JSON.stringify(made)}`)
   }))
 
+  law('all of it is every text that it matches, once each', fc.property(parts, parts, text, (a, b, text) => {
+    const p = valuePattern(`(${a.join(' | ')}) & (${[...b, a[0]].join(' | ')})`) // (so that something fits both)
+    fc.pre(p.size <= 1000)
+    const all = p.all()
+    assert.equal(new Set(all).size, all.length)
+    for (const t of [text, ...all, ...Array.from({ length: 21 }, (_, n) => `${n}`)]) assert.equal(all.includes(t), p.matches(t), JSON.stringify(t))
+  }))
+
   // or it couldn't be found again
   law('what it generates has no spaces that a page would drop', fc.property(parts, fc.integer(), (parts, seed) => {
     const made = or(parts).generate(seed)

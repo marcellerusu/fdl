@@ -35,9 +35,12 @@ export const plus = syntax({ l: one, r: one }, ({ l, r }) => ({
 that don't. They're examples, so put the traps in `doesNotMatch`. `test/patterns.test.ts` also has laws, which hold for any
 pattern. The implementation is in `src/patterns/`, and the order of work is the same: cases first, and see them fail.
 
+Only patterns about values are described there. Which elements a pattern finds is tested in `test/run.test.ts`, in a browser: as
+cases it'd need a DOM in Node, and jsdom works with `src/dom.ts` as it is. Eventually, the cases and laws should be the source of
+what the language is.
+
 ### The AST
 
 - It says what was written. What a name refers to is for `src/lang/compile.ts` to find out.
 - Every field is written out, with `[]` or `null` when there's nothing, so a kind of node always has the same fields.
 - `line` is ignored when comparing.
-- Ranges (`1..=9`) have no cases: they're going to be removed from the language.

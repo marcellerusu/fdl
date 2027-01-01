@@ -44,12 +44,12 @@ export class Snapshot {
   els: Element[] = []
   constructor(readonly name: string) {}
 }
-/** `for n in lo..=hi where cond` in a condition: the conditions for each number in the range. It counts the numbers whose conditions all hold. */
-export type Numbers = { each: Cond[][] }
+/** `for n in all(Digit) where cond` in a condition: the conditions for each value. It counts the values whose conditions all hold. */
+export type Each = { each: Cond[][] }
 /** What `some`, `none` and `len` count. */
-export type Matches = Pattern | Filtered | Numbers | Query
+export type Matches = Pattern | Filtered | Each | Query
 export const isFiltered = (m: Matches): m is Filtered => 'where' in m
-export const isNumbers = (m: Matches): m is Numbers => 'each' in m
+export const isEach = (m: Matches): m is Each => 'each' in m
 
 /** A yes/no question about the page. Evaluated by the interpreter when it's reached. */
 export type Cond =
@@ -68,6 +68,7 @@ export type Command =
   | { kind: 'type'; text: string; node: Pattern; where: Where } // replaces what's in the field
   | { kind: 'keypress'; key: Key; where: Where }
   | { kind: 'forAll'; node: Pattern; from?: Snapshot | Query; body: (b: Values) => Command[]; where: Where; show(b: Values): string } // `show`: its line, with the values read. `from`: read from these elements, not the page
+  | { kind: 'with'; values: Values; label: string; body: () => Command[]; where: Where } // one turn of a `for` over values. `body` is built when it's reached
   | { kind: 'remember'; node: Pattern | Query; into: Snapshot; where: Where } // name := all(node)
   | { kind: 'when'; cond: Cond; body: Command[]; where: Where }
   | { kind: 'within'; node: Pattern; body: Command[]; where: Where; label: string } // `body` only looks inside the one element matching `node`

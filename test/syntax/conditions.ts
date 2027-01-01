@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { bind } from './binds.ts'
-import { call, html, pattern } from './patterns.ts'
+import { allValues, call, html, pattern } from './patterns.ts'
 import { p, syntax, word } from './syntax.ts'
 import { id, value } from './values.ts'
 
@@ -92,7 +92,23 @@ export const someWhere = syntax({ result: fc.oneof(html, call), read: call, all:
   },
 }))
 
-export const condition = fc.oneof(one, someFor, noneFor, lenFor, someWhere)
+// through values, which take a name
+export const someValues = syntax({ n: word, all: allValues, a: one, b: one }, ({ n, all, a, b }) => ({
+  in: p`some(for ${n} in all(${all}) where ${a} and ${b})`,
+  out: { kind: 'some', pattern: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [a.out, b.out] } },
+}))
+
+export const lenValues = syntax({ n: word, all: allValues, r: id }, ({ n, all, r }) => ({
+  in: p`len(for ${n} in all(${all})) == ${r}`,
+  out: {
+    kind: 'compare',
+    op: '==',
+    l: { kind: 'len', pattern: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [] } },
+    r: r.out,
+  },
+}))
+
+export const condition = fc.oneof(one, someFor, noneFor, lenFor, someWhere, someValues, lenValues)
 
 // ---- a pattern's ------------------------------------------------------------
 
@@ -201,6 +217,12 @@ export const mistakes = {
   'len(1) == 1': '1:5: expected a pattern, found "1"',
   'len == 1': `1:1: ${EXPECTED}, found "len"`,
   'some(for)': '1:9: expected a value, found ")"',
+  'some(for n in all())': '1:19: expected a value, found ")"',
+  'some(for n in all(1 |))': '1:22: expected a pattern, found ")"',
+  'some(for n in all(1, 2))': '1:20: expected ")", found ","',
+  'some(for n in all(1 | <b />))': '1:23: `|` and `&` join patterns about values, or patterns that match elements, not one of each',
+  'some(all(1 | 2))': '1:6: expected a value, found the reserved word `all`',
+  'some(1 | 2)': '1:6: expected a pattern before |',
   'some(for c() in p where)': `1:24: ${EXPECTED}, found ")"`,
   'some(for c() in p where x == 1 and)': `1:35: ${EXPECTED}, found ")"`,
   'some(for c() in p where x == 1, y == 1)': '1:31: expected ")", found ","',

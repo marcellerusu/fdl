@@ -119,6 +119,7 @@ export const mistakes = {
   '(a, _)': "1:5: `_` isn't a value: to allow any, leave it out",
   'a +': '1:4: expected a value, found end of file',
   '+ a': '1:1: expected a value, found "+"',
+  '1..3': '1:2: expected nothing more, found "."',
   'a b': '1:3: expected nothing more, found "b"',
   'a / b': '1:3: expected nothing more, found "/"',
   'a % b': '1:3: unexpected character "%"',

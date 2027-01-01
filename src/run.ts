@@ -1,6 +1,6 @@
 // Runs a spec: walks of behaviours, one after another, each from a fresh app. This is the browser's side: `browser.ts` calls `runSpec`.
 
-import { generate, isFiltered, isNumbers, isQuery, nameOf, Snapshot, type Behaviour, type Comprehension, type DeclaredPattern, type Query, type Command, type Cond, type Filtered, type Invariant, type Matches, type Values, type Where } from './commands.ts'
+import { generate, isFiltered, isEach, isQuery, nameOf, Snapshot, type Behaviour, type Comprehension, type DeclaredPattern, type Query, type Command, type Cond, type Filtered, type Invariant, type Matches, type Values, type Where } from './commands.ts'
 import { compile } from './lang/compile.ts'
 import { display, type Pattern } from './pattern.ts'
 import * as app from './app.ts'
@@ -39,6 +39,9 @@ class Failure extends Error {
 /** This step can't happen: it calls a behaviour whose `where` doesn't hold, before any action. */
 class Skip extends Error {}
 
+/** How many times a step gets other generated values, until its `where` holds. */
+const TRIES = 100
+
 /** One walk, in one copy of the app. */
 class Run {
   /** what it's in the middle of, outermost first. A failure leaves this as it was */
@@ -55,14 +58,20 @@ class Run {
 
   /** Runs `s` as a step, with values from the page picked at random from those its `where` allows. */
   start(s: WalkStep, inputs: Values): Outcome {
-    const ranges = s.b.enumerated.reduce<Values[]>((all, { name, values }) => all.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])
-    const candidates = findAll(this.app.doc, s.b.node).flatMap((found) => ranges.map((r) => ({ ...found, ...r })))
-    for (const found of shuffle(candidates, this.random)) {
-      // first: if checking its `where` fails (a computed nat was negative), the step has the values that did it
-      const known = { ...found, ...inputs }
+    const few = s.b.enumerated.reduce<Values[]>((all, { name, values }) => all.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])
+    let candidates = findAll(this.app.doc, s.b.node).flatMap((found) => few.map((r) => ({ ...found, ...r, ...inputs })))
+    const attempt = (known: Values) => {
+      // first: if checking its `where` fails, the step has the values that did it
       s.values = { ...known, ...generate(s.b.generated, this.random, known) }
-      if (this.allows(s.b, s.values)) return this.step(s)
+      return this.allows(s.b, s.values)
     }
+    for (const known of shuffle(candidates, this.random)) if (attempt(known)) return this.step(s)
+    if (!s.b.generated.length) return 'disabled'
+    // a generated value can be one that the `where` rules out: others are tried, if it's only up to them
+    const generated = new Set(s.b.generated.map((g) => g.name))
+    const tried = candidates.length
+    candidates = candidates.filter((known) => this.allows(s.b, known, generated))
+    for (let n = tried; candidates.length && n < TRIES; n++) if (attempt(candidates[n % candidates.length])) return this.step(s)
     return 'disabled'
   }
 
@@ -102,7 +111,7 @@ class Run {
 
   /**
    * Whether `b` can happen now, for the debugger's list: some choice of the values that are chosen from a list (the
-   * page's, a listed one, a range's number) passes its `where`. A `text` or `nat` input is typed in
+   * page's, a listed one, one within small limits) passes its `where`. A `text` or `nat` input is typed in
    * the debugger, so it has no value yet, and the parts of `where` that read one are left out. A `where` that fails
    * the run (a computed nat was negative) doesn't pass.
    */
@@ -155,7 +164,7 @@ class Run {
     return found
   }
 
-  /** Every choice of `b`'s values that are chosen from a list: each candidate on the page, with each listed value and range number. */
+  /** Every choice of `b`'s values that are chosen from a list: each candidate on the page, with each listed value, and each that's within small limits. */
   *listed(b: Behaviour): Generator<Values> {
     const choices = b.enumerated.reduce<Values[]>((all, { name, values }) => all.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])
     for (const found of findAll(this.app.doc, b.node)) for (const inputs of b.cases) for (const choice of choices) yield { ...found, ...inputs, ...choice }
@@ -167,8 +176,8 @@ class Run {
     const making = b.generated.filter((g) => unknown.includes(g.name))
     const choices = shuffle([...this.listed(b)].filter((v) => Object.entries(chosen).every(([k, x]) => v[k] === x)), Math.random)
     for (const v of choices)
-      // a made-up value can be one the `where` rules out: try a few
-      for (let tries = 0; tries < (making.length ? 20 : 1); tries++) {
+      // a made-up value can be one the `where` rules out: try others
+      for (let tries = 0; tries < (making.length ? TRIES : 1); tries++) {
         const known = { ...v, ...typed }
         const values = { ...known, ...generate(making, Math.random, known) }
         if (this.passes(b, values, new Set())) return { b, name: nameOf(b, values), values }
@@ -210,6 +219,8 @@ class Run {
         for (const values of found) this.inside(cmd.show(values), values, () => this.all(cmd.body(values)))
         return
       }
+      case 'with':
+        return this.inside(cmd.label, cmd.values, () => this.all(cmd.body()))
       case 'remember':
         // * not a final design: a deep copy of each element, which could be slow on a big page (see `Snapshot`)
         cmd.into.els = this.els(root(), cmd.node).map((el) => el.cloneNode(true) as Element)
@@ -273,7 +284,7 @@ class Run {
   holds(cond: Cond, root: () => ParentNode = () => this.app.doc): boolean {
     const count = (m: Matches | number): number =>
       typeof m === 'number' ? m
-      : isNumbers(m) ? m.each.filter((conds) => conds.every((cond) => this.holds(cond, root))).length
+      : isEach(m) ? m.each.filter((conds) => conds.every((cond) => this.holds(cond, root))).length
       : isFiltered(m) ? this.filtered(root(), m)
       : this.els(root(), m).length
     switch (cond.kind) {
@@ -361,12 +372,12 @@ class Run {
   }
 }
 
-/** Where a parameter's value comes from: the page, listed values, a range, or typed (a `text` or `nat` input). */
-export type ParamKind = 'page' | 'listed' | 'range' | 'text' | 'nat'
+/** Where a parameter's value comes from: the page, listed values, small limits (`nat(max: 9)`), or typed (a `text` or `nat` input). */
+export type ParamKind = 'page' | 'listed' | 'few' | 'text' | 'nat'
 export function paramsOf(b: Behaviour): { name: string; kind: ParamKind }[] {
   return b.params.map((name) => {
     if (name in b.cases[0]) return { name, kind: 'listed' }
-    if (b.enumerated.some((e) => e.name === name)) return { name, kind: 'range' }
+    if (b.enumerated.some((e) => e.name === name)) return { name, kind: 'few' }
     const g = b.generated.find((g) => g.name === name)
     if (!g) return { name, kind: 'page' }
     return { name, kind: g.kind === 'nat' ? 'nat' : 'text' }

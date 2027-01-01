@@ -267,6 +267,24 @@ export const forInside = syntax({ result: call, read: call, all: forAll }, ({ re
 
 export const pattern = fc.oneof(alone, forAll, forName, forParens, forInside)
 
+// ---- all of a pattern about values ------------------------------------------
+
+const allName = syntax({ name: fc.oneof(word, fc.constantFrom('nat', 'bool')) }, ({ name }) => ({ in: name, out: { kind: 'id', id: name } }))
+const allLimits = syntax({ name: fc.oneof(word, fc.constant('nat')), max: value }, ({ name, max }) => ({
+  in: p`${name}(max: ${max})`,
+  out: { kind: 'call', name, args: [{ label: 'max', value: max.out }] },
+}))
+const allOr = syntax({ a: whole, b: string, name: word }, ({ a, b, name }) => ({
+  in: p`${a} | ${b} | ${name}`,
+  out: { kind: 'or', parts: [a.out, b.out, { kind: 'id', id: name }] },
+}))
+const allAnd = syntax({ a: whole, b: string, max: whole }, ({ a, b, max }) => ({
+  in: p`(${a} | ${b}) & nat(max: ${max})`,
+  out: { kind: 'and', parts: [{ kind: 'or', parts: [a.out, b.out] }, { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }] },
+}))
+/** What goes in `all(...)` to go through values. */
+export const allValues = fc.oneof(allName, allLimits, allOr, allAnd)
+
 // ---- which goes first -----------------------------------------------------------
 
 const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ kind: 'id', id }))
@@ -389,6 +407,7 @@ export const literalMistakes = {
   '<p a= />': '1:7: expected "{", found "/>"',
   '<p a=1 />': '1:6: expected "{", found "1"',
   '<p a={_} />': "1:7: `_` isn't a value: to allow any, leave it out",
+  '<p a={1..=3} />': '1:8: expected "}", found "."',
   '<p a={} />': '1:7: expected a value, found "}"',
   '<p "a" />': '1:4: expected an attribute name, found "a"',
   '<p>{}</p>': '1:5: expected a value, found "}"',
@@ -438,7 +457,6 @@ export const joinMistakes = {
   '<p /> for b() in <p />': '1:18: expected all(...) or the name of a snapshot, found "<"',
   '<p /> for b() in all b()': '1:22: expected "(", found "b"',
   '<p /> for b() in all()': '1:22: expected a value, found ")"',
-  '<p /> for b() in all(1)': '1:22: expected a pattern, found "1"',
   '<p /> for b() in all(b()': '1:25: expected ")", found end of file',
   '<p /> for b() in c for b() in c': '1:20: expected nothing more, found "for"',
   'is(x)': '1:1: expected a value, found the reserved word `is`',

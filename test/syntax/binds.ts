@@ -127,6 +127,7 @@ export const order = {
 
 export const mistakes = {
   'age': '1:4: expected ":", found end of file',
+  'age: 1..=9': '1:7: expected nothing more, found "."',
   'age nat': '1:5: expected ":", found "nat"',
   'age:': '1:5: expected a pattern, found end of file',
   'age: |': '1:6: expected a pattern, found "|"',

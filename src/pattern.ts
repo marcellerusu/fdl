@@ -20,15 +20,13 @@ export type Kind = 'nat' | 'bool' | 'text'
  * which. `calc`: what its value is calculated from, if it is.
  */
 export type Var = { $var: string; kind: Kind; pattern: ValuePattern; open?: true; calc?: Calc }
-/** `lo..hi`, or `lo..=hi` when it's inclusive. */
-export type Range = { $range: { lo: number; hi: number; inclusive: boolean } }
 /** What a call leaves out, or a pattern like `nat`: any value that fits, which must be present and valid, and isn't read back. */
 export type Any = { $any: Kind; pattern: ValuePattern }
 /** The attribute is there, whatever its value. */
 export type Present = { $present: true }
-export type Value = string | Var | Range | Any | Present
+export type Value = string | Var | Any | Present
 /** The element's whole text, as a value. Stricter than a string, so what's read is what's found again. */
-export type Text = { $text: Exclude<Value, Range | Present> }
+export type Text = { $text: Exclude<Value, Present> }
 /** A string in braces, `{" a  b"}`: the page's text is exactly this. */
 export type Exact = { $exact: string }
 export type PNode = { tags: string[]; attrs: [string, Value][]; texts: (string | Exact | Text)[]; children: PNode[]; limits?: Limits[] }
@@ -78,8 +76,7 @@ export const readsOf = (p: Pattern): string[] => {
 const fmt = (v: Exclude<Value, Present>): string =>
   typeof v === 'string' ? (numberIn(v) === undefined ? JSON.stringify(v) : `{${v}}`)
   : isVar(v) ? `{${v.$var}}`
-  : '$any' in v ? `{${v.pattern.src}}`
-  : `{${v.$range.lo}${v.$range.inclusive ? '..=' : '..'}${v.$range.hi}}`
+  : `{${v.pattern.src}}`
 
 export const display = (p: Pattern): string => p.map(shape).join(' | ') || 'nothing'
 

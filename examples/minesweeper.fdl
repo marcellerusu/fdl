@@ -14,8 +14,12 @@ pattern cell(x: nat, y: nat, state: State, mine: bool) is
   <any data-x={x} data-y={y} data-state={state} data-is-mine={mine} />
 
 pattern around(x: nat, y: nat, state: State, mine: bool) is
-  cell(state, mine)
-    & <any data-x={(x - 1)..=(x + 1)} data-y={(y - 1)..=(y + 1)} />
+  cell(
+    x: nat(min: x - 1, max: x + 1),
+    y: nat(min: y - 1, max: y + 1),
+    state,
+    mine
+  )
 
 pattern cascade(x: nat, y: nat) is
   cell(x, y)

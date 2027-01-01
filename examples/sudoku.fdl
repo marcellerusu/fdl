@@ -1,3 +1,5 @@
+pattern Digit is nat(min: 1, max: 9)
+
 pattern board(solved: bool) is
   <any role="grid" data-solved={solved} />
 
@@ -24,7 +26,7 @@ pattern key(digit: nat) is
 
 invariant board_is_9_by_9() {
   assert len(cell()) == 81
-  assert len(cell() & <any data-row={0..9} data-col={0..9} />) == 81
+  assert len(cell(row: nat(max: 8), col: nat(max: 8))) == 81
 }
 
 invariant cells_are_unique(row: nat, col: nat)
@@ -48,11 +50,12 @@ invariant cells_are_in_their_box(row: nat, col: nat, band: nat, stack: nat)
   where some(cell(row, col, band, stack))
 {
   assert some(
-    cell(row, col, band, stack)
-      & <any
-          data-row={(band * 3)..(band * 3 + 3)}
-          data-col={(stack * 3)..(stack * 3 + 3)}
-        />
+    cell(
+      row: row & nat(min: band * 3, max: band * 3 + 2),
+      col: col & nat(min: stack * 3, max: stack * 3 + 2),
+      band,
+      stack
+    )
   )
 }
 
@@ -65,7 +68,7 @@ invariant digits_appear_once_per_unit(
 )
   where some(filled(row, col, band, stack, digit))
 {
-  assert some(filled(row, col, band, stack, digit) & <any data-value={1..=9} />)
+  assert Digit(value: digit)
   assert len(filled(row, digit)) == 1
   assert len(filled(col, digit)) == 1
   assert len(filled(band, stack, digit)) == 1
@@ -79,10 +82,10 @@ invariant full_board_is_solved() where none(empty()) {
   assert some(board(solved: true))
 }
 
-behaviour naked_single(row: nat, col: nat, band: nat, stack: nat, digit: 1..=9)
+behaviour naked_single(row: nat, col: nat, band: nat, stack: nat, digit: Digit)
   where some(empty(row, col, band, stack))
     and none(peer(row, col, band, stack, digit))
-    and len(for other in 1..=9 where none(peer(row, col, band, stack, digit: other))) == 1
+    and len(for other in all(Digit) where none(peer(row, col, band, stack, digit: other))) == 1
 {
   click cell(row, col, band, stack)
   click key(digit)

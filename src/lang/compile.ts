@@ -5,10 +5,11 @@
 // (a "dry run", which also enters every `for` body), so mistakes in names,
 // labels, types and expressions are reported before anything runs.
 
-import { display, isVar, isWhole, limitsOf, readsOf, varsOf, withAny, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
+import { display, isVar, isWhole, limitsOf, readsOf, varsOf, withAny, type Any, type Kind, type Pattern, type PNode, type Text, type Value, type Var } from '../pattern.ts'
 import { isKey, isQuery, KEYS, Snapshot, type Behaviour, type DeclaredPattern, type Query, type Values, type Generated, type Invariant, type Command, type Cond, type Matches, type Where } from '../commands.ts'
 import { and, arithmetic, build, builtins, definitionOf, Definitions, isMany, nameOf, limitsIn, ruleOf, without, withoutLimits, isBuiltin, isNamed, isPattern, namedBy, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, valueIn, ValuePattern, withoutValue, valueAsked, type Around, type Definition } from '../patterns/index.ts'
 import { FdlSyntaxError } from './lexer.ts'
+import { written } from '../patterns/written.ts'
 import { Endless, equalTo, varsOfCalc, writtenCalc, type Calc, type Rule } from '../patterns/rules.ts'
 import { ArgsError, matchArgs } from './args.ts'
 import { equals, settle, unsettled, varsOfFacts, type Fact, type Unsettled } from './open.ts'
@@ -29,7 +30,7 @@ class NamedVal {
   constructor(readonly name: string) {}
 }
 /** Every value is text, as on the page. */
-type Val = string | StandIn | Var | Any | Range | PatVal | NamedVal | Snapshot
+type Val = string | StandIn | Var | Any | PatVal | NamedVal | Snapshot
 
 /** In the dry run, a value that isn't known yet: a bind's, or a calculated number (`name` is null). */
 class StandIn {
@@ -56,7 +57,7 @@ const calcOf = (v: Var): Calc => v.calc ?? { var: v.$var, fits: v.pattern }
 const bindOf = (name: string) => nameOf(name).bind
 const TEXT = builtins.get('text')!
 const isPat = (v: unknown): v is PatVal => isObj(v) && 'pattern' in v && !isVar(v) && !isAny(v)
-const isRange = (v: unknown): v is Range => isObj(v) && '$range' in v
+
 
 /** What a bind can hold: its pattern, and what's known from it. */
 type Holds = {
@@ -73,8 +74,10 @@ type Holds = {
   /** the other binds its limits are, or are computed from: `total` for `nat(max: total)`. `pattern` is without those limits */
   limits: string[]
 }
-/** Up to this many values, an input has each of them as a candidate. With more, it gets one at random (see PATTERNS.md, "Still open"). */
+/** Up to this many values, an input has each of them as a candidate. With more, it gets one at random for each try. */
 const FEW = 100
+/** The most values that `for n in all(...)` goes through. */
+const MOST = 10_000
 /** A value as the page has it. */
 const textOf = (v: Val): string => (v instanceof StandIn ? v.text : (v as string))
 /** Whether `e` is written out, with no names: `3`, `"a"`, `0 - 1`. */
@@ -198,8 +201,6 @@ class Compiler {
       const seen = new Set<string>()
       for (const p of d.binds) {
         if (seen.has(p.id)) throw new FdlError(`parameter \`${p.id}\` is declared twice`, p.line)
-        if (p.range && !('kind' in d))
-          throw new FdlError(`\`${p.id}\`: a pattern's parameter can't be a range. Narrow it where it's used, e.g. p & <any data-x={1..=9} />`, p.line)
         this.notTaken(p.id, p.line)
         seen.add(p.id)
         this.holds(p)
@@ -338,12 +339,6 @@ class Compiler {
   }
 
   holdsOf(p: Bind): Holds {
-    if (p.range) {
-      const { lo, hi } = p.range
-      if (!Number.isInteger(lo) || !Number.isInteger(hi)) throw new FdlError(`\`${p.id}\`: a range type's bounds are whole numbers`, p.line)
-      if (lo > hi) throw new FdlError(`\`${p.id}\`: the range is empty, so it has no values`, p.line)
-      return { kind: 'nat', pattern: natWithin({ min: lo, max: hi }), narrow: true, limits: [], kinds: new Set(['nat']) }
-    }
     // what each part is kept as: a builtin, or a value
     const kindsOf = (e: Expr, binds: Bind[] = []): Set<Kind> => {
       if (e.kind === 'or') return new Set(e.parts.flatMap((part) => [...kindsOf(part, binds)]))
@@ -527,7 +522,7 @@ class Compiler {
   }
 
   wrong = (p: Bind, what: string, got: string, line: number) =>
-    new FdlError(`${what}: \`${p.id}\` is ${(p.pattern.kind === 'id' && !p.range) || builtins.has(this.holds(p).pattern.src) ? 'a ' : ''}${this.holds(p).pattern.src}, got ${got}`, line)
+    new FdlError(`${what}: \`${p.id}\` is ${p.pattern.kind === 'id' || builtins.has(this.holds(p).pattern.src) ? 'a ' : ''}${this.holds(p).pattern.src}, got ${got}`, line)
 
   // `p`, to be read from the page
   toRead(p: Bind): Var {
@@ -552,7 +547,6 @@ class Compiler {
     if (isPat(v)) return 'a pattern'
     if (v instanceof NamedVal) return 'a pattern'
     if (v instanceof Snapshot) return `the snapshot \`${v.name}\``
-    if (isRange(v)) return 'a range'
     return numberIn(v) === undefined ? JSON.stringify(v) : v
   }
 
@@ -632,8 +626,6 @@ class Compiler {
         })
         return known ? String(n) : new StandIn(null, NUMBER, NUMBER)
       }
-      case 'range':
-        return { $range: { lo: this.number(this.expr(e.lo, vars), e.lo, 'a range'), hi: this.number(this.expr(e.hi, vars), e.hi, 'a range'), inclusive: e.inclusive } }
       case 'call':
         if (isNamed(e)) return new NamedVal(e.name)
         return { pattern: this.call(e.name, e.args, vars, e.line) }
@@ -660,7 +652,7 @@ class Compiler {
     return calcOf(v)
   }
 
-  // `v`, the value of `e`, as a number: an operand of arithmetic, or an end of a range
+  // `v`, the value of `e`, as a number: an operand of arithmetic
   number(v: Val, e: Expr, what: string): number {
     if (isVar(v)) throw new FdlError(`a value read from the page can't be used in an expression: it can't be read back through ${what}`, e.line)
     if (v instanceof StandIn && overlap(v.pattern, NUMBER)) return numberIn(v.text) ?? 0
@@ -865,13 +857,15 @@ class Compiler {
   }
 
   // what `e`, a pattern about values, asks of a value, when its limits aren't all known
-  rule(e: Expr, line: number, vars: Scope, name?: string): Rule {
+  // `named`: what a variable is as a pattern, if it can be one
+  rule(e: Expr, line: number, vars: Scope, name?: string, named?: (e: Expr) => ValuePattern | undefined): Rule {
     const value = (e: Expr): unknown => {
       if (e.kind === 'neg' || e.kind === 'binary') return this.calc(e, vars, true)
       const v = this.expr(e, vars)
       return isVar(v) ? calcOf(v) : this.limit(e, vars)
     }
-    return this.at(line, () => ruleOf(e, this.around(value, name)))
+    const around = this.around(value, name)
+    return this.at(line, () => ruleOf(e, { ...around, named: (e) => named?.(e) ?? around.named(e) }))
   }
 
   // how many times `d`'s body uses its bind `name` at once: a `|` only has one side. In a calculation, or a limit in a call,
@@ -914,6 +908,7 @@ class Compiler {
 
   // `result for d in all(list) where cond`, built for each element's values when it's asked
   comprehension(e: Expr & { kind: 'comp' }, vars: Scope): Query {
+    if (this.throughValues(e, vars)) throw new FdlError("a `for` over values can't go after a pattern: give it the values, e.g. cell(x: Digit)", e.line)
     const list = this.source(e.in, vars)
     const { read, node, binders, bind } = this.reading(e.read, list, vars)
     const where = (b: Record<string, unknown>) => e.where.map((c) => this.cond(c, bind(b)))
@@ -1020,7 +1015,7 @@ class Compiler {
 
   attr(v: Val, line: number): Value {
     if (typeof v === 'string' || v instanceof StandIn) return textOf(v)
-    if (isVar(v) || isAny(v) || isRange(v)) return v
+    if (isVar(v) || isAny(v)) return v
     throw new FdlError(`an attribute value can't be ${this.describe(v)}`, line)
   }
 
@@ -1071,7 +1066,7 @@ class Compiler {
     // (not a `some(for ...)`: its names are its own)
     const somes: { cond: CondAst; pattern: Expr; node: Pattern; read: Set<string> }[] = []
     for (const c of d.where) {
-      if (c.kind !== 'some' || c.pattern.kind === 'for' || c.pattern.kind === 'forRange') continue
+      if (c.kind !== 'some' || c.pattern.kind === 'for') continue
       let n: Pattern | Query
       try {
         n = this.found(c.pattern, asVars)
@@ -1102,7 +1097,7 @@ class Compiler {
     )
     const others = inputs.filter((p) => !this.holds(p).listed)
     // few enough values for all of them to be candidates: `nat(max: 9)`
-    const few = (p: Bind) => p.range || (this.holds(p).narrow && !this.holds(p).limits.length && this.holds(p).pattern.size <= FEW)
+    const few = (p: Bind) => this.holds(p).narrow && !this.holds(p).limits.length && this.holds(p).pattern.size <= FEW
     const enumerated = others.filter(few).map((p) => ({ name: p.id, values: this.holds(p).pattern.all() }))
     const generated = this.inOrder(others.filter((p) => !few(p))).map((p): Generated => {
       const { kind, pattern, limits } = this.holds(p)
@@ -1228,15 +1223,23 @@ class Compiler {
   }
 
   // everything that fits `e`, or undefined when that has no end of gaps. `name`: what it's for
-  whole(e: Expr, line: number, name?: string, vars: Scope = new Map()): ValuePattern | undefined {
+  // `one`: in the dry run, a variable is one of its values, not any of them. `orNothing`: see `build`
+  whole(e: Expr, line: number, name?: string, vars: Scope = new Map(), { one = false, orNothing = false } = {}): ValuePattern | undefined {
+    const around = this.around((e) => this.limit(e, vars), name)
     return this.at(line, () => {
       try {
-        return build(e, this.around((e) => this.limit(e, vars), name))
+        return build(e, { ...around, named: (e) => this.valueNamed(e, vars, one) ?? around.named(e) }, orNothing)
       } catch (e) {
         if (e instanceof Endless) return undefined
         throw e
       }
     })
+  }
+
+  // a variable as a pattern: its value, or in the dry run any that it could have
+  valueNamed(e: Expr, vars: Scope, one: boolean): ValuePattern | undefined {
+    const v = e.kind === 'id' ? vars.get(e.id) : undefined
+    return typeof v === 'string' ? onlyText(v) : v instanceof StandIn ? (one ? onlyText(v.text) : v.pattern) : undefined
   }
 
   // `nat(max: 3, value: x)`: whether the value fits. What's left out has some value, and with one to check, any can be worked out
@@ -1262,8 +1265,9 @@ class Compiler {
 
   // a pattern, or `for d in all(p) where cond`: the elements of `p` whose values, read through `d`, pass
   matches(m: MatchesAst, vars: Scope): Matches {
-    if (m.kind === 'forRange') return this.numbers(m, vars)
     if (m.kind !== 'for') return this.found(m, vars)
+    const values = this.throughValues(m, vars)
+    if (values) return { each: values.map((inner) => m.where.map((c) => this.cond(c, inner))) }
     const list = this.source(m.in, vars)
     const { read, node, binders, bind } = this.reading(m.read, list, vars)
     const where = (b: Record<string, unknown>) => m.where.map((c) => this.cond(c, bind(b)))
@@ -1271,19 +1275,47 @@ class Compiler {
     return { list, read, node, where, at: this.where(m.line) }
   }
 
-  // `for n in lo..=hi where cond`: the bounds are known by the time a condition is built, so it's one list of
-  // conditions for each number
-  numbers(m: MatchesAst & { kind: 'forRange' }, vars: Scope): Matches {
-    this.notTaken(m.name, m.line)
-    if (vars.has(m.name)) throw new FdlError(`\`${m.name}\` is already defined: reusing a name isn't allowed, choose a new one`, m.line)
-    const r = this.expr(m.range, vars) as Range
-    const lo = r.$range.lo
-    const hi = r.$range.inclusive ? r.$range.hi : r.$range.hi - 1
-    if (!Number.isInteger(lo) || !Number.isInteger(r.$range.hi)) throw new FdlError(`a range to loop over has whole numbers at its ends`, m.line)
-    if (lo < 0 && !this.dry) throw new Invalid(`\`${m.name}\` is a nat, got ${lo}`, m.line)
-    const each: Cond[][] = []
-    for (let n = Math.max(lo, 0); n <= hi; n++) each.push(m.where.map((c) => this.cond(c, new Map(vars).set(m.name, this.dry ? new StandIn(m.name, builtins.get('nat')!, builtins.get('nat')!) : String(n)))))
-    return { each }
+  // `for n in all(Digit)`: the variables with `n` as each of the values, in turn. In the dry run, it stands for any of them.
+  // Nothing, when what it goes through is elements
+  throughValues(f: { read: Expr; in: Source }, vars: Scope): Scope[] | undefined {
+    if (f.in.kind !== 'all') return
+    const e = f.in.pattern
+    const about = aboutOf(e, (name) => (this.values.has(name) ? 'values' : this.patterns.has(name) ? 'elements' : vars.has(name) && !(vars.get(name) instanceof Snapshot) ? 'values' : undefined))
+    if (about !== 'values') return
+    if (f.read.kind !== 'id') throw new FdlError('`all(...)` has values here, so each takes a name: for n in all(...)', f.read.line)
+    const name = f.read.id
+    this.notTaken(name, f.read.line)
+    if (vars.has(name)) throw new FdlError(`\`${name}\` is already defined: reusing a name isn't allowed, choose a new one`, f.read.line)
+    const values = this.valuesOf(e, vars)
+    const message = `can't go through all of \`${written(e)}\`: it has too many values`
+    if (!values) throw this.dry ? new FdlError(message, e.line) : new Invalid(message, e.line)
+    if (!values.length && !usesNames(e)) throw new FdlError(neverMatches(e, written(e)), e.line)
+    if (!this.dry) return values.map((v) => new Map(vars).set(name, v))
+    // (limits that aren't known yet could be anything)
+    const any = this.whole(withoutLimits(e), e.line, undefined, vars) ?? TEXT
+    const sort = (['nat', 'bool'] as const).map((name) => builtins.get(name)!).find((p) => !without(any, p).parts.length) ?? TEXT
+    return [new Map(vars).set(name, new StandIn(name, any, sort))]
+  }
+
+  // every value of a pattern, if there aren't too many. `inOr`: it's in a `|`
+  valuesOf(e: Expr, vars: Scope, inOr = false): string[] | undefined {
+    const pattern = this.whole(e, e.line, undefined, vars, { one: true, orNothing: inOr })
+    if (pattern) return pattern.size <= MOST ? pattern.all() : undefined
+    // what fits can't be written as spans, like even numbers, but there can be few enough to try each
+    if (e.kind === 'or') {
+      const parts = e.parts.map((part) => this.valuesOf(part, vars, true))
+      return parts.every((values) => values !== undefined) ? [...new Set(parts.flat() as string[])] : undefined
+    }
+    if (e.kind === 'and') {
+      const rule = this.rule(e, e.line, vars, undefined, (e) => this.valueNamed(e, vars, true))
+      for (const part of e.parts) {
+        const values = this.valuesOf(part, vars, inOr)
+        if (values) return values.filter((value) => settle([{ value, rule }], {}))
+      }
+      return undefined
+    }
+    const d = isNamed(e) ? this.values.get(namedBy(e)!)! : undefined
+    return d && !d.binds.length && !d.where.length ? this.valuesOf(d.body, new Map()) : undefined
   }
 
   // values are known by the time a condition is built, so comparing them doesn't need the page
@@ -1433,6 +1465,18 @@ class Compiler {
 
   // `for d in all(p) where cond { ... }`: the body runs for each element, with the values read through `d`
   forIn(st: Stmt & { kind: 'for' }, s: Scope, where: Where): Command[] {
+    const through = this.throughValues(st, s)
+    if (through) {
+      const name = (st.read as Expr & { kind: 'id' }).id
+      const body = (inner: Scope) => this.guarded(st.where, inner, this.block(st.body, inner))
+      if (this.dry) return through.flatMap(body)
+      // its line, with the value in place of the name: `for 2 in all(Digit)`
+      const show = (v: string) => this.label(where).replace(/^for\s+\S+/, () => `for ${onlyText(v).src}`)
+      return through.map((inner) => {
+        const v = inner.get(name) as string
+        return { kind: 'with', values: { [name]: v }, label: show(v), body: () => body(inner), where }
+      })
+    }
     const list = this.source(st.in, s)
     const { read, node, binders, labels, bind } = this.reading(st.read, list, s)
     const fits: Command = { kind: 'assert', cond: { kind: 'fits', node: list, read }, message: `an element in ${list instanceof Snapshot ? list.name : 'all(...)'} doesn't fit ${display(read)}`, where }

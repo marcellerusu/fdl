@@ -20,7 +20,7 @@ behaviour row(y: nat) where some(<i data-y={y} />) {}
 behaviour many(n: nat) where some(<b data-n={n} />) {}
 behaviour boom() { assert some(<p />) }
 pattern at(x: nat, y: nat) is <li data-x={x} data-y={y} />
-pattern near(n: nat, y: nat) is <li data-x={(n - 1)..=(n + 1)} data-y={y} />`
+pattern near(n: nat, y: nat) is <li data-x={nat(min: n - 1, max: n + 1)} data-y={y} />`
 
 let browser: Browser
 let page: Page

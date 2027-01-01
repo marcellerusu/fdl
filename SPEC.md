@@ -51,8 +51,12 @@ pattern cell(x: nat, y: nat, state: State, mine: bool) is
   <any data-x={x} data-y={y} data-state={state} data-is-mine={mine} />
 
 pattern around(x: nat, y: nat, state: State, mine: bool) is
-  cell(state, mine)
-    & <any data-x={(x - 1)..=(x + 1)} data-y={(y - 1)..=(y + 1)} />
+  cell(
+    x: nat(min: x - 1, max: x + 1),
+    y: nat(min: y - 1, max: y + 1),
+    state,
+    mine
+  )
 
 pattern cascade(x: nat, y: nat) is
   cell(x, y)
@@ -141,12 +145,6 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
   since an argument narrows its parameter. Otherwise `none(small(n: 3))` would always pass. A part of a `|` that nothing fits
   is left out: `small(n: 2 | 3)` is `small(n: 2)`.
 - **Your own, by name:** see [below](#your-own-patterns-about-values).
-- A range of whole numbers, `1..=9` or `0..9`: a `nat` that is one of them. Only a
-  behaviour's or an invariant's parameter can have one.
-  - Read from the page, a value outside it doesn't convert.
-  - As an [input](#inputs), the runner tries every value in it.
-  - Called with a value outside it, the behaviour [can't happen](#calling-a-behaviour).
-  - An empty range (`3..3`) is an error: it has no values.
 
 ### Your own patterns about values
 
@@ -209,7 +207,7 @@ A JSX-like literal is **data**: a description of one element.
   is an error.
 - **An attribute with no value** only has to be there, whatever its value:
   `<button disabled />`.
-- **An attribute value is a value, a pattern about values or a range:**
+- **An attribute value is a value, or a pattern about values:**
   - a value: `"open"`, `3`, `x`, `x - 1`.
     - Arithmetic is `+`, `-` and `*`, with parentheses. `*` binds tighter. It works
       wherever a number does, e.g. `len(p) == width * height`.
@@ -220,18 +218,8 @@ A JSX-like literal is **data**: a description of one element.
     - A variable in it is its value: `{x & Digit}` has to be `x`, and `x` a `Digit`. In `{x | 3}` it may be either, so `x`
       can't be read from it.
     - Endless gaps are fine, as there's one value to check.
-  - a range, as in Rust: `a..b` is any number from `a` up to but not including
-    `b` (`0..4` is `0 <= _ < 4`), and `a..=b` includes `b`. This lets a single
-    pattern describe an area, e.g. `around` (a 3×3 block).
-    - Both ends are needed, and they're numbers: `..4` and `1..` are errors.
-    - Each end is a number, a name or in parentheses: `(x - 1)..=(x + 1)`.
-      `x - 1..=x + 1` is an error.
-    - It isn't only about integers: `0..4` matches `data-x="3.5"`.
-    - An empty range (`3..3`, `4..0`) never matches. It isn't an error.
   - An attribute that isn't a valid number (empty, `"abc"`) never matches a
-    number or a range.
-- Ranges only appear as attribute values, and as [types](#types). They are never passed as
-  arguments to a pattern, so a `nat` parameter always holds a `nat`.
+    number.
 - **Children** are other literals, text, or a pattern or a variable in braces:
   `<div>{cell(x, y)}</div>`, `<b>{desc}</b>`.
   - **Nesting means descendant, not direct child.** `<a><b/></a>` matches
@@ -374,7 +362,6 @@ cell(x: x1, y: y1, mine: true)
     Each one written out has to be able to fit, so a typo in one of them is an error: `state: "init" | "opne"`.
   - With several such arguments, it's every combination: `cell(x: 0 | 1, y: 0 | 1)` is four cells.
   - It needs a label: `cell(x | y)` is an error.
-  - A range can't be one of them.
   - It's only for a pattern's arguments. A behaviour's argument, a name after `for` and an
     attribute in a literal (`data-x={1 | 2}`) are one value each.
 
@@ -414,7 +401,7 @@ pattern b is a & <div><div /></div>
 - **It only adds constraints.** Anything that matches `p & q` also matches `p`.
   Attributes, tags and children from both sides all have to hold.
 - **The same attribute on both sides has to satisfy both.**
-  `cell(state, mine) & <any data-x={1..=3} />` narrows `data-x`.
+  `cell(state, mine) & <any data-x={nat(max: 3)} />` narrows `data-x`.
   - It's an error if nothing fits both, also through patterns: `<any data-s="a" /> & <any data-s="b" />`,
     `cell(x: 1) & cell(x: 2)`. Otherwise `none(...)` of it would always pass.
   - Values that aren't known yet may be the same: `cell(x: x1) & cell(x: x2)` is fine, and just doesn't match when they differ.
@@ -532,7 +519,7 @@ a behaviour's values come from, and the names in a `for`.
   - Any two values, also with arithmetic: `x == y + 1`.
   - It's an error if they can never be the same: `n == "a"`, or `few == 3` when `few` is `1 | 2`. With `!=`, that's only an
     error for another kind of value: `few != 3` is always true, which may be what you mean, but `n != "a"` isn't.
-  - Only values can be compared, not patterns or ranges.
+  - Only values can be compared, not patterns.
   - It's about the values a step already has. It doesn't read the page again, so after
     an action, `checked` is still what it was when it was read.
   - **Tuples** compare several values at once: `(x1, y1) != (x, y)` says "another cell".
@@ -574,21 +561,15 @@ in turn, through its own names, so it can say something about other elements of 
 - It looks where the condition does: inside a `within`, only inside, and so does its `where`.
 - It never lists a behaviour's candidates: its names are its own.
 
-### `for` over a range
+### `for` through values, in a condition
 
-`some`, `none` and `len` can also go through the numbers of a range, with `for n in lo..=hi`
-(or `lo..hi`): the numbers that pass its `where`.
+`some`, `none` and `len` can also go through the [values of a pattern](#for-through-values): those that pass the `where`.
 
 ```
-len(for other in 1..=9 where none(peer(row, col, band, stack, digit: other))) == 1
+len(for other in all(Digit) where none(peer(row, col, band, stack, digit: other))) == 1
 ```
 
-"Exactly one digit isn't held by any peer." Use it for values the page doesn't list.
-
-- `n` is a new name, a `nat`, and only exists in its `where`. Without a `where`, every number counts.
-- The ends are worked out when the condition is reached, so they can use values: `for n in 0..=x`.
-  A range whose start is less than 0 fails the run, like any other number that isn't a `nat`.
-- It only goes in a condition. A `for` statement still goes through `all(p)`.
+"Exactly one digit isn't held by any peer." Use it for values the page doesn't list. Without a `where`, every value counts.
 
 Conditions about patterns are checked against the live page when they're reached.
 
@@ -652,19 +633,21 @@ page, and `input` is an input.
 - **Listed values, `"mouse" | "spacebar"` and `bool`: every one of them**, each as if it were its own behaviour, with its own
   steps and its own line in the report (`toggle_flag(input: "spacebar")`). Several such inputs run
   in every combination. It's for saying the same thing about several ways of doing it.
-- **A range: every value in it**, crossed with the values from the page. The rest of
-  `where` keeps those that pass, and one is picked at random, so a behaviour can name a
-  value that isn't on the page:
+- **Limits that leave up to 100 values, like `nat(max: 9)`: every one of them is tried**, with each of the values from the
+  page. The rest of `where` keeps those that pass, and one is picked at random, so a behaviour can name a value that isn't on
+  the page:
 
   ```
-  behaviour full_house_within_col(row: nat, col: nat, band: nat, stack: nat, digit: 1..=9)
+  pattern Digit is nat(min: 1, max: 9)
+
+  behaviour full_house_within_col(row: nat, col: nat, band: nat, stack: nat, digit: Digit)
     where some(empty(row, col, band, stack))
       and len(empty(col)) == 1
       and none(filled(col, digit))
   ```
 
   Unlike listed values, it's one behaviour with one line in the report.
-- **A `text` or `nat`: a random value for each step.** It's for saying
+- **Any other, like `text`, `nat` or `nat(max: 1000)`: a random value for each step.** It's for saying
   something about any value, e.g. what a user types:
 
   ```
@@ -682,7 +665,8 @@ page, and `input` is an input.
     if the failure doesn't depend on them.
   - A generated value is rarely one that's on the page. To act on something that's
     there, read it with a `some(...)`.
-- The rest of `where` filters inputs too. If no value passes, the behaviour can't happen yet.
+- The rest of `where` filters inputs too. If a random value doesn't pass, others are tried, up to 100 times. If none does, the
+  behaviour can't happen yet.
 - A caller passes it like any other argument: `toggle_flag(x, y, state, input: "mouse")`,
   or `toggle_flag(x, y, state, input)` to pass on its own.
 - An invariant can't have inputs.
@@ -720,6 +704,7 @@ page, and `input` is an input.
 | `keypress "enter"` | Press a key. |
 | `assert cond` | Fail the test if `cond` is false. |
 | `for d in all(p) where cond { ... }` | Run the block for each set of values `d` reads from the elements matching `p`. The `where` is optional. |
+| `for n in all(P) where cond { ... }` | Run the block for each value of `P`, a pattern about values: `for n in all(Digit)`. |
 | `name := all(p)` | Keep the elements matching `p` as they are now, to go through later with `for d in name`. |
 | `match name { pattern { ... } else { ... } }` | Run the block of the first pattern that `name` fits. |
 | `within p { ... }` | Run the block, looking only inside the one element matching `p`. |
@@ -799,6 +784,25 @@ the `<body>`.
     (see [Reading values back](#reading-values-back)).
   - If a snapshot doesn't fit `d` (e.g. it's missing `data-x`), the spec fails
     at that line.
+
+### `for` through values
+
+`all(P)` is everything that `P` matches. For a [pattern about values](#types), that's the values themselves, each once:
+
+```
+for digit in all(Digit) where none(board(solved: true)) {
+  assert some(key(digit))
+}
+```
+
+- **Each value takes a new name**, `n`, and not a pattern: there's nothing to read it out of.
+- It can be any pattern about values: `all(1 | 2 | "many")`, `all(State)`, `all(bool)`, `all(x | y)`, `all(nat(max: x))`.
+- **It has to have an end.** `all(nat)`, `all(nat(min: x))` and `all(text)` are errors before anything runs, and so is
+  more than 10,000 values. If that depends on a value, as in `all(nat(max: x))`, it fails the run when it's reached.
+- Limits can leave nothing, `all(nat(max: x - 4))` when `x` is 2, and then the block doesn't run.
+- It works the same [in a condition](#for-in-a-condition): `len(for n in all(Digit) where ...)`.
+- Only a `for` goes through values: `some(Digit)` and `name := all(Digit)` are errors, as values aren't on the page. Nor can
+  it go after a pattern: `cell(x: n) for n in all(Digit)` is `cell(x: Digit)`.
 
 ### Snapshots: `name := all(p)`
 
@@ -918,7 +922,7 @@ invariant cells_are_unique(x: nat, y: nat)
 
 - **New names are made in exactly three places:**
   - pattern, behaviour and invariant parameters,
-  - the names in the pattern on the left of a `for ... in`, as a statement or in a
+  - the names on the left of a `for ... in`, in a pattern or [alone](#for-through-values), as a statement or in a
     [condition](#for-in-a-condition),
   - a [snapshot](#snapshots-name--allp): `name := all(p)`.
 - **Everywhere else, a name is a use.** `cell(x: x1, y: y1)` means the cell
@@ -1017,9 +1021,9 @@ None of this is part of the language.
   iframe on the same page, so acting on it and reading it are function calls.
 - **Mistakes are found at compile time:** every behaviour is built once with stand-in values,
   entering every `for` body and every block of a `match`. Only
-  whether a computed number is a `nat` is checked while a spec runs.
+  what depends on a value is checked while a spec runs, like whether a computed number is a `nat`.
 - **CSS narrows, JS decides.** A pattern's tags, exact strings and which attributes are present
-  go into a CSS selector. Numbers, ranges, text and nesting are checked in JS.
+  go into a CSS selector. Numbers, text and nesting are checked in JS.
 
 ## Open
 
@@ -1034,3 +1038,7 @@ None of this is part of the language.
 - Candidates from several `some(...)` clauses: today one has to read every
   parameter.
 - Values in the pattern after `for`, not just new names.
+- Reading a limit that only the value says: in `draft: text(length: used), used: nat`, `used` is the length of `draft`. A call can
+  leave it out, but when the page doesn't show it, it can't be read into a name.
+- How many values are tried: up to 100 listed from limits, 100 random ones until a `where` passes, and 10,000 in `all(...)`.
+- Calling a pattern that's written out, `(1 | 2)(value: x)`, and calling in steps, `P(a)(b)`. Left out until something needs them.
