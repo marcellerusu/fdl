@@ -42,12 +42,13 @@ export const numberPart = (length: Span, except: string[] = []): Part[] =>
   length.hi < 1 || isEmpty(length) ? [] : [{ kind: 'number', length, except, fits: (text) => numberIn(text) !== undefined && text.length >= length.lo && text.length <= length.hi && !except.includes(text), some: () => natPart(ANY, length)[0].some(), ...endless }]
 export const number = new ValuePattern('a number', numberPart(ANY))
 
-/** `nat(min: 1, max: 9)`, both included. With nothing between them it's a mistake, unless they're `computed`: then nothing fits. */
-export function natWithin({ min, max }: { min?: number; max?: number }, computed = false): ValuePattern {
+/** `nat(min: 1, max: 9)`, both included. With nothing between them it's a mistake, unless they're `computed`: then nothing fits. `source`: as the
+ * spec writes it, for that mistake. */
+export function natWithin({ min, max }: { min?: number; max?: number }, computed = false, source?: string): ValuePattern {
   if (min === undefined && max === undefined) return nat
   const src = `nat(${[min !== undefined && `min: ${min}`, max !== undefined && `max: ${max}`].filter(Boolean).join(', ')})`
   const parts = natPart({ lo: min ?? 0, hi: max ?? Infinity })
   if (!parts.length && !computed)
-    throw new Error(`\`${src}\` can never match: ${max! < 0 ? 'a nat is 0 or more' : 'its `min` is more than its `max`'}`)
+    throw new Error(`\`${source ?? src}\` can never match: ${max! < 0 ? 'a nat is 0 or more' : 'its `min` is more than its `max`'}`)
   return new ValuePattern(src, parts)
 }

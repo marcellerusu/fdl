@@ -8,6 +8,7 @@ import { isNamed, noteUses, sameUse } from './named.ts'
 import { nat, natWithin, numberIn } from './nat.ts'
 import { ValuePattern } from './pattern.ts'
 import { rawstring, text, withLength } from './text.ts'
+import { written } from './written.ts'
 
 export { and, or, only, overlap, without } from './join.ts'
 export { definitionOf, Definitions, isInner, isMany, nameOf, ruleOf, type Definition } from './definitions.ts'
@@ -160,7 +161,7 @@ function built(e: Expr, around: Around): ValuePattern {
   if (e.kind === 'str') return only(e.v, JSON.stringify(e.v))
   if (e.kind === 'id' && isBuiltin(e)) return builtins.get(e.id)!
   if (e.kind === 'call' && isBuiltin(e)) {
-    if (e.name === 'nat') return natWithin(natLimits(e, around), usesNames(e))
+    if (e.name === 'nat') return natWithin(natLimits(e, around), usesNames(e), written(e))
     const base = builtins.get(e.name)!
     const length = given(e, base === bool ? [] : ['length']).get('length')
     return length ? withLength(base, lengthOf(length, e.name, around)) : base

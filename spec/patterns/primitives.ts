@@ -122,7 +122,7 @@ export const mistakes = {
   'nat(max: 1.5)': '`nat`: `max` is a whole number, got 1.5',
   'nat(min: "a")': '`nat`: `min` is a whole number, got "a"',
   'nat(min: name)': '`nat`: `min` is a whole number, got "milk"',
-  'nat(min: 2 + 3, max: 4)': '`nat(min: 5, max: 4)` can never match: its `min` is more than its `max`',
+  'nat(min: 2 + 3, max: 4)': '`nat(min: 2 + 3, max: 4)` can never match: its `min` is more than its `max`',
   'nat(size: 3)': '`nat` has no `size`: it has `min` and `max`',
   'nat(max: 3, max: 4)': '`nat`: `max` is given twice',
   'nat(3)': '`nat`: this needs a label, e.g. nat(max: 3)',
