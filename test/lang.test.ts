@@ -185,6 +185,20 @@ describe('compile errors', () => {
     assert.deepEqual([made('x'), made('x & Digit'), made('x | 3')], [[], [], ['x: nat']])
   })
 
+  test("a pattern's `where` is about its binds", () => {
+    const p = (where: string, binds = 'x: nat, y: nat, t: text') => `pattern p(${binds}) where ${where} is <b data-x={x} data-y={y} data-t={t} />`
+    for (const ok of ['x == y', 'x != 3', '(x, y) != (1, 2)', 'x == y + 1 and t != "a"', 'nat(value: t)']) assert.doesNotThrow(() => compile(p(ok)), ok)
+    fails(p('x == z'), /unknown name `z`/)
+    fails(p('x == "a"'), /these are never the same/)
+    fails(p('nat(value: "a")'), /this can never be true: "a" never fits nat/)
+    fails(p('cell(x)'), /`cell` matches elements/)
+    fails('pattern P(n: nat) where n != 3 is nat(max: n)', /a pattern about values can't have a `where` yet/)
+    // it only says that two values differ, so neither says what the other is
+    const other = 'pattern other(x: nat, x1: nat) where x1 != x is <b data-x={x1} />'
+    assert.doesNotThrow(() => compile(`${other} behaviour b() { assert none(other(x: 1)) }`))
+    fails(`${other} behaviour b() { assert none(other) }`, /`x` can't be worked out from `x1 != x`: give it a value, other\(x: \.\.\.\)/)
+  })
+
   test('the same attribute on both sides of &, with nothing that fits both', () => {
     const P = `pattern Digit is nat(min: 1, max: 9) pattern tile(x: nat) is <i data-x={x} />`
     const b = (pattern: string) => `${P} behaviour b(x: nat, y: nat, t: text, on: bool) { assert none(${pattern}) }`

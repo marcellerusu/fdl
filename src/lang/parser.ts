@@ -98,7 +98,8 @@ export type Stmt = Pos &
 export type Decl = Pos &
   (
     | { kind: 'enum_definition'; id: string; cases: string[] }
-    | { kind: 'pattern_definition'; id: string; binds: Bind[]; body: Expr }
+    // `where` is about the binds: it can't ask about the page
+    | { kind: 'pattern_definition'; id: string; binds: Bind[]; where: Cond[]; body: Expr }
     | { kind: 'behaviour_definition' | 'invariant_definition'; id: string; binds: Bind[]; where: Cond[]; body: Stmt[] }
   )
 
@@ -179,8 +180,11 @@ function parser(src: string) {
     if (maybe('pattern')) {
       const name = newName('a pattern name')
       const ps = maybe('(') ? list(')', bind) : []
+      const where = maybe('where') ? conds(bindCond) : []
       eat('is')
-      return { kind: 'pattern_definition', id: name, binds: ps, body: definitionBody(), line }
+      const body = definitionBody()
+      if (is('where')) err("a pattern's `where` goes before its `is`")
+      return { kind: 'pattern_definition', id: name, binds: ps, where, body, line }
     }
     if (is('behaviour') || is('invariant')) {
       const kind = toks[i++].v === 'behaviour' ? 'behaviour_definition' : 'invariant_definition'
@@ -279,13 +283,20 @@ function parser(src: string) {
     return { lo, hi: inclusive ? hi : hi - 1 }
   }
 
-  function conds(): Cond[] {
-    const out = [cond()]
-    while (maybe('and')) out.push(cond())
+  function conds(one = () => cond()): Cond[] {
+    const out = [one()]
+    while (maybe('and')) out.push(one())
     return out
   }
 
-  function cond(): Cond {
+  // what a pattern's `where` can say
+  const ABOUT_VALUES = 'a comparison (a == b, a != b) or a pattern about a value (nat(value: a))'
+  function bindCond(): Cond {
+    if (is('some') || is('none') || is('len')) err("a pattern is about one element, so its `where` can't ask about the page")
+    return cond(`expected ${ABOUT_VALUES}`)
+  }
+
+  function cond(expected = `expected some(...), none(...), len(...) == ..., ${ABOUT_VALUES}`): Cond {
     const t = peek()
     const l = len()
     if (l) {
@@ -293,7 +304,6 @@ function parser(src: string) {
       return { kind: 'compare', op: '==', l, r: len() ?? compared(), line: t.line }
     }
     if (!is('some') && !is('none')) {
-      const expected = 'expected some(...), none(...), len(...) == ..., a comparison (a == b, a != b) or a pattern about a value (nat(value: a))'
       if (t.t === 'ident' && BUILTINS.includes(t.v) && is('(', 1)) return byName() as Cond & { kind: 'call' }
       if (!startsValue(t)) err(`${expected}, found ${show(t)}`)
       const l = compared()

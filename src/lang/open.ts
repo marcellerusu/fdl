@@ -2,7 +2,7 @@
 // says about them is written down as facts, and this finds out if there are values that all of them are true for.
 
 import { isInner } from '../patterns/index.ts'
-import { both, calcsIn, fitsOf, patternOf, power, textOf, unknownIn, variablesIn, varsOfCalc, waysFor, wheresIn, type Calc, type Rule, type Values, type Ways } from '../patterns/rules.ts'
+import { both, calcsIn, differsIn, fitsOf, patternOf, power, textOf, unknownIn, variablesIn, varsOfCalc, waysFor, wheresIn, type Calc, type Rule, type Values, type Ways } from '../patterns/rules.ts'
 import type { ValuePattern } from '../patterns/index.ts'
 
 /** `value`: text, or what it's calculated from. */
@@ -40,11 +40,15 @@ export function settle(facts: Fact[], values: Values): Values | undefined {
   }
 }
 
-/** The variables that `facts` can't settle, and the calculation that's why. `isKnown`: whether a variable's value will be known. */
-export function unsettled(facts: Fact[], isKnown: (name: string) => boolean): { names: string[]; calc: Calc } | undefined {
+const exactOf = (rule: Rule & { kind: 'exactly' | 'same' }): Calc => (rule.kind === 'same' ? rule.as : rule.calc)
+
+/** What `facts` can't settle: the variables, and the calculation or the comparison that's why. */
+export type Unsettled = { names: string[]; calc: Calc; is?: '==' | '!='; than?: string | Calc }
+/** The first that's unsettled. `isKnown`: whether a variable's value will be known. */
+export function unsettled(facts: Fact[], isKnown: (name: string) => boolean): Unsettled | undefined {
   const settled = new Set<string>()
   const unknown = (c: Calc) => varsOfCalc(c).filter((name) => (isInner(name) || !isKnown(name)) && !settled.has(name))
-  const exact = facts.flatMap(({ value, rule }) => (rule.kind === 'exactly' && typeof value === 'object' && !unknown(value).length ? [rule.calc] : []))
+  const exact = facts.flatMap(({ value, rule }) => ((rule.kind === 'exactly' || rule.kind === 'same') && (typeof value === 'string' || !unknown(value).length) ? [exactOf(rule)] : []))
   for (let before = -1; before !== settled.size; ) {
     before = settled.size
     for (const c of exact) {
@@ -53,6 +57,12 @@ export function unsettled(facts: Fact[], isKnown: (name: string) => boolean): { 
     }
   }
   for (const { value, rule } of facts) {
+    for (const { l, r } of differsIn(rule)) {
+      const names = [...new Set([l, r].flatMap((v) => (typeof v === 'string' ? [] : unknown(v))))]
+      if (names.length) return typeof l === 'string' ? { names, calc: r as Calc, is: '!=', than: l } : { names, calc: l, is: '!=', than: r }
+    }
+    if ((rule.kind === 'exactly' || rule.kind === 'same') && typeof value === 'object' && unknown(value).length && unknown(exactOf(rule)).length)
+      return { names: [...new Set([...unknown(value), ...unknown(exactOf(rule))])], calc: value, is: '==', than: exactOf(rule) }
     if (typeof value === 'object' && 'op' in value && unknown(value).length) return { names: unknown(value), calc: value }
     for (const where of wheresIn(rule)) {
       const inRule = calcsIn(where.rule).flatMap(unknown)

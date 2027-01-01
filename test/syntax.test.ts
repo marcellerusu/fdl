@@ -89,6 +89,9 @@ describe('pattern definitions', () => {
   parses('definition', { definition, definitionConstant, definitionEmpty, definitionSeveral })
   parses('definition', { definitionValue, definitionValues, definitionBuiltin, definitionLimits, definitionNames })
   fails('definition', patterns.mistakes)
+  const { patternWhere, patternWhereSeveral, patternWhereTuple, patternWhereTwice } = conditions
+  parses('definition', { patternWhere, patternWhereSeveral, patternWhereTuple, patternWhereTwice })
+  fails('definition', conditions.patternWhereMistakes)
 })
 
 describe('statements that only check', () => {

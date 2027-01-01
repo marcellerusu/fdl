@@ -296,17 +296,17 @@ export const order = {
 
 export const definition = syntax({ name: word, bind, body: pattern }, ({ name, bind, body }) => ({
   in: p`pattern ${name}(${bind}) is ${body}`,
-  out: { kind: 'pattern_definition', id: name, binds: [bind.out], body: body.out },
+  out: { kind: 'pattern_definition', id: name, binds: [bind.out], where: [], body: body.out },
 }))
 
 export const definitionConstant = syntax({ name: word, body: pattern }, ({ name, body }) => ({
   in: p`pattern ${name} is ${body}`,
-  out: { kind: 'pattern_definition', id: name, binds: [], body: body.out },
+  out: { kind: 'pattern_definition', id: name, binds: [], where: [], body: body.out },
 }))
 
 export const definitionEmpty = syntax({ name: word, body: pattern }, ({ name, body }) => ({
   in: p`pattern ${name}() is ${body}`,
-  out: { kind: 'pattern_definition', id: name, binds: [], body: body.out },
+  out: { kind: 'pattern_definition', id: name, binds: [], where: [], body: body.out },
 }))
 
 export const definitionSeveral = syntax({ name: word, a: bind, b: bind, body: pattern }, ({ name, a, b, body }) => ({
@@ -315,6 +315,7 @@ export const definitionSeveral = syntax({ name: word, a: bind, b: bind, body: pa
     kind: 'pattern_definition',
     id: name,
     binds: [a.out, b.out],
+    where: [],
     body: body.out,
   },
 }))
@@ -324,17 +325,17 @@ const number = fc.oneof(whole, string, yes)
 
 export const definitionValue = syntax({ name: word, value: number }, ({ name, value }) => ({
   in: p`pattern ${name} is ${value}`,
-  out: { kind: 'pattern_definition', id: name, binds: [], body: value.out },
+  out: { kind: 'pattern_definition', id: name, binds: [], where: [], body: value.out },
 }))
 
 export const definitionValues = syntax({ name: word, a: number, b: number, c: number }, ({ name, a, b, c }) => ({
   in: p`pattern ${name} is ${a} | ${b} & ${c}`,
-  out: { kind: 'pattern_definition', id: name, binds: [], body: { kind: 'or', parts: [a.out, { kind: 'and', parts: [b.out, c.out] }] } },
+  out: { kind: 'pattern_definition', id: name, binds: [], where: [], body: { kind: 'or', parts: [a.out, { kind: 'and', parts: [b.out, c.out] }] } },
 }))
 
 export const definitionBuiltin = syntax({ name: word, pattern: fc.constantFrom('nat', 'bool', 'text', 'rawstring') }, ({ name, pattern }) => ({
   in: p`pattern ${name} is ${pattern}`,
-  out: { kind: 'pattern_definition', id: name, binds: [], body: { kind: 'id', id: pattern } },
+  out: { kind: 'pattern_definition', id: name, binds: [], where: [], body: { kind: 'id', id: pattern } },
 }))
 
 export const definitionLimits = syntax({ name: word, max: whole, other: number }, ({ name, max, other }) => ({
@@ -343,6 +344,7 @@ export const definitionLimits = syntax({ name: word, max: whole, other: number }
     kind: 'pattern_definition',
     id: name,
     binds: [],
+    where: [],
     body: {
       kind: 'and',
       parts: [
@@ -360,6 +362,7 @@ export const definitionNames = syntax({ name: word, a: word, b: word }, ({ name,
     kind: 'pattern_definition',
     id: name,
     binds: [],
+    where: [],
     body: {
       kind: 'or',
       parts: [

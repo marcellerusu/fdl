@@ -1,4 +1,5 @@
 import fc from 'fast-check'
+import { bind } from './binds.ts'
 import { call, html, pattern } from './patterns.ts'
 import { p, syntax, word } from './syntax.ts'
 import { id, value } from './values.ts'
@@ -93,7 +94,62 @@ export const someWhere = syntax({ result: fc.oneof(html, call), read: call, all:
 
 export const condition = fc.oneof(one, someFor, noneFor, lenFor, someWhere)
 
+// ---- a pattern's ------------------------------------------------------------
+
+// only about its binds: a pattern is about one element, so nothing here asks about the page
+const aboutBinds = fc.oneof(equal, different, matches, matchesBuiltin)
+
+export const patternWhere = syntax({ name: word, bind, cond: aboutBinds, body: pattern }, ({ name, bind, cond, body }) => ({
+  in: p`pattern ${name}(${bind}) where ${cond} is ${body}`,
+  out: { kind: 'pattern_definition', id: name, binds: [bind.out], where: [cond.out], body: body.out },
+}))
+
+export const patternWhereSeveral = syntax({ name: word, a: bind, b: bind, c: aboutBinds, d: aboutBinds, body: pattern }, ({ name, a, b, c, d, body }) => ({
+  in: p`pattern ${name}(${a}, ${b})
+      where ${c} and ${d}
+      is ${body}`,
+  out: { kind: 'pattern_definition', id: name, binds: [a.out, b.out], where: [c.out, d.out], body: body.out },
+}))
+
+export const patternWhereTuple = syntax({ name: word, a: value, b: value, c: value, d: value, body: pattern }, ({ name, a, b, c, d, body }) => ({
+  in: p`pattern ${name} where (${a}, ${b}) != (${c}, ${d}) is ${body}`,
+  out: {
+    kind: 'pattern_definition',
+    id: name,
+    binds: [],
+    where: [{ kind: 'compare', op: '!=', l: { kind: 'tuple', items: [a.out, b.out] }, r: { kind: 'tuple', items: [c.out, d.out] } }],
+    body: body.out,
+  },
+}))
+
+// a comprehension has a `where` of its own
+export const patternWhereTwice = syntax({ name: word, mine: aboutBinds, result: html, read: call, list: word, its: one }, ({ name, mine, result, read, list, its }) => ({
+  in: p`pattern ${name} where ${mine} is ${result} for ${read} in ${list} where ${its}`,
+  out: {
+    kind: 'pattern_definition',
+    id: name,
+    binds: [],
+    where: [mine.out],
+    body: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'id', id: list }, where: [its.out] },
+  },
+}))
+
 // ---- mistakes ---------------------------------------------------------------
+
+const ONE_ELEMENT = "a pattern is about one element, so its `where` can't ask about the page"
+
+export const patternWhereMistakes = {
+  'pattern p(x: nat) where is <b />': '1:25: expected a comparison (a == b, a != b) or a pattern about a value (nat(value: a)), found "is"',
+  'pattern p(x: nat) where x is <b />': '1:25: expected a comparison (a == b, a != b) or a pattern about a value (nat(value: a)), found "x"',
+  'pattern p(x: nat) where x == 1 and is <b />': '1:36: expected a comparison (a == b, a != b) or a pattern about a value (nat(value: a)), found "is"',
+  'pattern p(x: nat) where x == 1 <b />': '1:32: expected "is", found "<"',
+  'pattern p(x: nat) where some(<b />) is <b />': `1:25: ${ONE_ELEMENT}`,
+  'pattern p(x: nat) where x == 1 and none(<b />) is <b />': `1:36: ${ONE_ELEMENT}`,
+  'pattern p(x: nat) where len(<b />) == x is <b />': `1:25: ${ONE_ELEMENT}`,
+  'pattern p(x: nat) is <b /> where x == 1': "1:28: a pattern's `where` goes before its `is`",
+  'pattern p(x: nat) is nat where x == 1': "1:26: a pattern's `where` goes before its `is`",
+}
+
 
 const EXPECTED = 'expected some(...), none(...), len(...) == ..., a comparison (a == b, a != b) or a pattern about a value (nat(value: a))'
 

@@ -13,7 +13,7 @@ export type Variable = { var: string; fits: ValuePattern }
 
 /**
  * What has to be true of a value. `limit` is a `nat`'s, and `length` a text's. `exactly` is one number, and `same` the value of a
- * variable. `where` is about another value, not this one.
+ * variable. `where` is about another value, not this one, and `differ` about two others.
  */
 export type Rule =
   | { kind: 'or' | 'and'; rules: Rule[] }
@@ -23,6 +23,8 @@ export type Rule =
   | { kind: 'exactly'; calc: Calc }
   | { kind: 'same'; as: Variable }
   | { kind: 'where'; value: Calc; rule: Rule }
+  | Differ
+export type Differ = { kind: 'differ'; l: string | Calc; r: string | Calc }
 
 export type Values = Record<string, unknown>
 
@@ -115,6 +117,10 @@ export function waysFor(rule: Rule, value: string, values: Values): Ways {
     case 'where':
       if (!unknownIn(rule.value, values).length) return waysFor(rule.rule, textOf(rule.value, values), values)
       return varsOfRule(rule.rule).some((v) => values[v.var] === undefined) ? TRUE : fitting(rule.value, patternOf(rule.rule, values), values)
+    case 'differ': {
+      const [l, r] = [rule.l, rule.r].map((v) => (typeof v === 'string' ? v : unknownIn(v, values).length ? undefined : textOf(v, values)))
+      return l === undefined || r === undefined ? TRUE : truth(l !== r) // (not known yet: a pattern further out finds out)
+    }
     case 'limit': {
       if (!nat.matches(value)) return FALSE
       const min = rule.min === undefined ? TRUE : compare(rule.min, '<=', Number(value), values)
@@ -128,6 +134,7 @@ export const calcsIn = (rule: Rule): Calc[] =>
   'rules' in rule ? rule.rules.flatMap(calcsIn)
   : rule.kind === 'length' ? calcsIn(rule.rule)
   : rule.kind === 'where' ? [rule.value, ...calcsIn(rule.rule)]
+  : rule.kind === 'differ' ? [rule.l, rule.r].filter((v) => typeof v !== 'string')
   : rule.kind === 'same' ? [rule.as]
   : rule.kind === 'exactly' ? [rule.calc]
   : rule.kind === 'limit' ? [rule.min, rule.max].filter((c) => c !== undefined)
@@ -135,6 +142,9 @@ export const calcsIn = (rule: Rule): Calc[] =>
 /** Every `where` in `rule`. */
 export const wheresIn = (rule: Rule): (Rule & { kind: 'where' })[] =>
   'rules' in rule ? rule.rules.flatMap(wheresIn) : rule.kind === 'length' ? wheresIn(rule.rule) : rule.kind === 'where' ? [rule, ...wheresIn(rule.rule)] : []
+
+/** Every `differ` in `rule`. */
+export const differsIn = (rule: Rule): Differ[] => ('rules' in rule ? rule.rules.flatMap(differsIn) : rule.kind === 'differ' ? [rule] : [])
 
 /** Every variable in some calculations, each time it's there. */
 export const variablesIn = (c: Calc): Variable[] => (typeof c === 'number' ? [] : 'var' in c ? [c] : [...variablesIn(c.l), ...variablesIn(c.r)])
@@ -201,6 +211,8 @@ function alternatives(rule: Rule, values: Values, of: Bound['of'] = 'value'): Al
       return values[rule.as.var] !== undefined ? [{ ...NOTHING, ...fits(only(values[rule.as.var] as string, '')) }] : [{ ...NOTHING, same: [rule.as] }]
     case 'where':
       return [{ ...NOTHING, wheres: [rule] }]
+    case 'differ':
+      throw new Error('only what is asked of an element can say that values differ')
   }
 }
 

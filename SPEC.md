@@ -384,6 +384,27 @@ cell(x: x1, y: y1, mine: true)
   - It's only for a pattern's arguments. A behaviour's argument, a name after `for` and an
     attribute in a literal (`data-x={1 | 2}`) are one value each.
 
+### `where` on a pattern
+
+What its binds have to be, when a [pattern](#types) after a colon can't say it. It goes before `is`:
+
+```
+pattern diagonal(x: nat, y: nat)
+  where x == y
+  is cell(x, y)
+
+pattern other(x: nat, y: nat, x1: nat, y1: nat)
+  where (x1, y1) != (x, y)
+  is cell(x: x1, y: y1)
+```
+
+- **It's only about the binds:** comparisons, and patterns about a value, joined with `and`. A pattern is about one element, so
+  `some`, `none` and `len` are errors.
+- **It's checked once the element has been read**, so it doesn't matter which binds are given and which are read.
+- What a call leaves out has [some value](#what-a-call-leaves-out) that passes: with `where next == x + 1`, leaving out `next` is fine.
+  A `!=` can't say what that is, so it's an error that asks for a value: `other(x1: 3)` needs `x` and `y`.
+- It can't be on a pattern about values yet.
+
 ### Combining patterns: `&`
 
 `p & q` matches **one element that matches both** `p` and `q`, like an

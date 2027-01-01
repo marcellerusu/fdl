@@ -253,6 +253,54 @@ describe("an attribute's braces take a pattern about values", () => {
   })
 })
 
+describe('`where` on a pattern', () => {
+  const page = [0, 1, 2].flatMap((y) => [0, 1, 2].map((x) => cell(x, y, x === y ? 'open' : 'init', 'false'))).join('')
+  const P = `
+    pattern diagonal(x: nat, y: nat)
+      where x == y
+      is cell(x, y)
+    pattern other(x: nat, y: nat, x1: nat, y1: nat)
+      where (x1, y1) != (x, y)
+      is cell(x: x1, y: y1)
+    pattern left_of(next: nat, x: nat)
+      where next == x + 1
+      is cell(x)
+    pattern corner(x: nat, y: nat)
+      where x != 1 and y != 1 and nat(max: 2, value: x)
+      is cell(x, y)
+  `
+
+  test('it matches the elements whose values pass', () =>
+    holds(
+      page,
+      {
+        yes: [
+          'len(diagonal) == 3',
+          'len(diagonal(x: 1)) == 1',
+          'len(diagonal(x: 1, y: 2)) == 0',
+          'len(diagonal(x: nat(min: 1))) == 2',
+          'len(diagonal | cell(x: 0)) == 5', // 0,0 counts once
+          'len(diagonal & cell(state: .init)) == 0',
+          'len(other(x: 1, y: 1)) == 8',
+          'len(other(x: 9, y: 1)) == 9',
+          'len(other(x: 1, y: 1, x1: 1)) == 2',
+          'len(left_of(next: 2)) == 3',
+          'len(left_of(next: 0)) == 0',
+          'len(left_of) == 9', // `next` isn't on the page, and some value fits
+          'len(corner) == 4',
+        ],
+      },
+      P,
+    ))
+
+  test('its values can be read, and given by an input', async () => {
+    const r = await run(page, `${P} behaviour b(x: nat, y: nat) where some(diagonal(x, y)) { assert 1 == 2 }`, 60)
+    assert.deepEqual([...new Set(r[0].failures.map((f) => `${f.steps[0].values.x} ${f.steps[0].values.y}`))].sort(), ['0 0', '1 1', '2 2'])
+    await expect('pass', page, `${P} behaviour b(x: nat, y: nat) where some(cell(x, y)) { assert len(other(x, y)) == 8 }`)
+    await expect('pass', page, `${P} behaviour b() { for diagonal(x, y) in all(diagonal) { assert x == y } }`)
+  })
+})
+
 // a pattern matches if there's some value for each bind that's left out that makes it fit
 describe('a bind that is left out', () => {
   const nav = (...pairs: [page: number | string, total: number | string][]) => pairs.map(([p, t]) => `<nav data-page="${p}" data-total="${t}"></nav>`).join('')
@@ -407,14 +455,29 @@ describe('leaving a bind out is the same as trying every value', () => {
     'a_up_to(top: 3, n)',
     'a(n) | b(n: n + 3)',
   ]
+  // these have a `where`
+  const WHERE = `
+    pattern a_then(k: nat, next: nat) where next == k + 1 is <ul data-a={k} />
+    pattern a_b_differ(k: nat, m: nat) where k != m is <ul data-a={k} data-b={m} />
+    pattern a_under(k: nat, top: nat) where AtMost(n: top, value: k) is <ul data-a={k} />
+  `
+  const withWhere = [
+    'a_then(next: n)',
+    'a_then(k: n)',
+    'a_then(next: 2 * n) & b(n)',
+    'a_b_differ(k: n)',
+    'a_b_differ(m: n)',
+    'a_under(top: n)',
+    'a_under(top: n) & b(n)',
+  ]
   const given = ['', 'nat(max: 2)', 'nat(min: 2)', '1 | nat(min: 4)', 'nat(min: 1, max: 3) & nat(min: 2)']
-  for (const body of bodies)
+  for (const body of [...bodies, ...withWhere])
     test(body, async () => {
       const conds = given.map((g) => {
         const each = upTo(12).map(String).join(' | ')
         return `len(p(${g && `n: ${g}`})) == len(p(n: ${g ? `(${each}) & (${g})` : each}))`
       })
-      await holds(page, { yes: conds }, `${P} pattern p(n: nat) is ${body} `)
+      await holds(page, { yes: conds }, `${P} ${withWhere.includes(body) ? WHERE : ''} pattern p(n: nat) is ${body} `)
     })
 })
 
