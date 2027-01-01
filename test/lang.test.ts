@@ -170,6 +170,41 @@ describe('compile errors', () => {
     assert.doesNotThrow(() => compile(`behaviour b() where some((<a /> | <div />) & <div />) {}`))
   })
 
+  test("an attribute's braces take a pattern about values", () => {
+    const P = `pattern Digit is nat(min: 1, max: 9) pattern AtMost(n: nat) is nat(max: n) pattern tile(x: nat) is <i data-x={x} />`
+    const b = (pattern: string) => `${P} behaviour b(x: nat, y: nat, t: text) { assert some(${pattern}) }`
+    for (const v of ['nat', 'Digit', '1 | 2', '"a" | nat(min: x)', 'x & Digit', 'x | x + 1', 'AtMost(n: x)', 'AtMost', 'text(length: 3)', 'bool'])
+      assert.doesNotThrow(() => compile(b(`<b data-n={${v}} />`)), v)
+    fails(b('<b data-n={1 & 2} />'), /`1 & 2` can never match: nothing fits both/)
+    fails(b('<b data-n={nat(min: 5, max: 3)} />'), /`nat\(min: 5, max: 3\)` can never match/)
+    fails(b('<b data-n={tile} />'), /`tile` matches elements, and `data-n` is a value/)
+    fails(b('<b data-n={1 | tile(x)} />'), /`tile` matches elements, and `data-n` is a value/)
+    fails(b('<b data-n={Digt} />'), /unknown name `Digt`/)
+    // it's read if it has to be that value, and not if it's one of several
+    const made = (v: string) => compile(`${P} behaviour b(x: nat) where some(<b data-n={${v}} />) {}`).b.generated.map(written)
+    assert.deepEqual([made('x'), made('x & Digit'), made('x | 3')], [[], [], ['x: nat']])
+  })
+
+  test('the same attribute on both sides of &, with nothing that fits both', () => {
+    const P = `pattern Digit is nat(min: 1, max: 9) pattern tile(x: nat) is <i data-x={x} />`
+    const b = (pattern: string) => `${P} behaviour b(x: nat, y: nat, t: text, on: bool) { assert none(${pattern}) }`
+    const both = (a: string, c: string) => new RegExp(`this can never match: \`data-x\` can't be both ${a} and ${c}`)
+    fails(b('<b data-x={1} /> & <b data-x={2} />'), both('1', '2'))
+    fails(b('<b data-x="a" /> & <b data-x={nat} />'), both('"a"', 'nat'))
+    fails(b('<b data-x={Digit} /> & <b data-x={10 | 11} />'), both('Digit', '10 \\| 11'))
+    fails(b('tile(x: 1) & tile(x: 2)'), both('1', '2')) // through patterns
+    fails(b('tile & <i data-x="a" />'), both('nat', '"a"'))
+    fails(b('<b data-x={x} /> & <b data-x={on} />'), both('nat', 'bool'))
+    fails(b('<p>{<b data-x={1} /> & <b data-x={2} />}</p>'), both('1', '2'))
+    fails(`behaviour b() { assert none(cell(state: .open) & <any data-state="init" />) }`, /`data-state` can't be both "open" and "init"/)
+    // limits and enums that aren't known yet could be anything
+    assert.doesNotThrow(() => compile(HEADER + `behaviour b(s: State) { assert none(cell(state: s) & cell(state: .open)) }`))
+    assert.doesNotThrow(() => compile(`pattern few(n: nat(max: top), top: nat) is <i data-x={n} data-top={top} /> behaviour b(x: nat) { assert none(few(top: x) & <i data-x={5} />) and none(<i data-x={nat(max: x)} /> & <i data-x={5} />) and none(<i data-x={(x | 1) & nat(min: 1)} /> & <i data-x={2} />) }`))
+    // one side of a | is enough, and values that aren't known may be the same
+    for (const ok of ['(tile(x: 1) | tile(x: 2)) & tile(x: 2)', 'tile(x) & tile(x: y)', 'tile(x) & tile(x: 3)', 'tile(x: 1) & tile', 'tile(x: 1) & <i data-y={2} />', '<b data-x /> & <b data-x={2} />', '<b data-x={t} /> & <b data-x={nat} />'])
+      assert.doesNotThrow(() => compile(b(ok)), ok)
+  })
+
   test('several values for a pattern argument, a | b', () => {
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y, state: .init | .flagged)) {}`))
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat) where some(cell(x, y: x | x + 1 | 3)) {}`))
@@ -177,7 +212,6 @@ describe('compile errors', () => {
     fails(`behaviour b() where some(cell(state: .init | _)) {}`, /`_` is already any value/)
     fails(`behaviour b() where some(cell(x: 1..3 | 5)) {}`, /`x` is a nat, got a range/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x | y)) {}`, /this argument needs a label/)
-    fails(`behaviour b() where some(<any data-x={1 | 2} />) {}`, /can only be a pattern's argument/)
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y)) { click cell(x: (x | y)) }`))
     fails(`behaviour b() { assert some(for cell(x: a | c) in all(cell())) }`, /each argument is a new name or _/)
     fails(`behaviour c(x: nat) {} behaviour b() { c(x: 1 | 2) }`, /a behaviour argument is one value, not several/)

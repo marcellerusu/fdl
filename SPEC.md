@@ -215,14 +215,17 @@ A JSX-like literal is **data**: a description of one element.
   is an error.
 - **An attribute with no value** only has to be there, whatever its value:
   `<button disabled />`.
-- **An attribute value is a value or a range:**
+- **An attribute value is a value, a pattern about values or a range:**
   - a value: `"open"`, `3`, `x`, `x - 1`.
     - Arithmetic is `+`, `-` and `*`, with parentheses. `*` binds tighter. It works
       wherever a number does, e.g. `len(p) == width * height`.
     - Strings compare as strings. In one, `\n` is a line break, `\t` a tab, `\"` a quote and `\\` a backslash. Any other
       backslash is an error.
-    - Numbers compare numerically: `data-x={3}` matches `data-x="3"` and
-      `data-x="3.0"`.
+    - A number has to be written the one way it can be: `data-x={3}` matches `data-x="3"`, and not `data-x="3.0"`.
+  - a pattern about values, as after a colon: `data-value={Digit}`, `data-n={1 | 2}`, `data-n={nat(max: x)}`.
+    - A variable in it is its value: `{x & Digit}` has to be `x`, and `x` a `Digit`. In `{x | 3}` it may be either, so `x`
+      can't be read from it.
+    - Endless gaps are fine, as there's one value to check.
   - a range, as in Rust: `a..b` is any number from `a` up to but not including
     `b` (`0..4` is `0 <= _ < 4`), and `a..=b` includes `b`. This lets a single
     pattern describe an area, e.g. `around` (a 3×3 block).
@@ -397,8 +400,9 @@ pattern b is a & <div><div /></div>
   Attributes, tags and children from both sides all have to hold.
 - **The same attribute on both sides has to satisfy both.**
   `cell(state, mine) & <any data-x={1..=3} />` narrows `data-x`.
-  `<any data-s="a" /> & <any data-s="b" />` never matches. This isn't reported
-  as an error, so `none(...)` of it always passes.
+  - It's an error if nothing fits both, also through patterns: `<any data-s="a" /> & <any data-s="b" />`,
+    `cell(x: 1) & cell(x: 2)`. Otherwise `none(...)` of it would always pass.
+  - Values that aren't known yet may be the same: `cell(x: x1) & cell(x: x2)` is fine, and just doesn't match when they differ.
 - **Two different tags** (`<button /> & <div />`) are a compile error. `<any>`
   goes with every tag.
 - **One element can satisfy several children.** `<any><b /></any> & <any><b /></any>`

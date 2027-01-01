@@ -320,7 +320,7 @@ after each one.
    - [x] what's left out is open, everywhere (question 2), and any pattern works with or without `()`: `cell` is `cell()`
    - [x] with binds of its own: `pattern AtMost(n: nat) is nat(max: n)`
    - [x] `value`, and patterns about values as conditions: `assert HumanAge(value: x)`. Renames in the sudoku and tickets examples
-7. [ ] **An attribute's braces take a pattern.** The same attribute on both sides of `&` with nothing that fits both is an
+7. [x] **An attribute's braces take a pattern.** The same attribute on both sides of `&` with nothing that fits both is an
    error (question 6).
 8. [ ] **`where` on a pattern**, and listing `value` to mention it there. Left out until something needs them (question 14): calling a
    pattern that's written out, `(1 | 2)(value: x)`, and calling in steps, `P(a)(b)`.

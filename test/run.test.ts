@@ -112,7 +112,7 @@ describe('patterns', () => {
   test('&: one element matches every part', async () => {
     await holds(cell(2, 0, 'init', 'false'), {
       yes: ['some(cell(state: .init) & <any data-x={1..=3} />)'],
-      no: ['some(cell(state: .init) & <any data-x={3..=5} />)', 'some(cell(state: .open) & <any data-state="init" />)'],
+      no: ['some(cell(state: .init) & <any data-x={3..=5} />)', 'some(cell(state: .open) & <any data-x={2} />)'],
     })
     const both = 'some(<any><span /></any> & <div><i /></div>)'
     for (const page of ['<div><span></span><i></i></div>', '<div><i></i><span></span></div>']) await holds(page, { yes: [both] })
@@ -210,6 +210,48 @@ describe('patterns', () => {
     await expect('pass', `<a data-x="1" data-y="5"></a><b data-x="2"></b><i data-x="9"></i>`, `${P}
       behaviour b() { assert len(for either(x: n) in all(either())) == 2 and none(for either(x: n) in all(either()) where n == 9) }`)
   })
+
+describe("an attribute's braces take a pattern about values", () => {
+  const page = ['0', '1', '3', '9', '10', '03', 'a', ''].map((n) => `<b data-n="${n}"></b>`).join('') + '<u></u>'
+  const P = `
+    pattern Digit is nat(min: 1, max: 9)
+    pattern AtMost(n: nat) is nat(max: n)
+    pattern Start(k: nat) is nat(min: 10 * k, max: 10 * k + 1)
+    pattern up_to(top: nat) is <b data-n={AtMost(n: top)} />
+    pattern pair(n: nat) is <b data-n={n | n + 2} />
+    pattern short(n: nat) is <b data-n={n + 1 & text(length: 1)} />
+  `
+
+  test('it matches the values that fit', () =>
+    holds(
+      page,
+      {
+        yes: [
+          'len(<b data-n={nat} />) == 5',
+          'len(<b data-n={Digit} />) == 3',
+          'len(<b data-n={1 | "a" | 7} />) == 2',
+          'len(<b data-n={nat(min: 9) | "a"} />) == 3',
+          'len(<b data-n={Digit & nat(max: 3)} />) == 2',
+          'len(<b data-n={text} />) == 8',
+          'len(<b data-n={""} />) == 1',
+          'len(<b data-n={Start} />) == 3', // 0, 1 and 10
+          'len(up_to(top: 3)) == 3',
+          'len(short) == 3', // some `n + 1` with one digit: 1, 3 and 9
+          'len(up_to) == 5', // some `top` is big enough
+          'len(up_to(top: nat(max: 1))) == 2',
+          'len(pair(n: 1)) == 2', // 1 and 3
+          'len(<b data-n={nat} /> & <b data-n={nat(min: 5)} />) == 2',
+        ],
+      },
+      P,
+    ))
+
+  test('a variable in it is that value, and can be read', async () => {
+    const values = async (v: string) => (await run(page, `${P} behaviour b(x: nat) where some(<b data-n={${v}} />) { assert 1 == 2 }`, 60))[0].failures.map((f) => f.steps[0].values.x as string)
+    assert.deepEqual([...new Set(await values('x & Digit'))].sort(), ['1', '3', '9'])
+    await expect('pass', page, `${P} behaviour b(x: nat) where some(<b data-n={x} />) and x == 9 { assert len(<b data-n={x | x + 1} />) == 2 and len(<b data-n={x & nat(max: 5)} />) == 0 }`, 40)
+  })
+})
 
 // a pattern matches if there's some value for each bind that's left out that makes it fit
 describe('a bind that is left out', () => {
@@ -355,6 +397,11 @@ describe('leaving a bind out is the same as trying every value', () => {
     'a_less(top: n)',
     'a_less(top: n) & b(n)',
     'a(n: AtMost(n: 2)) & b(n)',
+    '<ul data-a={AtMost(n: n)} data-b={n} />',
+    '<ul data-a={n | 5} data-b={n} />',
+    '<ul data-a={n & nat(min: 2)} />',
+    '<ul data-a={nat(min: n, max: n + 1)} data-b={n} />',
+    '<ul data-a={Around(n: 2 * n)} />',
     'few(k: n) & a(n)',
     'few(k: n - 1) & a(n)',
     'a_up_to(top: 3, n)',

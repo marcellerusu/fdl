@@ -9,7 +9,7 @@ import { display, isVar, isWhole, limitsOf, readsOf, varsOf, withAny, type Any, 
 import { isKey, isQuery, KEYS, Snapshot, type Behaviour, type DeclaredPattern, type Query, type Values, type Generated, type Invariant, type Command, type Cond, type Matches, type Where } from '../commands.ts'
 import { and, arithmetic, build, builtins, Definitions, isMany, nameOf, limitsIn, ruleOf, withoutLimits, isBuiltin, isNamed, isPattern, namedBy, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, valueIn, ValuePattern, withoutValue, type Around } from '../patterns/index.ts'
 import { FdlSyntaxError } from './lexer.ts'
-import { Endless, varsOfCalc, writtenCalc, type Calc } from '../patterns/rules.ts'
+import { Endless, varsOfCalc, writtenCalc, type Calc, type Rule } from '../patterns/rules.ts'
 import { ArgsError, matchArgs } from './args.ts'
 import { equals, settle, unsettled, varsOfFacts, type Fact } from './open.ts'
 import { aboutOf, ONE_OF_EACH, parse, type About, type Arg, type Bind, type Cond as CondAst, type Decl, type Expr, type HtmlPattern, type Matches as MatchesAst, type Source, type Stmt } from './parser.ts'
@@ -24,7 +24,8 @@ export class FdlError extends Error {
 class Invalid extends FdlError {}
 
 class EnumVal {
-  constructor(readonly type: string, readonly name: string) {}
+  // `unknown`: in the dry run, it stands for any of its enum's cases
+  constructor(readonly type: string, readonly name: string, readonly unknown = false) {}
   toString() {
     return this.name
   }
@@ -59,6 +60,7 @@ const isAny = (v: unknown): v is Any => isObj(v) && '$any' in v
 const isOpen = (v: unknown): v is Var & { open: true } => isVar(v) && !!v.open
 const calcOf = (v: Var): Calc => v.calc ?? { var: v.$var, fits: v.pattern }
 const bindOf = (name: string) => nameOf(name).bind
+const TEXT = builtins.get('text')!
 const isPat = (v: unknown): v is PatVal => isObj(v) && 'pattern' in v && !isVar(v) && !isAny(v)
 const isRange = (v: unknown): v is Range => isObj(v) && '$range' in v
 
@@ -96,6 +98,15 @@ const merge = (a: PNode, b: PNode): PNode =>
     children: [...a.children, ...b.children],
     ...((a.limits || b.limits) && { limits: [...(a.limits ?? []), ...(b.limits ?? [])] }),
   })
+// an attribute of `node` that's there twice, when nothing fits both
+function clashIn({ attrs }: PNode): { name: string; a: ValuePattern; b: ValuePattern } | undefined {
+  const can = (v: Value) => (typeof v === 'string' ? only(v, numberIn(v) === undefined && !builtins.get('bool')!.matches(v) ? JSON.stringify(v) : v) : isVar(v) || isAny(v) ? v.pattern : undefined)
+  for (const [i, [name, v]] of attrs.entries())
+    for (const [other, w] of attrs.slice(i + 1)) {
+      const a = can(v), b = can(w)
+      if (name === other && a && b && !overlap(a, b)) return { name, a, b }
+    }
+}
 // every way of choosing one alternative from each of `parts`, joined onto `start` one after another
 const product = (start: PNode, parts: Pattern[], join: (a: PNode, b: PNode) => PNode): Pattern =>
   parts.reduce<Pattern>((ways, alts) => ways.flatMap((way) => alts.map((alt) => join(way, alt))), [start])
@@ -376,7 +387,7 @@ class Compiler {
   withoutLimits(p: Bind, limits: string[], kinds: Set<Kind>): ValuePattern {
     return this.at(p.line, () => {
       try {
-        return build(withoutLimits(p.pattern), this.around((e) => this.limit(e, new Map()), p))
+        return build(withoutLimits(p.pattern), this.around((e) => this.limit(e, new Map()), p.id))
       } catch (e) {
         if (e instanceof Endless && limits.length) return builtins.get(kinds.size === 1 ? [...kinds][0] : 'text')!
         throw e
@@ -384,11 +395,11 @@ class Compiler {
     })
   }
 
-  // what a pattern about values needs from around it. `value`: the value of a limit. `p`: the bind it's for, if it is for one
-  around(value: Around['value'], p?: Bind): Around {
+  // what a pattern about values needs from around it. `value`: the value of a limit. `name`: the bind or the attribute it's for, if it is for one
+  around(value: Around['value'], name?: string): Around {
     const named = (e: Expr) => {
       const other = this.patterns.get(e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : '')
-      if (other) throw new FdlError(`\`${other.id}\` matches elements, and ${p ? `\`${p.id}\`` : 'this'} is a value. To ask if there is one on the page, use \`where some(${other.id}${other.binds.length ? '(...)' : ''})\``, e.line)
+      if (other) throw new FdlError(`\`${other.id}\` matches elements, and ${name ? `\`${name}\`` : 'this'} is a value. To ask if there is one on the page, use \`where some(${other.id}${other.binds.length ? '(...)' : ''})\``, e.line)
       if (e.kind === 'case') return only((this.expr(e, new Map()) as EnumVal).name, `${e.type}.${e.name}`)
       const en = e.kind === 'id' ? this.enums.get(e.id) : undefined
       if (!en) throw new FdlError(`unknown pattern \`${e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : e.kind}\` (expected nat, bool, text, rawstring, an enum or one of your own)`, e.line)
@@ -482,7 +493,7 @@ class Compiler {
     if (e.kind === 'and') {
       const found = e.parts.map((part) => this.options(part, p, vars).map(({ v }) => v)).reduce((as, bs) => as.flatMap((a) => bs.flatMap((b) => this.meet(a, b, e.line))))
       // stand-ins don't say which values there'll be
-      if (!found.length && this.dry && usesNames(e)) return [{ v: this.enumOf(p) ? new EnumVal(this.enumOf(p)!.id, this.holds(p).cases![0]) : this.standIn(p), e }]
+      if (!found.length && this.dry && usesNames(e)) return [{ v: this.enumOf(p) ? new EnumVal(this.enumOf(p)!.id, this.holds(p).cases![0], true) : this.standIn(p), e }]
       return found.map((v) => ({ v, e }))
     }
     if (!isPattern(e)) return [{ v: this.expr(e, vars, p), e }]
@@ -526,7 +537,7 @@ class Compiler {
   // a value read from the page (or given by the runner) as the parameter's type
   fromPage(p: Bind, v: unknown): Val {
     const e = this.enumOf(p)
-    return e ? new EnumVal(e.id, v as string) : (v as Val)
+    return e ? new EnumVal(e.id, v as string, this.dry) : (v as Val)
   }
 
   describe(v: Val): string {
@@ -761,6 +772,7 @@ class Compiler {
       }
       const v = inner.get(p.id)!
       const whole = this.within(p, inner)
+      if (limits.some((n) => inner.get(n) instanceof StandIn)) continue // (that was only to check it)
       if (isVar(v) || isAny(v)) inner = new Map(inner).set(p.id, { ...v, pattern: and(whole, v.pattern) })
       else if (!this.dry && !whole.matches(textOf(v))) return []
     }
@@ -798,7 +810,7 @@ class Compiler {
         if (isVar(v) && !v.open && !reads.has(v.$var))
           throw new FdlError(`a value read from the page can't be \`${n}\` in ${d.id}(...), which needs it to check a limit but doesn't read it itself`, line)
       }
-      facts.push({ value: value(vars.get(p.id)!), rule: this.rule(p, vars) })
+      facts.push({ value: value(vars.get(p.id)!), rule: this.rule(p.pattern, p.line, vars, p.id) })
     }
     // what a bind has to be still counts when it's given an open value and isn't on the element
     for (const p of d.binds) {
@@ -833,14 +845,14 @@ class Compiler {
   cantSettle = (names: string[], from: string, line: number) =>
     new FdlError(`${listOf(names.map(bindOf))} can't ${names.length === 1 ? '' : names.length === 2 ? 'both ' : 'all '}be worked out from \`${from}\`: ${this.giveIt(names)}`, line)
 
-  // what the pattern of `p` asks of its value, when its limits aren't all known
-  rule(p: Bind, vars: Scope) {
+  // what `e`, a pattern about values, asks of a value, when its limits aren't all known
+  rule(e: Expr, line: number, vars: Scope, name?: string): Rule {
     const value = (e: Expr): unknown => {
       if (e.kind === 'neg' || e.kind === 'binary') return this.calc(e, vars, true)
       const v = this.expr(e, vars)
       return isVar(v) ? calcOf(v) : this.limit(e, vars)
     }
-    return this.at(p.line, () => ruleOf(p.pattern, this.around(value, p)))
+    return this.at(line, () => ruleOf(e, this.around(value, name)))
   }
 
   // how many times `d`'s body uses its bind `name` at once: a `|` only has one side. In a calculation, or a limit in a call,
@@ -904,20 +916,23 @@ class Compiler {
     const ways = product(NOTHING, found.filter((p): p is Pattern => !isQuery(p)), merge)
     if (!ways.length) return [] // one of them was given a value that doesn't fit
     const possible = ways.filter((n) => n.tags.length <= 1)
-    if (!possible.length) {
-      const tags = ways[0].tags
-      throw new FdlError(`this can never match: one element can't be both ${tags.map((t) => `<${t}>`).join(' and ')}`, line)
+    const { tags } = ways[0]
+    if (!possible.length) throw new FdlError(`this can never match: one element can't be both ${tags.map((t) => `<${t}>`).join(' and ')}`, line)
+    // (during a run, values that differ just don't match)
+    const clashes = this.dry ? possible.map(clashIn) : []
+    if (clashes.length && clashes.every(Boolean)) {
+      const { name, a, b } = clashes[0]!
+      throw new FdlError(`this can never match: \`${name}\` can't be both ${a.src} and ${b.src}`, line)
     }
     return queries.length ? this.narrow(queries[0], possible) : possible
   }
 
   // a child with alternatives makes an alternative of the whole literal for each
   html(el: HtmlPattern, vars: Map<string, Val>): Pattern {
-    const attrs = new Map<string, Value>()
+    const attrs = new Map<string, { v: Value; rules: Rule[] }[]>()
     for (const a of el.attrs) {
       if (attrs.has(a.name)) throw new FdlError(`attribute \`${a.name}\` is written twice`, a.line)
-      if (a.value?.kind === 'or') throw new FdlError(`several values, a | b, can only be a pattern's argument`, a.value.line)
-      attrs.set(a.name, a.value ? this.attr(this.expr(a.value, vars), a.value.line) : { $present: true })
+      attrs.set(a.name, a.value ? this.attrOptions(a.value, a.name, vars).map(({ v, rules }) => ({ v: this.attr(v, a.value!.line), rules })) : [{ v: { $present: true }, rules: [] }])
     }
     const texts: PNode['texts'] = []
     const children: Pattern[] = []
@@ -930,8 +945,59 @@ class Compiler {
       else children.push(this.pattern(c, vars))
     if (texts.length > 1 && texts.some(isWhole))
       throw new FdlError(`a variable is the whole text of <${el.tag ?? 'any'}>, so it can't be mixed with other text`, el.line)
-    const self: PNode = { tags: el.tag === null ? [] : [el.tag], attrs: [...attrs], texts, children: [] }
-    return product(self, children, (n, child) => ({ ...n, children: [...n.children, child] }))
+    // several values for an attribute make an alternative of the whole literal for each, too
+    const ways = [...attrs].reduce<[string, { v: Value; rules: Rule[] }][][]>((ways, [name, options]) => ways.flatMap((way) => options.map((o): typeof way => [...way, [name, o]])), [[]])
+    return ways.flatMap((way) => product(this.ruled({ tags: el.tag === null ? [] : [el.tag], attrs: way.map(([name, { v }]) => [name, v]), texts, children: [] }, way.map(([, o]) => o.rules)), children, (n, child) => ({ ...n, children: [...n.children, child] })))
+  }
+
+  // `node`, with the rules that the value of each of its attributes has to follow, checked once it's read
+  ruled(node: PNode, rules: Rule[][]): PNode {
+    if (!rules.some((of) => of.length)) return node
+    const own: string[] = []
+    const facts: Fact[] = []
+    const attrs = node.attrs.map(([name, v], i): [string, Value] => {
+      if (!rules[i].length) return [name, v]
+      let read = v
+      if (isAny(v)) {
+        read = { $var: `attribute ${++this.reads}.${name}`, kind: v.$any, pattern: v.pattern }
+        own.push(read.$var)
+      }
+      facts.push(...rules[i].map((rule) => ({ value: isVar(read) ? calcOf(read) : (read as string), rule })))
+      return [name, read]
+    })
+    const whole = { ...node, attrs }
+    return { ...withAny(whole, own), limits: [{ node: whole, own, facts, settle: (values) => settle(facts, values), again: false }] }
+  }
+  reads = 0
+
+  // what an attribute can be: a value, or several of them, and any value of a pattern. `rules`: what else is asked of it, when that
+  // depends on something that isn't known yet
+  attrOptions(e: Expr, name: string, vars: Scope): { v: Val; rules: Rule[] }[] {
+    const line = e.line
+    const all = (pattern: ValuePattern, rules: Rule[] = []) => [{ v: { $any: 'text' as const, pattern }, rules }]
+    const elements = (e.kind === 'id' || e.kind === 'call') && this.patterns.has(e.kind === 'id' ? e.id : e.name)
+    if (elements) throw new FdlError(`\`${e.kind === 'id' ? e.id : e.name}\` matches elements, and \`${name}\` is a value`, line)
+    if (isMany(e) && !usesNames(e)) {
+      const pattern = this.whole(e, line, name)
+      if (pattern) return all(pattern)
+    }
+    if (e.kind === 'or') return e.parts.flatMap((part) => this.attrOptions(part, name, vars))
+    if (e.kind === 'and') {
+      const found = e.parts.map((part) => this.attrOptions(part, name, vars)).reduce((as, bs) => as.flatMap((a) => bs.flatMap((b) => this.meet(a.v, b.v, line).map((v) => ({ v, rules: [...a.rules, ...b.rules] })))))
+      return !found.length && this.dry ? all(TEXT) : found
+    }
+    if (!isPattern(e)) return [{ v: this.possible(this.expr(e, vars)), rules: [] }]
+    const isOpenIn = namesUsed(e).some((n) => isOpen(vars.get(n)))
+    const pattern = isOpenIn ? undefined : this.whole(e, line, name, vars)
+    if (!pattern) return all(TEXT, [this.rule(e, line, vars, name)])
+    // (limits that aren't known yet could be anything)
+    return all(this.dry && usesNames(e) ? (this.whole(withoutLimits(e), line, name) ?? TEXT) : pattern)
+  }
+
+  // in the dry run, a value that isn't known yet is any of those it could be
+  possible(v: Val): Val {
+    if (v instanceof StandIn) return { $any: 'text', pattern: v.pattern }
+    return v instanceof EnumVal && v.unknown ? { $any: 'enum', pattern: or(this.enums.get(v.type)!.cases.map((c) => only(c, c))) } : v
   }
 
   attr(v: Val, line: number): Value {
@@ -1142,11 +1208,11 @@ class Compiler {
     return { kind: 'count', l, r: this.number(r, c.r, 'len(...)') }
   }
 
-  // everything that fits `e`, or undefined when that has no end of gaps
-  whole(e: Expr, line: number): ValuePattern | undefined {
+  // everything that fits `e`, or undefined when that has no end of gaps. `name`: what it's for
+  whole(e: Expr, line: number, name?: string, vars: Scope = new Map()): ValuePattern | undefined {
     return this.at(line, () => {
       try {
-        return build(e, this.around((e) => this.limit(e, new Map())))
+        return build(e, this.around((e) => this.limit(e, vars), name))
       } catch (e) {
         if (e instanceof Endless) return undefined
         throw e

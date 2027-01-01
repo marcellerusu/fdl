@@ -41,6 +41,22 @@ export const attrValue = syntax({ tag, attr, value }, ({ tag, attr, value }) => 
   out: { kind: 'html_pattern', tag, attrs: [{ name: attr, value: value.out }], children: [] },
 }))
 
+// a pattern about values, as after a colon
+export const attrPattern = syntax({ tag, attr, name: fc.oneof(word, fc.constantFrom('nat', 'bool', 'text', 'rawstring')) }, ({ tag, attr, name }) => ({
+  in: p`<${tag} ${attr}={${name}} />`,
+  out: { kind: 'html_pattern', tag, attrs: [{ name: attr, value: { kind: 'id', id: name } }], children: [] },
+}))
+
+export const attrCall = syntax({ tag, attr, name: word, max: value }, ({ tag, attr, name, max }) => ({
+  in: p`<${tag} ${attr}={${name}(max: ${max})} />`,
+  out: { kind: 'html_pattern', tag, attrs: [{ name: attr, value: { kind: 'call', name, args: [{ label: 'max', value: max.out }] } }], children: [] },
+}))
+
+export const attrJoined = syntax({ tag, attr, a: value, b: value, c: value }, ({ tag, attr, a, b, c }) => ({
+  in: p`<${tag} ${attr}={${a} | ${b} & ${c}} />`,
+  out: { kind: 'html_pattern', tag, attrs: [{ name: attr, value: { kind: 'or', parts: [a.out, { kind: 'and', parts: [b.out, c.out] }] } }], children: [] },
+}))
+
 export const attrSeveral = syntax({ tag, a: attr, b: attr, c: attr, chars, value }, ({ tag, a, b, c, chars, value }) => ({
   in: p`<${tag} ${a} ${b}="${chars}" ${c}={${value}}></${tag}>`,
   out: {
@@ -70,7 +86,7 @@ export const idChild = syntax({ tag, child: id }, ({ tag, child }) => ({
   out: { kind: 'html_pattern', tag, attrs: [], children: [child.out] },
 }))
 
-const literal = fc.oneof(anyTag, tagged, closed, attrPresent, attrString, attrValue, attrSeveral, textChild, stringChild, idChild)
+const literal = fc.oneof(anyTag, tagged, closed, attrPresent, attrString, attrValue, attrPattern, attrCall, attrJoined, attrSeveral, textChild, stringChild, idChild)
 
 export const literalChild = syntax({ tag, child: literal }, ({ tag, child }) => ({
   in: p`<${tag}>${child}</${tag}>`,

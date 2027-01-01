@@ -21,7 +21,7 @@ export type Part = {
   | { kind: 'one'; text: string }
   | { kind: 'nat'; span: Span; digits: Span }
   | { kind: 'text'; length: Span; raw: boolean }
-  | { kind: 'number' }
+  | { kind: 'number'; length: Span }
 )
 
 export const endless = {

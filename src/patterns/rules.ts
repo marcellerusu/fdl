@@ -87,7 +87,7 @@ function fitting(c: Calc, p: ValuePattern, values: Values): Ways {
   if (name === undefined) return truth(p.matches(textOf(c, values)))
   if (typeof c === 'object' && 'var' in c) return [new Map([[name, p]])]
   return p.parts.flatMap((part) => {
-    if (part.kind === 'number') return TRUE
+    if (part.kind === 'number' && part.length.lo <= 1 && part.length.hi === Infinity) return TRUE
     if (part.kind === 'one') return compare(c, '==', numberIn(part.text) ?? NaN, values)
     const [whole] = part.kind === 'nat' ? [part] : (natPart(ANY, part.length) as (Part & { kind: 'nat' })[])
     return whole ? both(compare(c, '>=', whole.span.lo, values), whole.span.hi === Infinity ? TRUE : compare(c, '<=', whole.span.hi, values)) : FALSE

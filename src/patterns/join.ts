@@ -1,5 +1,5 @@
 import fc from 'fast-check'
-import { natPart } from './nat.ts'
+import { natPart, numberPart } from './nat.ts'
 import { cross, ValuePattern, type Part } from './pattern.ts'
 import { textPart } from './text.ts'
 
@@ -15,16 +15,17 @@ export const or = (patterns: ValuePattern[]) => new ValuePattern(patterns.map((p
 function meet(a: Part, b: Part): Part[] {
   if (a.kind === 'one') return b.fits(a.text) ? [a] : []
   if (b.kind === 'one') return meet(b, a)
-  if (a.kind === 'number') return b.kind === 'text' && b.length.hi < 1 ? [] : [b.kind === 'text' ? a : b] // (near enough: it's only to know if there are any)
+  if (a.kind === 'number') return b.kind === 'nat' ? natPart(b.span, cross(b.digits, a.length)) : numberPart(cross(a.length, b.length))
   if (b.kind === 'number') return meet(b, a)
   if (a.kind === 'nat') return b.kind === 'nat' ? natPart(cross(a.span, b.span), cross(a.digits, b.digits)) : natPart(a.span, cross(a.digits, b.length))
   if (b.kind === 'nat') return meet(b, a)
   return textPart(cross(a.length, b.length), a.raw || b.raw)
 }
 
+const inAnd = ({ src }: ValuePattern) => (src.includes(' | ') ? `(${src})` : src)
 /** `p & q`: what fits both. */
 // (one that no spec wrote has no source)
-export function and(p: ValuePattern, q: ValuePattern, src = p.src && q.src && `(${p.src}) & (${q.src})`): ValuePattern {
+export function and(p: ValuePattern, q: ValuePattern, src = p.src && q.src && `${inAnd(p)} & ${inAnd(q)}`): ValuePattern {
   return p === q || (p.src && p.src === q.src) ? p : new ValuePattern(src, p.parts.flatMap((a) => q.parts.flatMap((b) => meet(a, b))))
 }
 /** Whether anything fits both. */
