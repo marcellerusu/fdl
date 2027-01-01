@@ -115,7 +115,12 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
   - Read from text, spaces around it are dropped and several in a row count as one.
   - It can be [typed](#type).
   - If the possible values are known, prefer an enum: its cases are checked.
-  - `rawstring` is a `text` whose generated [inputs](#inputs) are random printable ASCII
+  - **Its length:** `text(length: 5)`, `text(length: nat(max: 80))`, `text(length: 2 | nat(min: 4))`. It can be computed, or be
+    [another parameter](#types): `draft: text(length: used), used: nat`.
+    - It's counted like JavaScript's `.length` and HTML's `maxlength`, so an emoji can be 2. It's the length of the text
+      as it's read: an attribute's as it is, an element's without the spaces that are dropped.
+    - An [input](#inputs) is made up within it: often as short or as long as it can be, and empty only if it has to be.
+  - `rawstring` is a `text`, also with a `length`, whose generated [inputs](#inputs) are random printable ASCII
     instead of words. It can find an app that doesn't escape its HTML.
 - **A value, which only matches itself, and several with `|`:** `1 | 2`, `"a" | "b"`, `true`, `State.init | State.open`. They
   mix with each other and with the types above: `count: nat | "99+"`.

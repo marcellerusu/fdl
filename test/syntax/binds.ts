@@ -64,12 +64,26 @@ export const limitComputed = syntax({ name: word, max: anyValue }, ({ name, max 
   out: { id: name, pattern: { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] } },
 }))
 
+// a limit can be a pattern itself
+export const limitPattern = syntax({ name: word, max: whole }, ({ name, max }) => ({
+  in: p`${name}: text(length: nat(max: ${max}))`,
+  out: {
+    id: name,
+    pattern: { kind: 'call', name: 'text', args: [{ label: 'length', value: { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] } }] },
+  },
+}))
+
+export const limitOr = syntax({ name: word, a: whole, b: whole }, ({ name, a, b }) => ({
+  in: p`${name}: text(length: ${a} | ${b})`,
+  out: { id: name, pattern: { kind: 'call', name: 'text', args: [{ label: 'length', value: { kind: 'or', parts: [a.out, b.out] } }] } },
+}))
+
 export const orLimits = syntax({ name: word, max: whole, value }, ({ name, max, value }) => ({
   in: p`${name}: nat(max: ${max}) | ${value}`,
   out: { id: name, pattern: { kind: 'or', parts: [{ kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }, value.out] } },
 }))
 
-export const bind = fc.oneof(builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, orLimits)
+export const bind = fc.oneof(builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits)
 
 // ---- mistakes ---------------------------------------------------------------
 

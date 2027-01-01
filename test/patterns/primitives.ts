@@ -64,6 +64,59 @@ export const text = pattern({ name: fc.constantFrom('text', 'rawstring'), s: fc.
   doesNotMatch: [],
 }))
 
+// counted as JavaScript and HTML's `maxlength` do. Spaces count too
+export const textLength = pattern({ name: fc.constantFrom('text', 'rawstring'), s: fc.string({ unit: 'grapheme' }) }, ({ name, s }) => ({
+  src: `${name}(length: ${s.length})`,
+  matches: [s, 'x'.repeat(s.length), ' '.repeat(s.length)],
+  doesNotMatch: [`${s}x`, `${s} `],
+}))
+
+export const textEmoji = pattern({}, () => ({
+  src: 'text(length: 2)',
+  matches: ['ab', '🎉'],
+  doesNotMatch: ['', 'a', 'a🎉', '🎉🎉'],
+}))
+
+// a length is a nat, so a pattern for a nat says which lengths fit
+export const textBetween = pattern({ min: fc.integer({ min: 1, max: 20 }), more: fc.nat(20) }, ({ min, more }) => ({
+  src: `text(length: nat(min: ${min}, max: ${min + more}))`,
+  matches: ['x'.repeat(min), 'x'.repeat(min + more)],
+  doesNotMatch: ['', 'x'.repeat(min - 1), 'x'.repeat(min + more + 1)],
+}))
+
+export const textUpTo = pattern({ max: fc.nat(20) }, ({ max }) => ({
+  src: `text(length: nat(max: ${max}))`,
+  matches: ['', 'x'.repeat(max)],
+  doesNotMatch: ['x'.repeat(max + 1)],
+}))
+
+export const textLengths = pattern({}, () => ({
+  src: 'text(length: 2 | nat(min: 4))',
+  matches: ['ab', 'abcd', 'abcdefgh'],
+  doesNotMatch: ['', 'a', 'abc'],
+}))
+
+export const textAnyLength = pattern({ s: fc.string() }, ({ s }) => ({
+  src: 'text(length: nat)',
+  matches: [s, ''],
+  doesNotMatch: [],
+}))
+
+export const textComputed = pattern({ n: fc.integer({ min: 1, max: 20 }) }, ({ n }) => ({
+  src: 'text(length: n - 1)',
+  given: { n },
+  matches: ['x'.repeat(n - 1)],
+  doesNotMatch: ['x'.repeat(n)],
+}))
+
+// computed, it can be below 0. Written out, that's a mistake
+export const textEmpty = pattern({ n: fc.integer({ min: 1, max: 20 }) }, ({ n }) => ({
+  src: 'text(length: 0 - n)',
+  given: { n },
+  matches: [],
+  doesNotMatch: ['', 'x'],
+}))
+
 // ---- mistakes ---------------------------------------------------------------
 
 export const mistakes = {
@@ -76,4 +129,14 @@ export const mistakes = {
   'nat(size: 3)': '`nat` has no `size`: it has `min` and `max`',
   'nat(max: 3, max: 4)': '`nat`: `max` is given twice',
   'nat(3)': '`nat`: this needs a label, e.g. nat(max: 3)',
+  'nat(max: nat(max: 10))': '`nat`: `max` is one number, so it can\'t be a pattern',
+
+  'text(length: 1.5)': '`text`: `length` is a whole number, got 1.5',
+  'text(length: "a")': '`text`: `length` is a whole number, got "a"',
+  'text(length: text)': '`text`: `length` is a whole number, got text',
+  'text(length: -1)': '`text(length: -1)` can never match: a length is 0 or more',
+  'text(length: nat(min: 5, max: 3))': '`nat(min: 5, max: 3)` can never match: its `min` is more than its `max`',
+  'text(max: 3)': '`text` has no `max`: it has `length`',
+  'bool(3)': '`bool` takes no arguments',
+  'rawstring(5)': '`rawstring`: this needs a label, e.g. rawstring(length: 3)',
 }

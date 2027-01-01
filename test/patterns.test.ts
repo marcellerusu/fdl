@@ -19,8 +19,8 @@ const means = (cases: Record<string, Case>) => {
 }
 
 describe('primitives', () => {
-  const { nat, natBetween, natFrom, natUpTo, natFromBelow, natAround, natEmpty, bool, text } = primitives
-  means({ nat, natBetween, natFrom, natUpTo, natFromBelow, natAround, natEmpty, bool, text })
+  const { nat, natBetween, natFrom, natUpTo, natFromBelow, natAround, natEmpty, bool, text, textLength, textEmoji, textBetween, textUpTo, textLengths, textAnyLength, textComputed, textEmpty } = primitives
+  means({ nat, natBetween, natFrom, natUpTo, natFromBelow, natAround, natEmpty, bool, text, textLength, textEmoji, textBetween, textUpTo, textLengths, textAnyLength, textComputed, textEmpty })
   for (const [src, message] of Object.entries(primitives.mistakes)) test(`mistake: ${src}`, () => assert.throws(() => valuePattern(src, { name: 'milk' }), { message }))
 })
 
@@ -33,7 +33,8 @@ describe('values', () => {
 
 const word = fc.stringMatching(/^[A-Z][a-z]{0,5}$/)
 const limits = fc.tuple(fc.nat(10), fc.nat(10)).map(([min, more]) => `nat(min: ${min}, max: ${min + more})`)
-const part = fc.oneof(limits, fc.constantFrom('nat', 'bool', 'text', 'rawstring', 'true', 'false'), fc.nat(20).map(String), word.map((s) => `"${s}"`))
+const lengths = fc.tuple(fc.constantFrom('text', 'rawstring'), limits).map(([name, limits]) => `${name}(length: ${limits})`)
+const part = fc.oneof(limits, lengths, fc.constantFrom('nat', 'bool', 'text', 'rawstring', 'true', 'false'), fc.nat(20).map(String), word.map((s) => `"${s}"`))
 const parts = fc.array(part, { minLength: 1, maxLength: 4 })
 const text = fc.oneof(fc.nat(20).map(String), fc.constantFrom('true', 'false', '', '-1', '1.5'), word, fc.string())
 const or = (parts: string[]) => valuePattern(parts.join(' | '))
@@ -44,6 +45,12 @@ describe('laws', () => {
   law('what it generates, it matches', fc.property(parts, fc.integer(), (parts, seed) => {
     const made = or(parts).generate(seed)
     assert.equal(or(parts).matches(made), true, `generated ${JSON.stringify(made)}`)
+  }))
+
+  // or it couldn't be found again
+  law('what it generates has no spaces that a page would drop', fc.property(parts, fc.integer(), (parts, seed) => {
+    const made = or(parts).generate(seed)
+    assert.equal(made.replace(/\s+/g, ' ').trim(), made)
   }))
 
   law('| matches when any part does', fc.property(parts, text, (parts, text) =>

@@ -460,6 +460,18 @@ describe('inputs and match', () => {
     fails(`behaviour c(a: nat(max: b), b: nat(max: a)) {}`, /`a` and `b` are each other's limits, so neither can be made up first/)
   })
 
+  test('mistakes in the length of a text', () => {
+    const P = `pattern p(t: text(length: m), m: nat) is <any>{t}</any>`
+    assert.doesNotThrow(() => compile(`${P} behaviour c() { assert none(p(t: "abc", m: 3)) }`))
+    fails(`${P} behaviour c() { assert none(p()) }`, /nothing says what `m` is, and it's a limit of `t`: give it a value, p\(m: \.\.\.\)/)
+    fails(`behaviour c(t: text(length: nat(max: t))) {}`, /`t` can't be its own limit/)
+    fails(`behaviour c(t: text(length: m), m: text) {}`, /`text`: `length` is a whole number, got `m`, which is text/)
+    fails(`behaviour c(t: bool(length: 3)) {}`, /`bool` has no `length`/)
+    const Q = `pattern q(t: text, n: nat) is <any data-n={n}>{t}</any>`
+    assert.doesNotThrow(() => compile(`${Q} behaviour c() { assert none(q(t: rawstring(length: nat(max: 3)))) }`))
+    fails(`${Q} behaviour c() { assert none(q(n: text(length: 3))) }`, /`n` is a nat, got text\(length: 3\)/)
+  })
+
   test('mistakes in a pattern given to a bind', () => {
     const P = `pattern p(n: nat) is <any data-n={n} />`
     const b = (arg: string) => `${P} behaviour b(t: text) { assert none(p(n: ${arg})) }`

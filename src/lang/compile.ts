@@ -7,7 +7,7 @@
 
 import { display, isVar, isWhole, readsOf, valueOf, varsOf, withAny, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
 import { isKey, isQuery, KEYS, Snapshot, type Behaviour, type DeclaredPattern, type Query, type Values, type Generated, type Invariant, type Command, type Cond, type Matches, type Where } from '../commands.ts'
-import { and, arithmetic, build, builtins, isBuiltin, natWithin, only, or, usesNames, ValuePattern, type Around } from '../patterns/index.ts'
+import { and, arithmetic, build, builtins, isBuiltin, natWithin, only, or, namesUsed, usesNames, ValuePattern, type Around } from '../patterns/index.ts'
 import { FdlSyntaxError } from './lexer.ts'
 import { parse, type Arg, type Bind, type Cond as CondAst, type Decl, type Expr, type HtmlPattern, type Matches as MatchesAst, type Source, type Stmt } from './parser.ts'
 
@@ -281,7 +281,7 @@ class Compiler {
       )
     }
     walk(p.pattern)
-    const limits = [...new Set(limitsIn(p.pattern).flatMap(namesOf))]
+    const limits = [...new Set(limitsIn(p.pattern).flatMap(namesUsed))]
     const pattern = this.built(withoutLimits(p.pattern), p.line, this.around((e) => this.expr(e, new Map())))
     const narrow = limits.length > 0 || (p.pattern.kind !== 'id' && !builtins.has(pattern.src))
     if (kinds.size > 1 || enums.size > 1) return { kind: 'text', pattern, mixed: true, narrow, limits }

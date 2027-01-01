@@ -283,6 +283,8 @@ once it's approved.
 
 ## Still open
 
+- Working out a limit from the value: in `draft: text(length: used), used: nat`, `used` could be counted from `draft` when the
+  page doesn't show it (question 10). For now that's an error, which asks for a value.
 - How many values the runner tries from a pattern with limits before giving up (question 15). For now: all of them up to
   100 (`FEW` in `compile.ts`), and with more, one at random for each step.
 
@@ -305,7 +307,7 @@ after each one.
    - [x] written-out limits in a definition: `age: nat(min: 1, max: 120)`
    - [x] in a call, where they can be computed: `cell(x: nat(min: x - 1, max: x + 1))`
    - [x] settled by another bind: `current: nat(min: 1, max: total), total: nat`
-3. [ ] **`text(length)` and `rawstring(length)`.**
+3. [x] **`text(length)` and `rawstring(length)`.**
 4. [ ] **Values are text while a spec runs.** Patterns already match text, but a value is then kept as a number, a bool or a
    text. So `7` and `"7"` are still different, `nat | "99+"` is kept as a text, and `data-x={3}` still matches `3.0`.
 5. [ ] **`&` between values**, and the error when nothing can ever match.

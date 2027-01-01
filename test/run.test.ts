@@ -498,6 +498,35 @@ describe('behaviours', () => {
     await expect('never', page, `behaviour b(n: nat(min: 5, max: t), t: nat) where some(<nav data-total={t} />) {}`)
   })
 
+  test('the length of a text is counted as the text is read', async () => {
+    const page = ['ab', ' ab ', 'abcd'].map((t) => `<b data-t="${t}">${t}</b>`).join('')
+    const P = `
+      pattern attr(t: text) is <b data-t={t} />
+      pattern inside(t: text) is <b>{t}</b>
+      pattern short(t: text(length: nat(max: 2))) is <b data-t={t} />`
+    const yes = (page: string, cond: string) => expect('pass', page, `${P} behaviour b() { assert ${cond} }`)
+    // an attribute as it is, and text without the spaces around it
+    await yes(page, `len(attr(t: text(length: 2))) == 1 and len(attr(t: text(length: 4))) == 2`)
+    await yes(page, `len(inside(t: text(length: 2))) == 2 and len(inside(t: text(length: nat(min: 3)))) == 1`)
+    await yes(page, `len(short()) == 1 and some(short(t: "ab")) and none(short(t: "abcd"))`)
+    assert.deepEqual(await reads(page, 't: text(length: nat(min: 3))', '<b data-t={t} />'), [{ t: ' ab ' }, { t: 'abcd' }])
+  })
+
+  test('a length that is another bind: a counter agrees with what is typed', async () => {
+    const form = (draft: string, used: number) => `<form><textarea>${draft}</textarea><i data-used="${used}"></i></form>`
+    const P = `pattern composer(draft: text(length: used), used: nat) is <form><textarea>{draft}</textarea><i data-used={used} /></form>`
+    await expect('pass', form('hello', 5) + form('hello', 4), `${P} behaviour b() { assert len(composer()) == 1 and some(composer(draft: "hello")) and none(composer(used: 4)) }`)
+  })
+
+  test('a text with a length is made up within it', async () => {
+    const [r] = await run('', `behaviour b(t: text(length: nat(min: 3, max: 6)), r: rawstring(length: n), n: nat(min: 1, max: 4)) { assert 1 == 2 }`, 60)
+    assert.equal(r.failures.length, 60)
+    for (const { t, r: raw, n } of r.failures.map((f) => f.steps[0].values as { t: string; r: string; n: number })) {
+      assert.ok(t.length >= 3 && t.length <= 6, t)
+      assert.equal(raw.length, n)
+    }
+  })
+
   test('values listed after a colon are tried as an input, and a call with another is a step that cannot happen', async () => {
     const page = `<p data-v="1"></p>`
     await expect('pass', page, `behaviour b(d: 1 | 2) where none(<p data-v={d} />) { assert d == 2 }`)
