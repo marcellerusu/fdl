@@ -4,6 +4,12 @@ import { nothing, ValuePattern } from './pattern.ts'
 /** A whole number from 0 up, written the one way it can be: not `3.0` or `007`. */
 export const nat = new ValuePattern('nat', (text) => /^(0|[1-9]\d*)$/.test(text), fc.nat().map(String))
 
+/** The number that `text` is, if it's written as fdl writes one: `7`, `-1` or `1.5`, not `7.0` or `07`. */
+export function numberIn(text: string): number | undefined {
+  const n = Number(text)
+  return /^-?\d+(\.\d+)?$/.test(text) && String(n) === text ? n : undefined
+}
+
 /** The numbers from `lo` to `hi`, both included: none if `lo` is more. */
 export type Span = { lo: number; hi: number }
 export const spanOf = ({ min, max }: { min?: number; max?: number }): Span => ({ lo: Math.max(min ?? 0, 0), hi: max ?? Infinity })

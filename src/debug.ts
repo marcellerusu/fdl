@@ -493,7 +493,7 @@ export function debug(src: string, file: string, html: string, seed: number, ste
       const text = (f.typed[p.name] ?? '').trim()
       if (text === '') continue
       if (p.kind === 'nat' && !/^\d+$/.test(text)) notNat.add(p.name)
-      else typed[p.name] = p.kind === 'nat' ? Number(text) : text
+      else typed[p.name] = p.kind === 'nat' ? String(Number(text)) : text
     }
     const key = JSON.stringify([b.name, at, typed])
     if (choices?.key !== key) choices = { key, found: b.choices(typed) }

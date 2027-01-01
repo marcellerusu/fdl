@@ -3,12 +3,12 @@
 import { parseAs, type Bind, type Expr } from '../lang/parser.ts'
 import { bool } from './bool.ts'
 import { only, or } from './join.ts'
-import { nat, natWithin, spanOf, type Span } from './nat.ts'
+import { nat, natWithin, numberIn, spanOf, type Span } from './nat.ts'
 import type { ValuePattern } from './pattern.ts'
 import { rawstring, text, withLength } from './text.ts'
 
 export { and, or, only } from './join.ts'
-export { natWithin } from './nat.ts'
+export { natWithin, numberIn } from './nat.ts'
 export { ValuePattern } from './pattern.ts'
 
 export const builtins: ReadonlyMap<string, ValuePattern> = new Map([nat, bool, text, rawstring].map((p) => [p.src, p]))
@@ -111,7 +111,7 @@ export function build(e: Expr, around: Around): ValuePattern {
 
 /** The pattern written as `src`, for the tests to look at it on its own. `values`: those of the names it uses. */
 export function valuePattern(src: string, values: Record<string, unknown> = {}): ValuePattern {
-  const value = (e: Expr): unknown => (e.kind === 'num' || e.kind === 'str' ? e.v : e.kind === 'neg' || e.kind === 'binary' ? arithmetic(e, value as (e: Expr) => number) : e.kind === 'id' ? values[e.id] : undefined)
+  const value = (e: Expr): unknown => (e.kind === 'num' ? e.v : e.kind === 'str' ? (numberIn(e.v) ?? e.v) : e.kind === 'neg' || e.kind === 'binary' ? arithmetic(e, value as (e: Expr) => number) : e.kind === 'id' ? values[e.id] : undefined)
   return build((parseAs('bind', `x: ${src}`) as Bind).pattern, {
     named: () => {
       throw new Error(`only built-in patterns have a name here: ${src}`)

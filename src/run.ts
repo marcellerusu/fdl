@@ -5,6 +5,7 @@ import { compile } from './lang/compile.ts'
 import { display, type Pattern } from './pattern.ts'
 import * as app from './app.ts'
 import { elements, findAll, findAllIn, readings, waysOf } from './dom.ts'
+import { numberIn } from './patterns/index.ts'
 
 /** What happened to an invariant, or to a behaviour with one combination of its enum inputs. */
 export type Result = {
@@ -157,7 +158,7 @@ class Run {
 
   /** Every choice of `b`'s values that are chosen from a list: each candidate on the page, with each enum case, range number and bool. */
   *listed(b: Behaviour): Generator<Values> {
-    const lists = [...b.enumerated, ...b.generated.filter((g) => g.kind === 'bool').map((g) => ({ name: g.name, values: [true, false] }))]
+    const lists = [...b.enumerated, ...b.generated.filter((g) => g.kind === 'bool').map((g) => ({ name: g.name, values: ['true', 'false'] }))]
     const choices = lists.reduce<Values[]>((all, { name, values }) => all.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])
     for (const found of findAll(this.app.doc, b.node)) for (const inputs of b.cases) for (const choice of choices) yield { ...found, ...inputs, ...choice }
   }
@@ -375,7 +376,7 @@ export function paramsOf(b: Behaviour): { name: string; kind: ParamKind }[] {
 }
 /** Every choice of pattern `p`'s inputs from a list: its enums' cases, `true` or `false`. */
 function inputsOf(p: DeclaredPattern): Values[] {
-  const lists = p.params.flatMap((q): { name: string; values: unknown[] }[] => (q.kind === 'enum' ? [{ name: q.name, values: q.cases! }] : q.kind === 'bool' ? [{ name: q.name, values: [true, false] }] : []))
+  const lists = p.params.flatMap((q): { name: string; values: unknown[] }[] => (q.kind === 'enum' ? [{ name: q.name, values: q.cases! }] : q.kind === 'bool' ? [{ name: q.name, values: ['true', 'false'] }] : []))
   return lists.reduce<Values[]>((all, { name, values }) => all.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])
 }
 
@@ -696,7 +697,8 @@ function renamed(plan: WalkStep[]): WalkStep[] {
   for (const s of plan)
     for (const g of s.b.generated) {
       const v = s.values[g.name]
-      if (typeof v !== 'string' || names.has(v)) continue
+      // (a made-up text can also be a value somewhere else, e.g. "7")
+      if (g.kind !== 'text' || typeof v !== 'string' || names.has(v) || numberIn(v) !== undefined || v === 'true' || v === 'false') continue
       count.set(g.name, (count.get(g.name) ?? 0) + 1)
       names.set(v, `${g.name} ${count.get(g.name)}`)
     }

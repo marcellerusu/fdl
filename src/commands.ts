@@ -1,6 +1,6 @@
 // What a spec compiles to: plain data, with nothing about how it's run.
 
-import { valueOf, type Kind, type Pattern } from './pattern.ts'
+import type { Kind, Pattern } from './pattern.ts'
 import type { ValuePattern } from './patterns/index.ts'
 
 export type Where = { file: string; line: number; code: string }
@@ -73,7 +73,7 @@ export type Command =
   | { kind: 'within'; node: Pattern; body: Command[]; where: Where; label: string } // `body` only looks inside the one element matching `node`
   | { kind: 'call'; behaviour: Behaviour; c: Values; where: Where }
 
-/** Values by name, for parameters or the names in a `for`. */
+/** Values by name, for parameters or the names in a `for`. Each is a text, as on the page. */
 export type Values = Record<string, unknown>
 
 /** The keys a spec can press, and what the browser calls them. */
@@ -95,7 +95,7 @@ export const isKey = (name: string): name is Key => Object.hasOwn(KEYS, name)
 // ---- behaviours -------------------------------------------------------------
 
 /**
- * An input that gets a random value from its pattern. `kind`: what the value is kept as. `within`: its pattern once the
+ * An input that gets a random value from its pattern. `kind`: what its values are. `within`: its pattern once the
  * other values are known, if they're its limits.
  */
 export type Generated = { name: string; kind: Kind; pattern: ValuePattern; within?: (known: Values) => ValuePattern }
@@ -107,7 +107,7 @@ export function generate(binds: Generated[], random: () => number, known: Values
     const p = within?.({ ...known, ...made }) ?? pattern
     const seed = Math.floor(random() * 2 ** 32) | 0
     // when the limits leave nothing, any value will do: the behaviour's guard turns it down
-    made[name] = valueOf(p.every.size ? p.generate(seed) : '', kind)
+    made[name] = p.every.size ? p.generate(seed) : kind === 'nat' ? '0' : ''
   }
   return made
 }

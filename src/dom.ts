@@ -1,7 +1,8 @@
 // Reads the page: which elements match a pattern, and with which values.
 
 import type { Values } from './commands.ts'
-import { isWhole, readsOf, valueOf, type Limits, type Pattern, type PNode, type Value } from './pattern.ts'
+import { isWhole, readsOf, type Limits, type Pattern, type PNode, type Value } from './pattern.ts'
+import { numberIn } from './patterns/index.ts'
 
 const asItIs = (s: string) => s
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -50,32 +51,30 @@ export function findAllIn(els: Element[], p: Pattern): Values[] {
 
 // what `candidates` works out from a pattern, once for each: the compiler keeps the patterns it makes, so the same
 // ones come back again and again
-const shapes = new WeakMap<PNode, { shape: string; exact: [string, string | number][]; id: string; wanted: string }>()
+const shapes = new WeakMap<PNode, { shape: string; exact: [string, string][]; id: string; wanted: string }>()
 function shapeOf(node: PNode) {
   let s = shapes.get(node)
   if (!s) {
     const shape = selector(node)
-    const exact = node.attrs.filter((a): a is [string, string | number] => typeof a[1] === 'string' || typeof a[1] === 'number')
-    const id = `${shape} ${JSON.stringify(exact.map(([name, v]) => [name, typeof v]))}`
+    const exact = node.attrs.filter((a): a is [string, string] => typeof a[1] === 'string')
+    const id = `${shape} ${JSON.stringify(exact.map(([name]) => name))}`
     shapes.set(node, (s = { shape, exact, id, wanted: JSON.stringify(exact.map(([, v]) => v)) }))
   }
   return s
 }
 
-// The first pass. CSS finds the tags and which attributes are there, because it's fast. The exact values (a string,
-// or a number, which can be written "3" or "3.0") are looked up in an index of what CSS found, by those values: one
+// The first pass. CSS finds the tags and which attributes are there, because it's fast. The exact values
+// are looked up in an index of what CSS found, by those values: one
 // search of the page answers every `cell(x, y, _, _)`, whatever `x` and `y` are, until the page changes.
 function candidates(root: ParentNode, node: PNode): Element[] {
   const { shape, exact, id, wanted } = shapeOf(node)
   if (!exact.length) return [...root.querySelectorAll(shape)]
-  // the key of the values an element has, as the pattern reads them: a number from a number, a string as it is
-  const key = (read: (name: string, v: string | number) => unknown) => JSON.stringify(exact.map(([name, v]) => read(name, v)))
   const indexes = indexesIn(root)
   let index = indexes.get(id)
   if (!index) {
     index = new Map()
     for (const el of root.querySelectorAll(shape)) {
-      const k = key((name, v) => (typeof v === 'number' ? number(el.getAttribute(name)!) : el.getAttribute(name)))
+      const k = JSON.stringify(exact.map(([name]) => el.getAttribute(name)))
       const same = index.get(k)
       if (same) same.push(el)
       else index.set(k, [el])
@@ -139,21 +138,17 @@ function readsText(el: Element, value: Value, values: Values): boolean {
 // whether `actual`, from the page, is what `value` says. A variable gets its value here
 function fits(actual: string, value: Value, values: Values, isText = false): boolean {
   if (typeof value === 'string') return (isText ? squash(value) : value) === actual
-  if (typeof value === 'number') return number(actual) === value
   if ('$present' in value) return true
   if ('$any' in value) return value.pattern.matches(actual)
   if ('$range' in value) {
     const { lo, hi, inclusive } = value.$range
-    const n = number(actual)
+    const n = numberIn(actual)
     return n !== undefined && n >= lo && (inclusive ? n <= hi : n < hi)
   }
   if (!value.pattern.matches(actual)) return false
-  const v = valueOf(actual, value.kind)
-  const known = (values[value.$var] ??= v)
-  return (isText && typeof known === 'string' ? squash(known) : known) === v
+  const known = (values[value.$var] ??= actual)
+  return (isText ? squash(known as string) : known) === actual
 }
-
-const number = (s: string) => (/^-?\d+(\.\d+)?$/.test(s) ? Number(s) : undefined)
 
 // whether `text` is the whole text of `el`, or of an element or a piece of text inside it. `clean`: what to do
 // with the page's spaces first

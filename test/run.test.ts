@@ -86,8 +86,11 @@ describe('patterns', () => {
     await expect(/<p>\{" Buy  milk"\}<\/p>/, '<p>Buy milk</p>', `behaviour b() { click <p>{" Buy  milk"}</p> }`)
   })
 
-  test('numbers compare as numbers', async () => {
-    await holds(`<b data-x="3.0"></b>`, { yes: ['some(<any data-x={3} />)', 'some(<any data-x={2..=4} />)'], no: ['some(<any data-x={4..=5} />)', 'some(<any data-x="3" />)'] })
+  test('a number is the text it is written as, and is written one way', async () => {
+    const yes = ['some(<any data-x={3} />)', 'some(<any data-x="3" />)', 'some(<any data-x={2..=4} />)', 'some(<any data-x={1 + 2} />)']
+    await holds(`<b data-x="3"></b>`, { yes, no: ['some(<any data-x={4..=5} />)'] })
+    for (const other of ['3.0', '03', ' 3', '+3']) await holds(`<b data-x="${other}"></b>`, { no: yes })
+    await holds(`<b data-x="1.5"></b><b data-x="2.50"></b><b data-x="-1"></b>`, { yes: ['some(<any data-x={1.5} />)', 'some(<any data-x={0 - 1} />)'], no: ['some(<any data-x={2.5} />)'] })
     for (const bad of ['', 'abc', '0x3', ' 3 ', '1e1', 'Infinity']) await holds(`<b data-x="${bad}"></b>`, { no: ['some(<any data-x={-1000..=1000} />)'] })
   })
 
@@ -138,7 +141,7 @@ describe('patterns', () => {
         'len(cell(x: 0 | 2, y: 0 | 1)) == 2', 'len(cell(x: 1 | 1)) == 1', 'none(cell(state: .open | .init, y: 1))'],
       no: ['some(cell(state: .open | .init, x: 2))'],
     })
-    assert.deepEqual(await reads(page, 'x: nat, y: nat', 'cell(x, y, state: .init | .flagged)'), [{ x: 1, y: 0 }, { x: 2, y: 1 }])
+    assert.deepEqual(await reads(page, 'x: nat, y: nat', 'cell(x, y, state: .init | .flagged)'), [{ x: '1', y: '0' }, { x: '2', y: '1' }])
   })
 
   test('a comprehension: what its result matches, for each element whose values pass its where', async () => {
@@ -203,37 +206,37 @@ describe('patterns', () => {
 
   test('|: values are read through every alternative', async () => {
     const P = `pattern either(x: nat, y: nat) is <a data-x={x} data-y={y} /> | <b data-x={x} />`
-    assert.deepEqual(await reads(`<a data-x="1" data-y="5"></a><b data-x="2"></b><b data-x="1"></b>`, 'x: nat', `<a data-x={x} data-y={5} /> | <b data-x={x} />`), [{ x: 1 }, { x: 2 }])
+    assert.deepEqual(await reads(`<a data-x="1" data-y="5"></a><b data-x="2"></b><b data-x="1"></b>`, 'x: nat', `<a data-x={x} data-y={5} /> | <b data-x={x} />`), [{ x: '1' }, { x: '2' }])
     await expect('pass', `<a data-x="1" data-y="5"></a><b data-x="2"></b><i data-x="9"></i>`, `${P}
       behaviour b() { assert len(for either(x: n) in all(either())) == 2 and none(for either(x: n) in all(either()) where n == 9) }`)
   })
 
 describe('reading values', () => {
   test('are typed, distinct, and left out when not valid', async () => {
-    assert.deepEqual(await reads(['3.0', '4', '4', '-1', '1.5', 'x', ''].map((x) => `<b data-x="${x}"></b>`).join(''), 'x: nat', '<b data-x={x} />'), [{ x: 4 }])
+    assert.deepEqual(await reads(['3.0', '4', '4', '-1', '1.5', 'x', ''].map((x) => `<b data-x="${x}"></b>`).join(''), 'x: nat', '<b data-x={x} />'), [{ x: '4' }])
     assert.deepEqual(await reads(`<p data-v=" A 1"></p><p data-v=""></p><p></p>`, 'v: text', '<p data-v={v} />'), [{ v: ' A 1' }, { v: '' }])
-    assert.deepEqual(await reads(`<p data-v="true"></p><p data-v="yes"></p>`, 'v: bool', '<p data-v={v} />'), [{ v: true }])
+    assert.deepEqual(await reads(`<p data-v="true"></p><p data-v="yes"></p>`, 'v: bool', '<p data-v={v} />'), [{ v: 'true' }])
     assert.deepEqual(await reads(`<p data-v="open"></p><p data-v="shut"></p>`, 'v: State', '<p data-v={v} />'), [{ v: 'open' }])
   })
 
   test('the same parameter in two places has one value', async () => {
-    assert.deepEqual(await reads(`<b data-x="1" data-z="1"></b><b data-x="2" data-z="9"></b>`, 'x: nat', '<b data-x={x} data-z={x} />'), [{ x: 1 }])
+    assert.deepEqual(await reads(`<b data-x="1" data-z="1"></b><b data-x="2" data-z="9"></b>`, 'x: nat', '<b data-x={x} data-z={x} />'), [{ x: '1' }])
     assert.deepEqual(await reads(`<p data-d="a">a</p><p data-d="b">c</p><p data-d=" d ">d</p>`, 'd: text', '<p data-d={d}>{d}</p>'), [{ d: ' d ' }, { d: 'a' }])
   })
 
   test('from nested elements', async () =>
-    assert.deepEqual(await reads(`<ul data-r="0"><li data-x="5"></li><li data-x="6"></li></ul>`, 'r: nat, x: nat', '<ul data-r={r}><li data-x={x} /></ul>'), [{ r: 0, x: 5 }, { r: 0, x: 6 }]))
+    assert.deepEqual(await reads(`<ul data-r="0"><li data-x="5"></li><li data-x="6"></li></ul>`, 'r: nat, x: nat', '<ul data-r={r}><li data-x={x} /></ul>'), [{ r: '0', x: '5' }, { r: '0', x: '6' }]))
 
   test('from text: the whole text of the element, spaces squashed, never empty', async () => {
     assert.deepEqual(await reads(`<p> buy \n <b>oat</b>  milk </p><p> </p>`, 't: text', '<p>{t}</p>'), [{ t: 'buy oat milk' }])
-    assert.deepEqual(await reads(`<p>3</p><p> 04 </p><p>x</p><p>-1</p>`, 'n: nat', '<p>{n}</p>'), [{ n: 3 }])
+    assert.deepEqual(await reads(`<p>3</p><p> 04 </p><p>x</p><p>-1</p>`, 'n: nat', '<p>{n}</p>'), [{ n: '3' }])
   })
 
   test(`a field's text is what's in it, which can be nothing`, async () => {
     for (const more of ['', 'type="email"', 'type="nonsense"', 'readonly', 'disabled'])
       assert.deepEqual(await reads(`<input value=" a  b " ${more}><input ${more}>`, 't: text', '<input>{t}</input>'), [{ t: '' }, { t: 'a b' }])
     assert.deepEqual(await reads(`<textarea>a</textarea><textarea></textarea>`, 't: text', '<textarea>{t}</textarea>'), [{ t: '' }, { t: 'a' }])
-    assert.deepEqual(await reads(`<input type="number" value="3"><input value="x"><input>`, 'n: nat', '<input>{n}</input>'), [{ n: 3 }])
+    assert.deepEqual(await reads(`<input type="number" value="3"><input value="x"><input>`, 'n: nat', '<input>{n}</input>'), [{ n: '3' }])
     await holds(`<input value="Save"><p></p>`, { yes: ['some(<input>Save</input>)', 'some(<body>Save</body>)'], no: ['some(<input>Sav</input>)'] })
     for (const other of ['<input type="checkbox">', '<input type="submit">', '<input type="hidden" value="a">'])
       assert.deepEqual(await reads(other, 't: text', '<input>{t}</input>'), [])
@@ -402,14 +405,16 @@ describe('behaviours', () => {
     assert.deepEqual(results.map((r) => [r.name, r.failures.length > 0]), [['t(i: .a)', true], ['t(i: .b)', true]])
     assert.equal(results[0].failures.length + results[1].failures.length, 40)
     const { x, i, s, n, on } = results[1].failures[0].steps[0].values
-    assert.deepEqual([x, i, typeof s, typeof n, typeof on], [7, 'b', 'string', 'number', 'boolean'])
+    assert.deepEqual([x, i, typeof s], ['7', 'b', 'string'])
+    assert.match(String(n), /^\d+$/)
+    assert.match(String(on), /^(true|false)$/)
     assert.ok(new Set(results[1].failures.map((f) => f.steps[0].values.s)).size > 10)
   })
 
   test('values listed after a colon: only those are read, in a pattern and in what calls it', async () => {
     const page = ['1', '2', '3', 'x', '99+', ''].map((n) => `<b data-n="${n}"></b>`).join('')
     const P = `pattern small(n: 1 | 2) is <b data-n={n} />`
-    assert.deepEqual(await reads(page, 'n: 1 | 3', '<b data-n={n} />'), [{ n: 1 }, { n: 3 }])
+    assert.deepEqual(await reads(page, 'n: 1 | 3', '<b data-n={n} />'), [{ n: '1' }, { n: '3' }])
     assert.deepEqual(await reads(page, 'n: nat | "99+"', '<b data-n={n} />'), [{ n: '1' }, { n: '2' }, { n: '3' }, { n: '99+' }])
     await expect('pass', page, `${P} behaviour b() { assert len(small()) == 2 and some(small(n: 2)) and none(small(n: 3)) and len(small(n: 2 | 3)) == 1 }`)
     // 3 is on the page, but it isn't small
@@ -420,8 +425,8 @@ describe('behaviours', () => {
   test('a nat with limits: only those within them are read, made up and called with', async () => {
     const page = [0, 12, 13, 19, 20].map((n) => `<b data-n="${n}"></b>`).join('')
     const P = `pattern teen(n: nat(min: 13, max: 19)) is <b data-n={n} />`
-    assert.deepEqual(await reads(page, 'n: nat(min: 13)', '<b data-n={n} />'), [{ n: 13 }, { n: 19 }, { n: 20 }])
-    assert.deepEqual(await reads(page, 'n: nat(max: 12)', '<b data-n={n} />'), [{ n: 0 }, { n: 12 }])
+    assert.deepEqual(await reads(page, 'n: nat(min: 13)', '<b data-n={n} />'), [{ n: '13' }, { n: '19' }, { n: '20' }])
+    assert.deepEqual(await reads(page, 'n: nat(max: 12)', '<b data-n={n} />'), [{ n: '0' }, { n: '12' }])
     await expect('pass', page, `${P} behaviour b() { assert len(teen()) == 2 and none(teen(n: 20)) }`)
     await expect('pass', page, `${P} behaviour b(n: nat(max: 15)) where some(teen(n)) { assert n == 13 }`, 30) // both have to fit
     await expect('pass', '', `behaviour b(n: nat(min: 1000)) { assert n != 999 }`)
@@ -456,7 +461,7 @@ describe('behaviours', () => {
     await yes(`some(pager(current: 3)) and none(pager(current: 13)) and none(pager(current: 0))`) // total isn't given, but still counts
     await yes(`len(pager(current: nat(max: 5))) == 1 and some(last(n: 12)) and none(last(n: 3))`)
     await expect('pass', page, `${P} behaviour b() { for pager(current: c, total: t) in all(pager()) { assert (c, t) != (13, 12) and (c, t) != (0, 12) } }`)
-    assert.deepEqual(await reads(page, 'c: nat(min: 1, max: t), t: nat', '<nav data-page={c} data-total={t} />'), [{ c: 12, t: 12 }, { c: 3, t: 12 }, { c: 7, t: 9 }])
+    assert.deepEqual(await reads(page, 'c: nat(min: 1, max: t), t: nat', '<nav data-page={c} data-total={t} />'), [{ c: '12', t: '12' }, { c: '3', t: '12' }, { c: '7', t: '9' }])
   })
 
   test('a limit that is another bind: each element is checked against its own', async () => {
@@ -491,10 +496,10 @@ describe('behaviours', () => {
       const [r] = await run(page, `${spec} { assert 1 == 2 }`, 60)
       return [...new Set(r.failures.map((f) => JSON.stringify(f.steps[0].values)))].sort().map((s) => JSON.parse(s))
     }
-    assert.deepEqual(await values(`behaviour b(n: nat(min: 1, max: t), t: nat) where some(<nav data-total={t} />)`), [{ t: 3, n: 1 }, { t: 3, n: 2 }, { t: 3, n: 3 }])
+    assert.deepEqual(await values(`behaviour b(n: nat(min: 1, max: t), t: nat) where some(<nav data-total={t} />)`), [{ t: '3', n: '1' }, { t: '3', n: '2' }, { t: '3', n: '3' }])
     // both are made up, the limit first
-    for (const { lo, hi } of await values(`behaviour b(hi: nat(min: lo), lo: nat)`)) assert.ok(hi >= lo, `${lo} to ${hi}`)
-    for (const { n } of await values(`behaviour b(n: 7 | nat(min: 5, max: t), t: nat) where some(<nav data-total={t} />)`)) assert.equal(n, 7)
+    for (const { lo, hi } of await values(`behaviour b(hi: nat(min: lo), lo: nat)`)) assert.ok(Number(hi) >= Number(lo), `${lo} to ${hi}`)
+    for (const { n } of await values(`behaviour b(n: 7 | nat(min: 5, max: t), t: nat) where some(<nav data-total={t} />)`)) assert.equal(n, '7')
     await expect('never', page, `behaviour b(n: nat(min: 5, max: t), t: nat) where some(<nav data-total={t} />) {}`)
   })
 
@@ -521,10 +526,52 @@ describe('behaviours', () => {
   test('a text with a length is made up within it', async () => {
     const [r] = await run('', `behaviour b(t: text(length: nat(min: 3, max: 6)), r: rawstring(length: n), n: nat(min: 1, max: 4)) { assert 1 == 2 }`, 60)
     assert.equal(r.failures.length, 60)
-    for (const { t, r: raw, n } of r.failures.map((f) => f.steps[0].values as { t: string; r: string; n: number })) {
+    for (const { t, r: raw, n } of r.failures.map((f) => f.steps[0].values as { t: string; r: string; n: string })) {
       assert.ok(t.length >= 3 && t.length <= 6, t)
-      assert.equal(raw.length, n)
+      assert.equal(raw.length, Number(n))
     }
+  })
+
+  test('7 and "7" are the same value', async () => {
+    const page = `<b data-n="3"></b><b data-n="12"></b><i data-t="3"></i><i data-t="abc"></i><i data-t="03"></i><u data-on="true"></u>`
+    const P = `
+      pattern num(n: nat) is <b data-n={n} />
+      pattern item(t: text) is <i data-t={t} />
+      pattern flag(on: bool) is <u data-on={on} />
+      pattern num_or_item(t: text) is num(n: t) | item(t)`
+    await holds(page, { yes: ['1 == "1"', '"7" + 1 == 8', 'true == "true"', '(1, "2") == ("1", 2)'], no: ['1 == "01"', '1 == "1.0"', 'true == 1', '"" == 0'] })
+    const yes = (cond: string) => expect('pass', page, `${P} behaviour b() { assert ${cond} }`)
+    await yes(`some(num(n: "3")) and some(item(t: 3)) and some(flag(on: "true"))`)
+    await yes(`len(num(n: text(length: 1))) == 1 and len(item(t: nat)) == 1`) // both have to fit
+    await yes(`len(for item(t) in all(item()) where t == 3) == 1 and len(for num(n) in all(num()) where some(item(t: n))) == 1`)
+    // a text given to a nat matches nothing if it isn't one
+    await yes(`len(for item(t) in all(item()) where some(num(n: t))) == 1`)
+    // what's written out is only a mistake where it's written: this pattern is for either
+    await yes(`len(num_or_item(t: "abc")) == 1 and len(num_or_item(t: 3)) == 2`)
+    await expect('never', page, `${P} behaviour a(n: nat) {} behaviour b(t: text) where some(item(t)) and t != 3 { a(n: t) }`)
+  })
+
+  test('calculating with a text fails the run if it is not a number', async () => {
+    const b = (page: string, type = 'text') => [page, `behaviour b(t: ${type}) where some(<i data-t={t} />) { assert t + 1 == 4 }`] as const
+    await expect('pass', ...b(`<i data-t="3"></i>`))
+    for (const bad of ['abc', '', '03', '3.0', 'true']) await expect(new RegExp(`arithmetic needs numbers, got "${bad}"`), ...b(`<i data-t="${bad}"></i>`))
+    await expect('pass', ...b(`<i data-t="3"></i>`, 'nat | "99+"'))
+    await expect(/arithmetic needs numbers, got "99\+"/, ...b(`<i data-t="99+"></i>`, 'nat | "99+"'))
+    // only if it's reached
+    await expect('pass', `<i data-t="3"></i><i data-t="abc"></i>`, `behaviour b(t: text) where some(<i data-t={t} />) and t != "abc" and t + 1 == 4 {}`)
+  })
+
+  test('any value can be typed', async () => {
+    const typed = (type: string, as: string) => expect('pass', '<input>', `behaviour b(v: ${type}) { type v <input /> assert some(<input>{${as}}</input>) }`)
+    await typed('bool', 'v')
+    await typed('1 | "two"', 'v')
+  })
+
+  test('a step shows each value as its bind is written', async () => {
+    const [r] = await run('', `behaviour b(n: 3, t: text(length: 0), same: "3", on: true, c: nat(max: 7, min: 7) | "99+", s: State.open) { assert 1 == 2 }`, 20)
+    const shown = new Set(r.failures.map((f) => f.steps[0].text))
+    for (const text of shown) assert.match(text, /^b\(n: 3, t: "", same: "3", on: true, c: (7|"99\+"), s: State\.open\)$/)
+    assert.equal(shown.size, 2)
   })
 
   test('values listed after a colon are tried as an input, and a call with another is a step that cannot happen', async () => {
@@ -545,7 +592,7 @@ describe('behaviours', () => {
   })
 
   test('a range read from the page only reads values in it, and a call outside it is a step that cannot happen', async () => {
-    assert.deepEqual(await reads([0, 3, 9, 10].map((x) => `<b data-x="${x}"></b>`).join(''), 'x: 1..=9', '<b data-x={x} />'), [{ x: 3 }, { x: 9 }])
+    assert.deepEqual(await reads([0, 3, 9, 10].map((x) => `<b data-x="${x}"></b>`).join(''), 'x: 1..=9', '<b data-x={x} />'), [{ x: '3' }, { x: '9' }])
     const page = cell(0, 0, 'init', 'false')
     const D = `behaviour d(v: 1..=9) { assert v != 0 }`
     await expect('never', page, `${D} behaviour b${ANY} { d(v: x) }`)
@@ -594,7 +641,7 @@ behaviour c() {
   }
 }`)
     assert.deepEqual(r.failures[0].where, { file: 'a.fdl', line: 10, code: 'assert none(cell(x, y))' })
-    assert.deepEqual(r.failures[0].steps, [{ text: 'c()', values: {} }, { text: 'for cell(x: 3, y: 4) in all(cell())', values: { x: 3, y: 4 } }])
+    assert.deepEqual(r.failures[0].steps, [{ text: 'c()', values: {} }, { text: 'for cell(x: 3, y: 4) in all(cell())', values: { x: '3', y: '4' } }])
   })
 })
 

@@ -91,6 +91,14 @@ behaviour toggle_flag(x: nat, y: nat, state: State)
 What goes after a parameter's `:` is a pattern for its value. A value read from the page (an attribute, or an element's
 [text](#variables-as-text)) that doesn't fit it doesn't match.
 
+**Every value is text, as on the page**, and nothing is converted: `7` and `"7"` are the same value, and so are `true` and
+`"true"`. Every `nat` and `bool` is also a `text`, so each can be given where the other is expected:
+
+- A text given to a `nat` matches nothing if it isn't one, and a behaviour called with it can't happen. Written out,
+  `cell(x: "a")`, it's an error.
+- A number is written one way, also in an attribute: `data-x={3}` matches `3`, and not `3.0` or `03`.
+- `+`, `-` and `*` need numbers. A text that isn't one fails the run. If it never could be, it's an error.
+
 - `nat`: a non-negative integer, written the one way it can be. `"-1"`, `"1.5"`, `"3.0"`, `"007"` and `"abc"` don't match.
   Intentional, not `num`.
   - A number computed in the spec is checked **when the spec runs**:
@@ -111,7 +119,7 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
 - `bool`: the page value must be exactly `"true"` or `"false"`. A missing or
   empty attribute is invalid and never matches.
 - `text`: the attribute's value exactly as it is, with case and spaces kept. Any
-  value converts, also an empty one. A missing attribute never matches.
+  value fits, also an empty one. A missing attribute never matches.
   - Read from text, spaces around it are dropped and several in a row count as one.
   - It can be [typed](#type).
   - If the possible values are known, prefer an enum: its cases are checked.
@@ -124,10 +132,10 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
     instead of words. It can find an app that doesn't escape its HTML.
 - **A value, which only matches itself, and several with `|`:** `1 | 2`, `"a" | "b"`, `true`, `State.init | State.open`. They
   mix with each other and with the types above: `count: nat | "99+"`.
-  - A parameter with values of several kinds is a text in the spec: `count == "7"`, and `count + 1` is an error.
+  - With values of several kinds, calculating works for those that are numbers: `count + 1` fails the run on `99+`.
   - As an [input](#inputs), the runner tries every value listed. With a `nat` or a `text` among them, it makes one up.
   - A value that isn't one of them doesn't match: with `small(n: 1 | 2)`, `some(small(n: 3))` is false. Called with one,
-    a behaviour [can't happen](#calling-a-behaviour). A value of another kind, `small(n: "a")`, is an error.
+    a behaviour [can't happen](#calling-a-behaviour). Written out, a value of another kind is an error: `small(n: "a")`.
 - A range of whole numbers, `1..=9` or `0..9`: a `nat` that is one of them. Only a
   behaviour's or an invariant's parameter can have one.
   - Read from the page, a value outside it doesn't convert.
@@ -446,8 +454,9 @@ a behaviour's values come from, and the names in a `for`.
   - Prefer `none` for "all": a fixed count like "9 neighbours" breaks at the
     board's edges, while `none` is safe there.
 - `a == b`, `a != b`: whether two values are the same, e.g. `hidden == checked`.
-  - Both sides have the same type: two `bool`s, two `text`s, two numbers (with
-    arithmetic: `x == y + 1`) or two values of the same enum. Anything else is an error.
+  - Any two values, also with arithmetic: `x == y + 1`. An enum's value can only be compared with another of the same enum.
+  - It's an error if they can never be the same: `n == "a"`, or `few == 3` when `few` is `1 | 2`. With `!=`, that's only an
+    error for another kind of value: `few != 3` is always true, which may be what you mean, but `n != "a"` isn't.
   - `.open` gets its enum from the other side: `state != .open`.
   - Only values can be compared, not patterns, ranges or `_`.
   - It's about the values a step already has. It doesn't read the page again, so after

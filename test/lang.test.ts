@@ -71,12 +71,19 @@ describe('compile errors', () => {
   test('types are checked at calls', () =>
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, mine: 1)) {}`, /`mine` is a bool, got 1/))
 
-  test('a text only takes strings, and only strings are texts', () => {
+  test('every nat and bool is a text, and a text can be one', () => {
     const P = `pattern item(id: text) is <any data-id={id} />`
-    fails(`${P} behaviour b() { click item(id: 1) }`, /`id` is a text, got 1/)
+    const ok = (b: string) => assert.doesNotThrow(() => compile(HEADER + `${P} ${b}`))
+    ok(`behaviour b() { click item(id: 1) click item(id: true) }`)
+    ok(`behaviour b(x: nat) where some(<any data-x={x} />) { click item(id: x) }`)
+    ok(`behaviour b() { click cell(x: "1", mine: "true") }`)
+    ok(`behaviour b(t: text) { click cell(x: t, mine: t) b(t: 1) }`)
+    // what's written out is checked
+    fails(`behaviour b() { click cell(x: "a") }`, /`x` is a nat, got "a"/)
+    fails(`behaviour b() { click cell(x: "01") }`, /`x` is a nat, got "01"/)
+    fails(`behaviour b() { click cell(mine: "yes") }`, /`mine` is a bool, got "yes"/)
+    fails(`behaviour b(x: nat) { click cell(mine: x) }`, /`mine` is a bool, got `x`, which is nat/)
     fails(`${P} behaviour b() { click item(id: State.open) }`, /`id` is a text, got State\.open/)
-    fails(`${P} behaviour b(x: nat) where some(<any data-x={x} />) { click item(id: x) }`, /`id` is a text/)
-    fails(`behaviour b() { click cell(x: "1") }`, /`x` is a nat, got "1"/)
     fails(`pattern text is <any />`, /`text` is a reserved word/)
   })
 
@@ -86,8 +93,7 @@ describe('compile errors', () => {
       behaviour a(id: rawstring) { click item(id) b(id) }
       behaviour b(id: text) where id != "x" { type id raw(id) }
       behaviour c(id: rawstring) where some(item(id)) { a(id) for raw(id: other) in all(item()) where other == id { b(id: other) } }`))
-    fails(`${P} behaviour b() { click raw(id: 1) }`, /`id` is a rawstring, got 1/)
-    fails(`${P} behaviour b(x: nat) where some(<any data-x={x} />) { click raw(id: x) }`, /`id` is a rawstring/)
+    assert.doesNotThrow(() => compile(`${P} behaviour b(x: nat) where some(<any data-x={x} />) { click raw(id: x) click raw(id: 1) }`))
   })
 
   test('a variable as text', () => {
@@ -272,9 +278,8 @@ describe('compile errors', () => {
     fails(`${P} { type nope <input /> }`, /unknown name `nope`/)
     fails(`${P} { type where <input /> }`, /expected the text to type .*found "where"/)
     assert.doesNotThrow(() => compile(`behaviour b(x: nat) where some(<any data-x={x} />) { type x <input /> }`))
-    fails(`behaviour b(x: bool) { type x <input /> }`, /type needs a text or a nat, got false/)
-    fails(`enum E { on, off } behaviour b(e: E) { type e <input /> }`, /type needs a text or a nat, got E\.on/)
-    fails(`pattern field is <input /> behaviour b() { type field <input /> }`, /type needs a text or a nat, got a pattern/)
+    assert.doesNotThrow(() => compile(`enum E { on, off } behaviour b(x: bool, e: E) { type x <input /> type e <input /> }`))
+    fails(`pattern field is <input /> behaviour b() { type field <input /> }`, /type needs a value, got a pattern/)
     fails(`behaviour b() { type "a" }`, /expected a value, found "}"/)
     fails(`behaviour b() { type "a" "b" }`, /expected a pattern, found "b"/)
   })
@@ -333,8 +338,6 @@ describe('compile errors', () => {
 
   test('mistakes in comparisons', () => {
     const mistake = (cond: string, message: RegExp) => fails(`enum Other { open } behaviour b() { assert ${cond} }`, message)
-    mistake('1 == "1"', /can't compare different types: number and text/)
-    mistake('true != 1', /can't compare different types: bool and number/)
     mistake('State.open == Other.open', /can't compare different types: State and Other/)
     mistake('State.open == .closed', /`State` has no case `closed`/)
     mistake('.open == .open', /needs a known enum type/)
@@ -346,11 +349,33 @@ describe('compile errors', () => {
     mistake('len(<b />) != 1', /expected "=="/)
   })
 
+  test('comparing values that are never the same', () => {
+    const b = (cond: string) => `behaviour b(n: nat, on: bool, t: text, few: 1 | 2, c: nat | "99+") { assert ${cond} }`
+    for (const cond of ['n == "1"', 't == 1', 't == n', 't == on', 'few == n', 'c == 7', 'c == "99+"', 'c == n', 'n - 1 == 0 - 1', '1 == "1"', 'true != 1', '1 == 2'])
+      assert.doesNotThrow(() => compile(b(cond)), cond)
+    fails(b('n == on'), /these are never the same: `n`, which is nat, and `on`, which is bool/)
+    fails(b('n != "a"'), /these are never the same: `n`, which is nat, and "a"/)
+    fails(b('"yes" == on'), /these are never the same: "yes" and `on`, which is bool/)
+    assert.doesNotThrow(() => compile(b('few != 3 and c != "100+"'))) // always true, which can be what was meant
+    fails(b('few == 3'), /these are never the same: `few`, which is 1 \| 2, and 3/)
+    fails(b('c == "99"  and c == "100+"'), /these are never the same: `c`, which is nat \| "99\+", and "100\+"/)
+    fails(b('n + 1 == on'), /these are never the same: a number and `on`, which is bool/)
+    fails(b('(n, t) == (1, 2) and (n, t) == (t, n) and (n, on) == (1, 2)'), /these are never the same: `on`, which is bool, and 2/)
+  })
+
+  test('only what could be a number is calculated with', () => {
+    const b = (cond: string) => `behaviour b(n: nat, on: bool, t: text, c: nat | "99+", s: "a" | "b") { assert ${cond} }`
+    for (const cond of ['t + 1 == 2', 'c + 1 == 2', '"7" + 1 == 8', 'n + t == 2']) assert.doesNotThrow(() => compile(b(cond)), cond)
+    fails(b('on + 1 == 2'), /arithmetic needs numbers, got `on`, which is bool/)
+    fails(b('s + 1 == 2'), /arithmetic needs numbers, got `s`, which is "a" \| "b"/)
+    fails(b('"a" + 1 == 2'), /arithmetic needs numbers, got "a"/)
+  })
+
   test('mistakes in tuples', () => {
     const mistake = (cond: string, message: RegExp) => fails(`behaviour b(x: nat, y: nat) where some(cell(x, y)) { assert ${cond} }`, message)
     mistake('(x, y) == x', /can't compare a tuple with a single value/)
     mistake('(x, y) == (x, y, 1)', /can't compare tuples of different lengths: 2 and 3/)
-    mistake('(x, y) == (y, "1")', /can't compare different types: number and text/)
+    mistake('(x, y) == (y, "a")', /these are never the same: `y`, which is nat, and "a"/)
     mistake('(x, .open) == (y, .open)', /needs a known enum type/)
     mistake('(x,) == (y,)', /a tuple has at least two values/)
     mistake('some(cell(x: (x, y), y))', /a tuple can only be compared/)
@@ -363,7 +388,7 @@ describe('compile errors', () => {
     fails(`behaviour b${where} and none(for cell(x: 1) in all(cell())) {}`, /each argument is a new name or _/)
     fails(`behaviour b${where} and none(for around(x: a) in all(cell())) {}`, /`around` computes with its parameters/)
     fails(`behaviour b${where} and none(for cell(x: a) in all(cell()) where a == z) {}`, /unknown name `z`/)
-    fails(`behaviour b${where} { assert len(for cell(x: a) in all(cell()) where a == "1") == 1 }`, /can't compare different types/)
+    fails(`behaviour b${where} { assert len(for cell(x: a) in all(cell()) where a == "a") == 1 }`, /these are never the same: `a`, which is nat, and "a"/)
     fails(`behaviour b${where} and none(for cell(x: a) in all(cell())) { click cell(x: a, y) }`, /unknown name `a`/)
     fails(`invariant i(x: nat) where some(for cell(x: a) in all(cell(x))) {}`, /needs a `where some\(\.\.\.\)`/)
     assert.doesNotThrow(() => compile(HEADER + `invariant i${where} {
@@ -409,21 +434,21 @@ describe('inputs and match', () => {
     const m = compile(HEADER + `
       behaviour b(x: nat, y: nat, d: 1..=3, e: 0..2) ${W} {}
       behaviour read(x: nat, y: nat) where some(cell(x, y)) {}`)
-    assert.deepEqual(m.b.enumerated, [{ name: 'd', values: [1, 2, 3] }, { name: 'e', values: [0, 1] }])
+    assert.deepEqual(m.b.enumerated, [{ name: 'd', values: ['1', '2', '3'] }, { name: 'e', values: ['0', '1'] }])
     assert.deepEqual([m.b.cases, m.b.generated], [[{}], []])
     assert.deepEqual(m.read.enumerated, [])
   })
 
   test('values listed after a colon are an input with every one of them, and with no end to them they are generated', () => {
     const m = compile(HEADER + `behaviour b(a: 1 | 2, b: "x" | "y", c: true | "mixed", d: nat | "99+", e: State.init | State.open) {}`)
-    assert.deepEqual(m.b.enumerated, [{ name: 'a', values: [1, 2] }, { name: 'b', values: ['x', 'y'] }, { name: 'c', values: ['true', 'mixed'] }])
+    assert.deepEqual(m.b.enumerated, [{ name: 'a', values: ['1', '2'] }, { name: 'b', values: ['x', 'y'] }, { name: 'c', values: ['true', 'mixed'] }])
     assert.deepEqual(m.b.generated.map(written), ['d: nat | "99+"'])
     assert.deepEqual(m.b.cases, [{ e: 'init' }, { e: 'open' }])
   })
 
   test('a nat with limits is an input with every value when there are few, and is generated when there are many', () => {
     const m = compile(HEADER + `behaviour b(a: nat(min: 2, max: 4), b: nat(max: 1) | 7, c: nat(max: 1000), d: nat(min: 3), e: nat()) {} behaviour r(a: 1..=200) {}`)
-    assert.deepEqual(m.b.enumerated, [{ name: 'a', values: [2, 3, 4] }, { name: 'b', values: [0, 1, 7] }])
+    assert.deepEqual(m.b.enumerated, [{ name: 'a', values: ['2', '3', '4'] }, { name: 'b', values: ['0', '1', '7'] }])
     assert.deepEqual(m.b.generated.map(written), ['c: nat(max: 1000)', 'd: nat(min: 3)', 'e: nat'])
     assert.equal(m.r.enumerated[0].values.length, 200) // a range always has every value
   })
@@ -469,7 +494,7 @@ describe('inputs and match', () => {
     fails(`behaviour c(t: bool(length: 3)) {}`, /`bool` has no `length`/)
     const Q = `pattern q(t: text, n: nat) is <any data-n={n}>{t}</any>`
     assert.doesNotThrow(() => compile(`${Q} behaviour c() { assert none(q(t: rawstring(length: nat(max: 3)))) }`))
-    fails(`${Q} behaviour c() { assert none(q(n: text(length: 3))) }`, /`n` is a nat, got text\(length: 3\)/)
+    assert.doesNotThrow(() => compile(`${Q} behaviour c() { assert none(q(n: text(length: 3))) assert none(q(t: nat)) }`))
   })
 
   test('mistakes in a pattern given to a bind', () => {
@@ -477,10 +502,11 @@ describe('inputs and match', () => {
     const b = (arg: string) => `${P} behaviour b(t: text) { assert none(p(n: ${arg})) }`
     assert.doesNotThrow(() => compile(HEADER + b('nat') + ` behaviour c() { assert none(p(n: 1 | nat(min: 2 + 3, max: 9))) }`))
     fails(b('nat(min: 5, max: 3)'), /`nat\(min: 5, max: 3\)` can never match/)
-    fails(b('nat(min: t)'), /`nat`: `min` is a whole number, got ""/)
+    fails(b('nat(min: t)'), /`nat`: `min` is a whole number, got `t`, which is text/)
     fails(b('nat(max: 1.5)'), /`nat`: `max` is a whole number, got 1.5/)
     fails(b('nat(size: 3)'), /`nat` has no `size`/)
-    fails(b('text'), /`n` is a nat, got text/)
+    assert.doesNotThrow(() => compile(b('text')))
+    fails(b('bool'), /`n` is a nat, got bool/)
     fails(`behaviour a(n: nat) {} behaviour b() { a(n: nat(max: 3)) }`, /a behaviour argument is one value, not a pattern/)
     fails(`${P} behaviour b() { for p(n: nat) in all(p()) {} }`, /each argument is a new name/)
   })
@@ -489,8 +515,7 @@ describe('inputs and match', () => {
     const P = `pattern p(n: 1 | 2, s: State.init | State.open, m: nat | "99+") is <any data-n={n} data-s={s} data-m={m} />`
     fails(`${P} behaviour b() { click p(n: "a") }`, /`n` is 1 \| 2, got "a"/)
     fails(`${P} behaviour b() { click p(s: "init") }`, /`s` is State\.init \| State\.open, got "init"/)
-    fails(`${P} behaviour b(t: text) { click p(n: t) }`, /`n` is 1 \| 2, got ""/)
-    assert.doesNotThrow(() => compile(HEADER + `${P} behaviour b(x: nat) { click p(m: x) click p(m: "99+") click p(n: x) click p(s: .open) }`))
+    assert.doesNotThrow(() => compile(HEADER + `${P} behaviour b(x: nat, t: text) { click p(n: t) click p(n: "1") click p(m: t) click p(m: x) click p(m: "99+") click p(n: x) click p(s: .open) }`))
     fails(`behaviour b(s: State.closed) {}`, /`State` has no case `closed`/)
     fails(`behaviour b(s: 1 | Sate) {}`, /unknown pattern `Sate`/)
     fails(`behaviour b(s: Sate.open) {}`, /unknown enum `Sate`/)
