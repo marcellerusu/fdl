@@ -22,8 +22,8 @@ pattern card(
 pattern column(status: Status) is
   <any role="list" data-status={status} />
 
-pattern card_in(title: text, column: Status) is
-  column(status: column) & <any>{card(title)}</any>
+pattern card_in(title: text, status: Status) is
+  column(status) & <any>{card(title)}</any>
 
 pattern input(name: Field) is
   <any role="textbox" data-field={name} />
@@ -40,7 +40,7 @@ pattern filter(assignee: text, active: bool) is
 invariant cards_are_in_their_column(title: text, status: Status)
   where some(card(title, status))
 {
-  assert some(card_in(title, column: status))
+  assert some(card_in(title, status))
 }
 
 invariant card_titles_are_unique(title: text)

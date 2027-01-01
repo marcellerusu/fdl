@@ -63,10 +63,14 @@ once it's approved.
    - **generate:** the pattern makes it, `desc` in `behaviour add_item(desc: text)`.
    - **open:** nowhere, you don't mention it, so any value will do: `cell()`. There's no `_`: leaving a bind out says it.
 
-   **Any bind can be given or read. Something has to settle it to one value, and it doesn't matter which part does.** In
-   `a: nat(min: b, max: 10), b: nat`, reading `b` settles the limit for `a`. If nothing settles it, as with `m` in
-   `a: nat(min: m)`, it's an error. Limits and `where`s are checked once everything on the element has been read, so the
-   order binds are written in never matters.
+   **Any bind can be given or read. It doesn't matter which part of a pattern settles its value.** In
+   `a: nat(min: b, max: 10), b: nat`, reading `b` settles the limit for `a`. If nothing settles it, it's open. Limits and
+   `where`s are checked once everything on the element has been read, so the order binds are written in never matters.
+
+   **A pattern matches if there's some value for each open bind that makes it fit**, and it's the same value everywhere that bind
+   is used. So leaving a bind out is the same as giving it its own pattern, and with `pattern AtMost(n: nat) is nat(max: n)`,
+   `AtMost()` is any nat. `cell` is the same as `cell()`. When what fits can't be worked out exactly, as with
+   `nat(min: n * 10, max: n * 10 + 1)`, leaving `n` out is an error that asks for a value.
 
    A name in a definition has to be one of its binds. Only `for` makes new names.
 
@@ -312,9 +316,10 @@ after each one.
 5. [x] **`&` between values**, and the error when nothing can ever match. A computed value that doesn't fit matches nothing.
 6. **Your own: `pattern HumanAge is nat(max: 120)`.**
    - [x] a name for a pattern about values, used wherever one goes
+   - [x] one name having one meaning: a variable can't share a pattern's. Rename in the tickets example
+   - [ ] what's left out is open, everywhere (question 2), and any pattern works with or without `()`: `cell` is `cell()`
    - [ ] with binds of its own: `pattern AtMost(n: nat) is nat(max: n)`
-   - [ ] `value`, and calling any pattern
-   - [ ] one name having one meaning: a variable can't share a pattern's. Renames in the sudoku and tickets examples
+   - [ ] `value`, and calling any pattern. Rename in the sudoku example
 7. [ ] **An attribute's braces take a pattern.** The same attribute on both sides of `&` with nothing that fits both is an
    error (question 6).
 8. [ ] **`where` on a pattern**, and patterns about values as conditions.

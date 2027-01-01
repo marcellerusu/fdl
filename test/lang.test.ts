@@ -102,7 +102,6 @@ describe('compile errors', () => {
     for (const mixed of [`<p>{x} left</p>`, `<p>{x}{y}</p>`, `<p>{x}{"a"}</p>`]) fails(b(mixed), /whole text of <p>, so it can't be mixed with other text/)
     fails(b(`<p>{x - 1}</p>`), /expected a pattern, a string or a variable in {...}, found "x"/)
     fails(b(`<p>{z}</p>`), /unknown name `z`/)
-    fails(`pattern x is <b /> ` + b(`<p>{x}</p>`), /could be the variable or the pattern `x`/)
   })
 
   test('one some(...) has to read every parameter that comes from the page', () =>
@@ -130,11 +129,23 @@ describe('compile errors', () => {
     assert.doesNotThrow(() => compile(`behaviour b() { assert some(<any in="x" where />) }`))
   })
 
-  test('a variable and a pattern can have the same name', () =>
-    assert.doesNotThrow(() =>
-      compile(`pattern mine is <any data-is-mine="true" />
-        behaviour b(mine: nat) where some(<any data-x={mine} />) { assert some(mine & <any data-x={mine} />) }`),
-    ))
+  test("a variable can't have the name of a pattern", () => {
+    const P = `pattern flag is <b /> pattern tile(x: nat) is <i data-x={x} /> pattern Digit is nat(max: 9)`
+    for (const name of ['flag', 'tile', 'Digit']) {
+      const taken = new RegExp(`\`${name}\` is a pattern, so a variable can't have its name`)
+      fails(`${P} behaviour b(${name}: nat) {}`, taken)
+      fails(`${P} invariant i(${name}: nat) where some(tile(x: ${name})) {}`, taken)
+      fails(`${P} pattern p(${name}: nat) is <p data-n={${name}} />`, taken)
+      fails(`${P} behaviour b() { ${name} := all(tile()) }`, taken)
+      fails(`${P} behaviour b() { for tile(x: ${name}) in all(tile()) {} }`, taken)
+      fails(`${P} behaviour b() { assert len(for tile(x: ${name}) in all(tile())) == 1 }`, taken)
+      fails(`${P} behaviour b() { assert some(for ${name} in 1..3) }`, taken)
+      // wherever the pattern is defined
+      fails(`behaviour b(${name}: nat) {} ${P}`, taken)
+    }
+    // the page's words are its own
+    assert.doesNotThrow(() => compile(`${P} behaviour b(x: nat) { assert none(<flag tile={x} />) }`))
+  })
 
   test('mistakes in what a literal contains', () => {
     fails(`pattern p is <a>{3}</a>`, /expected a pattern, a string or a variable in {...}, found "3"/)
@@ -286,8 +297,8 @@ describe('compile errors', () => {
   test('drag needs two patterns', () => {
     assert.doesNotThrow(() => compile(HEADER + `behaviour b() { drag cell() & <b /> to <p /> & <any id="a" /> }`))
     // `to` is only special here, so it can still be a name
-    assert.doesNotThrow(() => compile(`pattern to is <p /> pattern at(x: nat) is <any data-x={x} />
-      behaviour b(to: nat) where some(at(x: to)) { drag to to at(x: to) }`))
+    assert.doesNotThrow(() => compile(`pattern to is <p /> behaviour b() { drag to to to }`))
+    assert.doesNotThrow(() => compile(`pattern at(x: nat) is <any data-x={x} /> behaviour b(to: nat) where some(at(x: to)) { drag at(x: to) to at(x: to) }`))
     fails(`behaviour b() { drag <b /> }`, /expected "to", found "}"/)
     fails(`behaviour b() { drag <b /> <p /> }`, /expected "to", found "<"/)
     fails(`behaviour b() { drag <b /> to }`, /expected a value, found "}"/)
@@ -549,12 +560,6 @@ describe('inputs and match', () => {
     for (const body of ['flag | Digit', 'Digit & key()', '<b /> | Digit'])
       fails(`${P} pattern both is ${body}`, /`\|` and `&` join patterns about values, or patterns that match elements, not one of each/)
     fails(`${P} pattern Digit is 1`, /`Digit` is already defined/)
-    // a variable can't have its name
-    const taken = /`Digit` is a pattern, so a variable can't have its name/
-    fails(`${P} behaviour b(Digit: nat) {}`, taken)
-    fails(`${P} pattern p(Digit: nat) is <b />`, taken)
-    fails(`${P} behaviour b() { Digit := all(key()) }`, taken)
-    fails(`${P} behaviour b() { assert some(for Digit in 1..3) }`, taken)
   })
 
   test('mistakes in the length of a text', () => {

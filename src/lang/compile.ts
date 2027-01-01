@@ -243,7 +243,7 @@ class Compiler {
   }
 
   notTaken(variable: string, line: number) {
-    if (this.values.has(variable)) throw new FdlError(`\`${variable}\` is a pattern, so a variable can't have its name`, line)
+    if (this.values.has(variable) || this.patterns.has(variable)) throw new FdlError(`\`${variable}\` is a pattern, so a variable can't have its name`, line)
   }
 
   valuesNamed = (name: string): ValuePattern => this.named(name, this.values.get(name)!.line)
@@ -841,11 +841,8 @@ class Compiler {
       else if (c.kind === 'str') {
         if (!c.v) throw new FdlError(`text in a literal can't be empty`, c.line)
         texts.push({ $exact: c.v })
-      } else if (c.kind === 'id' && vars.has(c.id)) {
-        if (this.patterns.get(c.id)?.binds.length === 0)
-          throw new FdlError(`\`{${c.id}}\` could be the variable or the pattern \`${c.id}\`: rename one of them`, c.line)
-        texts.push({ $text: this.attr(vars.get(c.id)!, c.line) as Text['$text'] })
-      } else children.push(this.pattern(c, vars))
+      } else if (c.kind === 'id' && vars.has(c.id)) texts.push({ $text: this.attr(vars.get(c.id)!, c.line) as Text['$text'] })
+      else children.push(this.pattern(c, vars))
     if (texts.length > 1 && texts.some(isWhole))
       throw new FdlError(`a variable is the whole text of <${el.tag ?? 'any'}>, so it can't be mixed with other text`, el.line)
     const self: PNode = { tags: el.tag === null ? [] : [el.tag], attrs: [...attrs], texts, children: [] }
@@ -1239,6 +1236,7 @@ class Compiler {
     const labels: string[] = [] // the parameter each one reads
     const args = this.args(r.name, d.binds, r.args, r.line).map(({ p, a }) => {
       if (a.value.kind === 'any') return a
+      if (a.value.kind === 'id') this.notTaken(a.value.id, a.line)
       if (a.value.kind !== 'id' || isPattern(a.value))
         throw new FdlError(`after \`for\`, each argument is a new name or _ (filter in all(...) instead)`, a.line)
       const name = a.value.id

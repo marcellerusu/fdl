@@ -163,7 +163,6 @@ pattern user(age: HumanAge) is <any data-age={age} />
 - It can be made from others, in any order, but not from itself.
 - By convention the name is in `PascalCase`. Patterns that match elements are in `snake_case`.
 - **A pattern is about values or matches elements, never both:** `<b /> | 1` is an error, and so are `some(HumanAge)` and `x: cell`.
-- A variable can't have its name: a parameter, a snapshot, or a name after `for`.
 - It can't have parameters yet.
 
 ### Enums
@@ -262,8 +261,6 @@ doesn't have to be repeated in an attribute.
   `<li>milk <button>x</button></li>`. It needs an element of its own.
 - It can't be mixed with other text: `<p>{n} items left</p>` is an error. Neither can
   it be computed (`{n - 1}`).
-- If a variable and a pattern without parameters have the same name, `{name}` is an
-  error.
 
 #### Text in a field
 
@@ -851,9 +848,7 @@ invariant cells_are_unique(x: nat, y: nat)
 - **Reusing a name that's already in scope (shadowing) is an error.**
   `for cell(x, y) in all(...)` inside a behaviour that already has
   `x, y` has to rename them: `for cell(x: x1, y: y1) in all(...)`.
-  - This is only about variables. Patterns aren't values, so a variable and a
-    pattern can have the same name: which one is meant depends on whether a
-    value or a pattern goes there. In `<b>{name}</b>` either could, so there it's an error.
+- **A variable can't have the name of a pattern**, wherever the pattern is defined. So a name alone always means one thing.
 
 ### Reserved words
 
