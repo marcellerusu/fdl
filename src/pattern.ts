@@ -8,15 +8,17 @@
 //               a `$text` (a variable in the spec) is the whole text of the element itself
 //   - children: each must match some descendant (not necessarily a direct child)
 
-/** The type of a parameter (an enum carries its cases). */
+import type { ValuePattern } from './patterns/index.ts'
+
+/** How a bind's value is kept while a spec runs. Which values it can have is its pattern's to say. */
 export type Kind = 'nat' | 'bool' | 'text' | 'enum'
 
-/** `range`: a `nat` parameter typed `lo..=hi` only reads values in it. */
-export type Var = { $var: string; kind: Kind; cases?: string[]; range?: { lo: number; hi: number } }
+/** `enum`: the one its values are cases of. */
+export type Var = { $var: string; kind: Kind; pattern: ValuePattern; enum?: string }
 /** `lo..hi`, or `lo..=hi` when it's inclusive. */
 export type Range = { $range: { lo: number; hi: number; inclusive: boolean } }
 /** `_`: any value of the type, which must be present and valid, and isn't read back. */
-export type Any = { $any: Kind; cases?: string[] }
+export type Any = { $any: Kind; pattern: ValuePattern }
 /** The attribute is there, whatever its value. */
 export type Present = { $present: true }
 export type Value = string | number | Var | Range | Any | Present
@@ -27,6 +29,9 @@ export type Exact = { $exact: string }
 export type PNode = { tags: string[]; attrs: [string, Value][]; texts: (string | Exact | Text)[]; children: PNode[] }
 /** `p | q`: the alternatives. An element matches if it matches any of them. Most patterns have one. */
 export type Pattern = PNode[]
+
+/** A text that fits a bind's pattern, as the value it's kept as. */
+export const valueOf = (text: string, kind: Kind): string | number | boolean => (kind === 'nat' ? Number(text) : kind === 'bool' ? text === 'true' : text)
 
 export const isVar = (v: unknown): v is Var => typeof v === 'object' && v !== null && '$var' in v
 
@@ -54,7 +59,7 @@ const fmt = (v: Exclude<Value, Present>): string =>
   : '$any' in v ? '{_}'
   : `{${v.$range.lo}${v.$range.inclusive ? '..=' : '..'}${v.$range.hi}}`
 
-export const display = (p: Pattern): string => p.map(shape).join(' | ')
+export const display = (p: Pattern): string => p.map(shape).join(' | ') || 'nothing'
 
 function shapeOfText(t: PNode['texts'][number]): string {
   if (typeof t === 'string') return t

@@ -40,15 +40,14 @@ export type HtmlPattern = Pos & {
 /** Text written as it is: `<b>text</b>`. One space between words, and none at the ends. */
 export type TextNode = Pos & { kind: 'text_node'; text: string }
 
-/** A builtin type, or a reference to a user-defined one. */
-export type Type = `#${Builtin}` | (Pos & { kind: 'id'; id: string })
+/** The built-in patterns about values. They're reserved, but where a pattern goes they're names like any other. */
+const BUILTINS = ['nat', 'bool', 'text', 'rawstring']
 
-const BUILTINS = ['nat', 'bool', 'text', 'rawstring'] as const
-type Builtin = (typeof BUILTINS)[number]
-export const builtinName = (type: `#${Builtin}`) => type.slice(1) as Builtin
-
-/** `range`: the type was `lo..hi` or `lo..=hi`, a `nat` the runner tries each value of. Kept inclusive. */
-export type Param = Pos & { id: string; type: Type; range?: { lo: number; hi: number } }
+/**
+ * A bind in a definition, and the pattern its value matches: `age: nat`, `age: 1 | 2`.
+ * `range`: it was `lo..hi` or `lo..=hi`, a `nat` the runner tries each value of. Kept inclusive.
+ */
+export type Bind = Pos & { id: string; pattern: Expr; range?: { lo: number; hi: number } }
 
 /**
  * What `some`, `none` and `len` look at: a pattern, `for d in all(p) where cond` (the elements of `p` whose values
@@ -85,8 +84,8 @@ export type Stmt = Pos &
 export type Decl = Pos &
   (
     | { kind: 'enum_definition'; id: string; cases: string[] }
-    | { kind: 'pattern_definition'; id: string; binds: Param[]; body: Expr }
-    | { kind: 'behaviour_definition' | 'invariant_definition'; id: string; binds: Param[]; where: Cond[]; body: Stmt[] }
+    | { kind: 'pattern_definition'; id: string; binds: Bind[]; body: Expr }
+    | { kind: 'behaviour_definition' | 'invariant_definition'; id: string; binds: Bind[]; where: Cond[]; body: Stmt[] }
   )
 
 // Words with a meaning in the language, so nothing can be named after them. Tags and
@@ -105,7 +104,7 @@ export function parse(src: string): Decl[] {
 }
 
 /** One piece of syntax and nothing after it, for the tests to look at it on its own. */
-export function parseAs(what: 'type' | 'value' | 'pattern' | 'condition' | 'statement' | 'definition', src: string): Type | Expr | Cond | Stmt | Decl {
+export function parseAs(what: 'bind' | 'value' | 'pattern' | 'condition' | 'statement' | 'definition', src: string): Bind | Expr | Cond | Stmt | Decl {
   const p = parser(src)
   const out = p[what]()
   p.end()
@@ -165,7 +164,7 @@ function parser(src: string) {
     }
     if (maybe('pattern')) {
       const name = newName('a pattern name')
-      const ps = maybe('(') ? list(')', param) : []
+      const ps = maybe('(') ? list(')', bind) : []
       eat('is')
       return { kind: 'pattern_definition', id: name, binds: ps, body: patternOnly(expr), line }
     }
@@ -173,25 +172,35 @@ function parser(src: string) {
       const kind = toks[i++].v === 'behaviour' ? 'behaviour_definition' : 'invariant_definition'
       const name = newName(kind === 'behaviour_definition' ? 'a behaviour name' : 'an invariant name')
       eat('(')
-      const ps = list(')', param)
+      const ps = list(')', bind)
       const where = maybe('where') ? conds() : []
       return { kind, id: name, binds: ps, where, body: block(), line }
     }
     return err(`expected enum, pattern, behaviour or invariant, found ${show(t)}`)
   }
 
-  function type(): Type {
+  function bind(): Bind {
     const line = peek().line
-    const name = ident('a type')
-    const builtin = BUILTINS.find((b) => b === name)
-    return builtin ? `#${builtin}` : { kind: 'id', id: name, line }
+    const id = newName('a bind name')
+    eat(':')
+    if (peek().t === 'num' && (is('..', 1) || is('..=', 1))) return { id, pattern: { kind: 'id', id: 'nat', line }, range: bindRange(), line }
+    const first = bindPart()
+    if (!is('|')) return { id, pattern: first, line }
+    const parts = [first]
+    while (maybe('|')) parts.push(bindPart())
+    return { id, pattern: { kind: 'or', parts, line: first.line }, line }
   }
 
-  function param(): Param {
-    const line = peek().line
-    const name = newName('a parameter name')
-    eat(':')
-    if (peek().t !== 'num') return { id: name, type: type(), line }
+  // a value, or the name of a pattern
+  function bindPart(): Expr {
+    const t = peek()
+    const isName = t.t === 'ident' && (!KEYWORDS.has(t.v) || BUILTINS.includes(t.v))
+    if (isName && !is('.', 1)) return i++, { kind: 'id', id: t.v as string, line: t.line }
+    if (isName || t.t === 'num' || t.t === 'str' || is('true') || is('false')) return primary()
+    return err(`expected a pattern, found ${t.t === 'ident' ? `the reserved word \`${t.v}\`` : show(t)}`)
+  }
+
+  function bindRange() {
     const bound = () => {
       const t = peek()
       if (t.t !== 'num') err(`expected a number, found ${show(t)}`)
@@ -199,10 +208,9 @@ function parser(src: string) {
       return t.v as number
     }
     const lo = bound()
-    const op = maybe('..=') ?? maybe('..')
-    if (!op) err(`expected .. or ..= after ${lo}, e.g. ${name}: 1..=9`)
+    const inclusive = toks[i++].v === '..='
     const hi = bound()
-    return { id: name, type: '#nat', range: { lo, hi: op!.v === '..=' ? hi : hi - 1 }, line }
+    return { lo, hi: inclusive ? hi : hi - 1 }
   }
 
   function conds(): Cond[] {
@@ -556,7 +564,7 @@ function parser(src: string) {
 
   const atEnd = () => peek().t === 'eof'
   return {
-    type,
+    bind,
     value: expr,
     pattern: () => patternOnly(expr),
     condition: cond,

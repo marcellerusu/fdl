@@ -2,8 +2,8 @@ import fc from 'fast-check'
 import { condition } from './conditions.ts'
 import { check } from './invariant.ts'
 import { alone, call, pattern } from './patterns.ts'
+import { bind } from './binds.ts'
 import { p, syntax, word } from './syntax.ts'
-import { type } from './types.ts'
 import { escapes, id, string } from './values.ts'
 
 // ---- actions ----------------------------------------------------------------
@@ -78,9 +78,9 @@ export const behaviour = syntax({ name: word, body: statement }, ({ name, body }
 }))
 
 export const behaviourWhere = syntax(
-  { name: word, x: word, xType: type, y: word, yType: type, a: condition, b: condition, c: statement, d: statement },
-  ({ name, x, xType, y, yType, a, b, c, d }) => ({
-    in: p`behaviour ${name}(${x}: ${xType}, ${y}: ${yType},)
+  { name: word, x: bind, y: bind, a: condition, b: condition, c: statement, d: statement },
+  ({ name, x, y, a, b, c, d }) => ({
+    in: p`behaviour ${name}(${x}, ${y},)
       where ${a} and ${b}
     {
       ${c}
@@ -89,10 +89,7 @@ export const behaviourWhere = syntax(
     out: {
       kind: 'behaviour_definition',
       id: name,
-      binds: [
-        { id: x, type: xType.out },
-        { id: y, type: yType.out },
-      ],
+      binds: [x.out, y.out],
       where: [a.out, b.out],
       body: [c.out, d.out],
     },

@@ -88,10 +88,10 @@ behaviour toggle_flag(x: nat, y: nat, state: State)
 
 ## Types
 
-Values read from the page (attributes, or an element's [text](#variables-as-text)) are converted to the declared type (`"3"` → `3`). A
-value that doesn't convert doesn't match.
+What goes after a parameter's `:` is a pattern for its value. A value read from the page (an attribute, or an element's
+[text](#variables-as-text)) that doesn't fit it doesn't match.
 
-- `nat`: a non-negative integer. `"-1"`, `"1.5"` and `"abc"` all fail to convert.
+- `nat`: a non-negative integer, written the one way it can be. `"-1"`, `"1.5"`, `"3.0"`, `"007"` and `"abc"` don't match.
   Intentional, not `num`.
   - A number computed in the spec is checked **when the spec runs**:
     `cell(x: x - 1, y)` is fine until `x` is 0, and then the walk fails
@@ -107,6 +107,12 @@ value that doesn't convert doesn't match.
   - If the possible values are known, prefer an enum: its cases are checked.
   - `rawstring` is a `text` whose generated [inputs](#inputs) are random printable ASCII
     instead of words. It can find an app that doesn't escape its HTML.
+- **A value, which only matches itself, and several with `|`:** `1 | 2`, `"a" | "b"`, `true`, `State.init | State.open`. They
+  mix with each other and with the types above: `count: nat | "99+"`.
+  - A parameter with values of several kinds is a text in the spec: `count == "7"`, and `count + 1` is an error.
+  - As an [input](#inputs), the runner tries every value listed. With a `nat` or a `text` among them, it makes one up.
+  - A value that isn't one of them doesn't match: with `small(n: 1 | 2)`, `some(small(n: 3))` is false. Called with one,
+    a behaviour [can't happen](#calling-a-behaviour). A value of another kind, `small(n: "a")`, is an error.
 - A range of whole numbers, `1..=9` or `0..9`: a `nat` that is one of them. Only a
   behaviour's or an invariant's parameter can have one.
   - Read from the page, a value outside it doesn't convert.

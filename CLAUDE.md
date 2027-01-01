@@ -29,6 +29,12 @@ export const plus = syntax({ l: one, r: one }, ({ l, r }) => ({
   (`a & b | c`) is a fixed case, in `order`.
 - A mistake has its exact message and position. Only the parser's: the compiler's are in `test/lang.test.ts`.
 
+### What patterns mean: `test/patterns/`
+
+`test/patterns/` is the same for patterns about values (`nat`, `1 | 2`): each case has a pattern, texts that fit it and texts
+that don't. They're examples, so put the traps in `doesNotMatch`. `test/patterns.test.ts` also has laws, which hold for any
+pattern. The implementation is in `src/patterns/`, and the order of work is the same: cases first, and see them fail.
+
 ### The AST
 
 - It says what was written. What a name refers to is for `src/lang/compile.ts` to find out.

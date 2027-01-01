@@ -1,8 +1,8 @@
 import fc from 'fast-check'
 import { condition } from './conditions.ts'
 import { alone, call, pattern } from './patterns.ts'
+import { bind } from './binds.ts'
 import { p, syntax, word } from './syntax.ts'
-import { type } from './types.ts'
 
 // ---- statements that only check ---------------------------------------------
 
@@ -90,9 +90,9 @@ export const invariant = syntax({ name: word, body: check }, ({ name, body }) =>
 }))
 
 export const invariantWhere = syntax(
-  { name: word, x: word, xType: type, y: word, yType: type, a: condition, b: condition, c: check, d: check },
-  ({ name, x, xType, y, yType, a, b, c, d }) => ({
-    in: p`invariant ${name}(${x}: ${xType}, ${y}: ${yType},)
+  { name: word, x: bind, y: bind, a: condition, b: condition, c: check, d: check },
+  ({ name, x, y, a, b, c, d }) => ({
+    in: p`invariant ${name}(${x}, ${y},)
       where ${a} and ${b}
     {
       ${c}
@@ -101,10 +101,7 @@ export const invariantWhere = syntax(
     out: {
       kind: 'invariant_definition',
       id: name,
-      binds: [
-        { id: x, type: xType.out },
-        { id: y, type: yType.out },
-      ],
+      binds: [x.out, y.out],
       where: [a.out, b.out],
       body: [c.out, d.out],
     },

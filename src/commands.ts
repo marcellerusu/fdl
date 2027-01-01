@@ -1,7 +1,7 @@
 // What a spec compiles to: plain data, with nothing about how it's run.
 
-import fc from 'fast-check'
-import type { Pattern } from './pattern.ts'
+import { valueOf, type Kind, type Pattern } from './pattern.ts'
+import type { ValuePattern } from './patterns/index.ts'
 
 export type Where = { file: string; line: number; code: string }
 
@@ -94,25 +94,12 @@ export const isKey = (name: string): name is Key => Object.hasOwn(KEYS, name)
 
 // ---- behaviours -------------------------------------------------------------
 
-/** The values a run can get for a parameter that isn't read from the page. */
-export const GENERATORS = {
-  nat: fc.nat(),
-  bool: fc.boolean(),
-  // both are text as a page shows it, or it couldn't be found again: not empty, and no spaces to drop.
-  // words, so a failure is easy to read
-  text: fc.lorem(),
-  // any characters. longer than fast-check's default, which rarely finds an app that doesn't escape its HTML
-  rawstring: fc
-    .string({ minLength: 1, size: 'medium' })
-    .map((s) => s.replace(/\s+/g, ' ').trim())
-    .filter((s) => s !== ''),
-}
+/** An input that gets a random value from its pattern. `kind`: what the value is kept as. */
+export type Generated = { name: string; kind: Kind; pattern: ValuePattern }
 
-export type Generated = { name: string; type: keyof typeof GENERATORS }
-
-/** Random values for `params`, from `random`, so a seed repeats them. */
-export const generate = (params: Generated[], random: () => number): Values =>
-  Object.fromEntries(params.map(({ name, type }) => [name, fc.sample<unknown>(GENERATORS[type], { seed: Math.floor(random() * 2 ** 32) | 0, numRuns: 1 })[0]]))
+/** Random values for `binds`, from `random`, so a seed repeats them. */
+export const generate = (binds: Generated[], random: () => number): Values =>
+  Object.fromEntries(binds.map(({ name, kind, pattern }) => [name, valueOf(pattern.generate(Math.floor(random() * 2 ** 32) | 0), kind)]))
 
 export type Behaviour = {
   kind: 'behaviour'
@@ -129,8 +116,8 @@ export type Behaviour = {
   cases: Record<string, string>[]
   /** its other inputs: each run gets a random value for them */
   generated: Generated[]
-  /** its inputs typed as a range: each value is a candidate, crossed with those from the page */
-  enumerated: { name: string; values: number[] }[]
+  /** its inputs with listed values, `1 | 2` or a range: each value is a candidate, crossed with those from the page */
+  enumerated: { name: string; values: unknown[] }[]
   /** `node` with its variables filled in */
   apply(c: Values): Pattern
   /**

@@ -5,8 +5,9 @@ import { describe, test } from 'node:test'
 import vm from 'node:vm'
 import fc from 'fast-check'
 import { FdlSyntaxError } from '../src/lang/lexer.ts'
-import { parseAs, type Cond, type Decl, type Expr, type Len, type Matches, type Source, type Stmt, type TextNode, type Type } from '../src/lang/parser.ts'
+import { parseAs, type Cond, type Decl, type Expr, type Len, type Matches, type Source, type Stmt, type TextNode } from '../src/lang/parser.ts'
 import * as behaviour from './syntax/behaviour.ts'
+import * as binds from './syntax/binds.ts'
 import * as conditions from './syntax/conditions.ts'
 import * as invariant from './syntax/invariant.ts'
 import * as patterns from './syntax/patterns.ts'
@@ -37,8 +38,6 @@ const fails = (what: What, mistakes: Record<string, string>) => {
   for (const [src, message] of Object.entries(mistakes)) test(`mistake: ${src}`, () => assert.throws(() => parseAs(what, src), { message }))
 }
 
-describe('types', () => parses('type', { builtin: types.builtin, userDefined: types.userDefined }))
-
 describe('enum definitions', () => {
   parses('definition', { enumDefinition: types.enumDefinition, enumTrailingComma: types.enumTrailingComma })
   fails('definition', types.mistakes)
@@ -51,6 +50,12 @@ describe('values', () => {
   parses('value', { plus, minus, times, negative, pair, triple, parens, parensInside })
   for (const [name, pair] of Object.entries(values.order)) test(`${name}: ${pair.in}`, () => same('value', pair))
   fails('value', values.mistakes)
+})
+
+describe('binds', () => {
+  const { builtin, named, oneValue, orValues, orBuiltin } = binds
+  parses('bind', { builtin, named, oneValue, orValues, orBuiltin })
+  fails('bind', binds.mistakes)
 })
 
 describe('literals', () => {
@@ -108,11 +113,11 @@ describe('behaviours', () => {
 
 // ---- over everything --------------------------------------------------------
 
-type Kind = Extract<Type | Expr | TextNode | Source | Matches | Len | Cond | Stmt | Decl, { kind: string }>['kind']
+type Kind = Extract<Expr | TextNode | Source | Matches | Len | Cond | Stmt | Decl, { kind: string }>['kind']
 
 // Every kind of node. A new one has to be added here to typecheck, and then it needs a case.
 const KINDS: Record<Kind, 'has a case' | 'no case'> = {
-  // types and names
+  // names
   id: 'has a case',
   // values
   num: 'has a case',

@@ -156,7 +156,7 @@ class Run {
 
   /** Every choice of `b`'s values that are chosen from a list: each candidate on the page, with each enum case, range number and bool. */
   *listed(b: Behaviour): Generator<Values> {
-    const lists = [...b.enumerated, ...b.generated.filter((g) => g.type === 'bool').map((g) => ({ name: g.name, values: [true, false] }))]
+    const lists = [...b.enumerated, ...b.generated.filter((g) => g.kind === 'bool').map((g) => ({ name: g.name, values: [true, false] }))]
     const choices = lists.reduce<Values[]>((all, { name, values }) => all.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])
     for (const found of findAll(this.app.doc, b.node)) for (const inputs of b.cases) for (const choice of choices) yield { ...found, ...inputs, ...choice }
   }
@@ -368,7 +368,7 @@ export function paramsOf(b: Behaviour): { name: string; kind: ParamKind }[] {
     if (b.enumerated.some((e) => e.name === name)) return { name, kind: 'range' }
     const g = b.generated.find((g) => g.name === name)
     if (!g) return { name, kind: 'page' }
-    return { name, kind: g.type === 'bool' ? 'bool' : g.type === 'nat' ? 'nat' : 'text' }
+    return { name, kind: g.kind }
   })
 }
 /** Every choice of pattern `p`'s inputs from a list: its enums' cases, `true` or `false`. */

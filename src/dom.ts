@@ -1,7 +1,7 @@
 // Reads the page: which elements match a pattern, and with which values.
 
 import type { Values } from './commands.ts'
-import { isWhole, readsOf, type Kind, type Pattern, type PNode, type Value } from './pattern.ts'
+import { isWhole, readsOf, valueOf, type Pattern, type PNode, type Value } from './pattern.ts'
 
 const asItIs = (s: string) => s
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -133,30 +133,19 @@ function fits(actual: string, value: Value, values: Values, isText = false): boo
   if (typeof value === 'string') return (isText ? squash(value) : value) === actual
   if (typeof value === 'number') return number(actual) === value
   if ('$present' in value) return true
-  if ('$any' in value) return convert(actual, value.$any, value.cases) !== undefined
+  if ('$any' in value) return value.pattern.matches(actual)
   if ('$range' in value) {
     const { lo, hi, inclusive } = value.$range
     const n = number(actual)
     return n !== undefined && n >= lo && (inclusive ? n <= hi : n < hi)
   }
-  const v = convert(actual, value.kind, value.cases)
-  if (v === undefined || (value.range && !inRange(v as number, value.range))) return false
+  if (!value.pattern.matches(actual)) return false
+  const v = valueOf(actual, value.kind)
   const known = (values[value.$var] ??= v)
   return (isText && typeof known === 'string' ? squash(known) : known) === v
 }
 
-const inRange = (n: number, { lo, hi }: { lo: number; hi: number }) => n >= lo && n <= hi
-
 const number = (s: string) => (/^-?\d+(\.\d+)?$/.test(s) ? Number(s) : undefined)
-
-// a string from the page as a value of the type, or undefined when it isn't one
-function convert(s: string, kind: Kind, cases?: string[]): unknown {
-  if (kind === 'text') return s
-  if (kind === 'bool') return { true: true, false: false }[s]
-  if (kind === 'enum') return cases!.includes(s) ? s : undefined
-  const n = number(s)
-  return n !== undefined && Number.isInteger(n) && n >= 0 ? n : undefined
-}
 
 // whether `text` is the whole text of `el`, or of an element or a piece of text inside it. `clean`: what to do
 // with the page's spaces first

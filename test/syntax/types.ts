@@ -1,20 +1,6 @@
 import fc from 'fast-check'
 import { p, syntax, word } from './syntax.ts'
 
-// ---- types ------------------------------------------------------------------
-
-export const builtin = syntax({ name: fc.constantFrom('nat', 'bool', 'text', 'rawstring') }, ({ name }) => ({
-  in: name,
-  out: `#${name}`,
-}))
-
-export const userDefined = syntax({ name: word }, ({ name }) => ({
-  in: name,
-  out: { kind: 'id', id: name },
-}))
-
-export const type = fc.oneof(builtin, userDefined)
-
 // ---- definitions ------------------------------------------------------------
 
 const cases = fc.array(word, { minLength: 1, maxLength: 4 })

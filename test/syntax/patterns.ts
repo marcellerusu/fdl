@@ -1,6 +1,6 @@
 import fc from 'fast-check'
+import { bind } from './binds.ts'
 import { p, syntax, word } from './syntax.ts'
-import { type } from './types.ts'
 import { chars, id, value } from './values.ts'
 
 // ---- literals ---------------------------------------------------------------
@@ -235,9 +235,9 @@ export const order = {
 
 // ---- definitions ------------------------------------------------------------
 
-export const definition = syntax({ name: word, arg: word, type, body: pattern }, ({ name, arg, type, body }) => ({
-  in: p`pattern ${name}(${arg}: ${type}) is ${body}`,
-  out: { kind: 'pattern_definition', id: name, binds: [{ id: arg, type: type.out }], body: body.out },
+export const definition = syntax({ name: word, bind, body: pattern }, ({ name, bind, body }) => ({
+  in: p`pattern ${name}(${bind}) is ${body}`,
+  out: { kind: 'pattern_definition', id: name, binds: [bind.out], body: body.out },
 }))
 
 export const definitionConstant = syntax({ name: word, body: pattern }, ({ name, body }) => ({
@@ -250,15 +250,12 @@ export const definitionEmpty = syntax({ name: word, body: pattern }, ({ name, bo
   out: { kind: 'pattern_definition', id: name, binds: [], body: body.out },
 }))
 
-export const definitionSeveral = syntax({ name: word, x: word, xType: type, y: word, yType: type, body: pattern }, ({ name, x, xType, y, yType, body }) => ({
-  in: p`pattern ${name}(${x}: ${xType}, ${y}: ${yType},) is ${body}`,
+export const definitionSeveral = syntax({ name: word, a: bind, b: bind, body: pattern }, ({ name, a, b, body }) => ({
+  in: p`pattern ${name}(${a}, ${b},) is ${body}`,
   out: {
     kind: 'pattern_definition',
     id: name,
-    binds: [
-      { id: x, type: xType.out },
-      { id: y, type: yType.out },
-    ],
+    binds: [a.out, b.out],
     body: body.out,
   },
 }))
@@ -328,7 +325,7 @@ export const mistakes = {
   'pattern (name: text) is <any>{name}</any>': '1:9: expected a pattern name, found "("',
   'pattern is(name: text) is <any>{name}</any>': "1:9: `is` is a reserved word: it can't be used as a name",
   'pattern user(name) is <any>{name}</any>': '1:18: expected ":", found ")"',
-  'pattern user(name: ) is <any>{name}</any>': '1:20: expected a type, found ")"',
+  'pattern user(name: ) is <any>{name}</any>': '1:20: expected a pattern, found ")"',
   'pattern user(name: text) <any>{name}</any>': '1:26: expected "is", found "<"',
   'pattern user(name: text) is': '1:28: expected a value, found end of file',
   'pattern user(name: text) is <any>{name}': '1:29: <any> is never closed',

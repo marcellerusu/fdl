@@ -210,7 +210,7 @@ describe('patterns', () => {
 
 describe('reading values', () => {
   test('are typed, distinct, and left out when not valid', async () => {
-    assert.deepEqual(await reads(['3.0', '4', '4', '-1', '1.5', 'x', ''].map((x) => `<b data-x="${x}"></b>`).join(''), 'x: nat', '<b data-x={x} />'), [{ x: 3 }, { x: 4 }])
+    assert.deepEqual(await reads(['3.0', '4', '4', '-1', '1.5', 'x', ''].map((x) => `<b data-x="${x}"></b>`).join(''), 'x: nat', '<b data-x={x} />'), [{ x: 4 }])
     assert.deepEqual(await reads(`<p data-v=" A 1"></p><p data-v=""></p><p></p>`, 'v: text', '<p data-v={v} />'), [{ v: ' A 1' }, { v: '' }])
     assert.deepEqual(await reads(`<p data-v="true"></p><p data-v="yes"></p>`, 'v: bool', '<p data-v={v} />'), [{ v: true }])
     assert.deepEqual(await reads(`<p data-v="open"></p><p data-v="shut"></p>`, 'v: State', '<p data-v={v} />'), [{ v: 'open' }])
@@ -226,7 +226,7 @@ describe('reading values', () => {
 
   test('from text: the whole text of the element, spaces squashed, never empty', async () => {
     assert.deepEqual(await reads(`<p> buy \n <b>oat</b>  milk </p><p> </p>`, 't: text', '<p>{t}</p>'), [{ t: 'buy oat milk' }])
-    assert.deepEqual(await reads(`<p>3</p><p> 04 </p><p>x</p><p>-1</p>`, 'n: nat', '<p>{n}</p>'), [{ n: 3 }, { n: 4 }])
+    assert.deepEqual(await reads(`<p>3</p><p> 04 </p><p>x</p><p>-1</p>`, 'n: nat', '<p>{n}</p>'), [{ n: 3 }])
   })
 
   test(`a field's text is what's in it, which can be nothing`, async () => {
@@ -404,6 +404,26 @@ describe('behaviours', () => {
     const { x, i, s, n, on } = results[1].failures[0].steps[0].values
     assert.deepEqual([x, i, typeof s, typeof n, typeof on], [7, 'b', 'string', 'number', 'boolean'])
     assert.ok(new Set(results[1].failures.map((f) => f.steps[0].values.s)).size > 10)
+  })
+
+  test('values listed after a colon: only those are read, in a pattern and in what calls it', async () => {
+    const page = ['1', '2', '3', 'x', '99+', ''].map((n) => `<b data-n="${n}"></b>`).join('')
+    const P = `pattern small(n: 1 | 2) is <b data-n={n} />`
+    assert.deepEqual(await reads(page, 'n: 1 | 3', '<b data-n={n} />'), [{ n: 1 }, { n: 3 }])
+    assert.deepEqual(await reads(page, 'n: nat | "99+"', '<b data-n={n} />'), [{ n: '1' }, { n: '2' }, { n: '3' }, { n: '99+' }])
+    await expect('pass', page, `${P} behaviour b() { assert len(small()) == 2 and some(small(n: 2)) and none(small(n: 3)) and len(small(n: 2 | 3)) == 1 }`)
+    // 3 is on the page, but it isn't small
+    await expect('pass', page, `${P} behaviour b(n: nat) where some(small(n)) { assert n != 3 }`, 30)
+    await expect('pass', page, `${P} behaviour b() { for small(n: m) in all(small()) { assert m != 3 } }`)
+  })
+
+  test('values listed after a colon are tried as an input, and a call with another is a step that cannot happen', async () => {
+    const page = `<p data-v="1"></p>`
+    await expect('pass', page, `behaviour b(d: 1 | 2) where none(<p data-v={d} />) { assert d == 2 }`)
+    await expect('pass', '', `behaviour b(d: nat | "99+") { assert d != "-1" }`)
+    const D = `behaviour d(v: 1 | 2) { assert v != 0 }`
+    await expect('pass', page, `${D} behaviour b(x: nat) where some(<p data-v={x} />) { d(v: x + 1) }`)
+    await expect('never', page, `${D} behaviour b(x: nat) where some(<p data-v={x} />) { d(v: x + 2) }`)
   })
 
   test('a range input tries every value in it, and the where picks', async () => {

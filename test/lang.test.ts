@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
+import type { Generated } from '../src/commands.ts'
 import { compile } from '../src/lang/compile.ts'
 
 const HEADER = `
@@ -13,6 +14,9 @@ pattern around(x: nat, y: nat, state: State, mine: bool) is
 `
 
 const fails = (body: string, message: RegExp) => assert.throws(() => compile(HEADER + body), message)
+
+/** An input that's generated, as it's declared. */
+const written = ({ name, pattern }: Generated) => `${name}: ${pattern.src}`
 
 describe('compile errors', () => {
   test('arguments have no positions: each is labelled, or a variable named after its parameter', () => {
@@ -29,8 +33,10 @@ describe('compile errors', () => {
     const m = compile(HEADER + `
       behaviour b(x: nat, y: nat) where some(cell(state: .open, y, x)) {}
       behaviour c(x: nat, y: nat) where some(cell(x, y, state: _, mine: _)) {}`)
-    assert.deepEqual(m.b.node, compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y, state: .open)) {}`).b.node)
-    assert.deepEqual(m.c.node, compile(HEADER + `behaviour c(x: nat, y: nat) where some(cell(x, y)) {}`).c.node)
+    // as JSON: a pattern in it is its source
+    const same = (a: unknown, b: unknown) => assert.equal(JSON.stringify(a), JSON.stringify(b))
+    same(m.b.node, compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y, state: .open)) {}`).b.node)
+    same(m.c.node, compile(HEADER + `behaviour c(x: nat, y: nat) where some(cell(x, y)) {}`).c.node)
   })
 
   test('a call to a behaviour gives every parameter a value', () => {
@@ -51,7 +57,7 @@ describe('compile errors', () => {
   test('unknown names', () => {
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y)) { click cell(x: z, y) }`, /unknown name `z`/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y)) { nope(x, y) }`, /unknown behaviour `nope`/)
-    fails(`behaviour b(x: num) where some(cell(x, x)) {}`, /unknown type `num`/)
+    fails(`behaviour b(x: num) where some(cell(x, x)) {}`, /unknown pattern `num`/)
   })
 
   test('.case needs a known enum type', () => {
@@ -160,7 +166,7 @@ describe('compile errors', () => {
     fails(`behaviour b() { assert some(for cell(x: a | c) in all(cell())) }`, /each argument is a new name or _/)
     fails(`behaviour c(x: nat) {} behaviour b() { c(x: 1 | 2) }`, /a behaviour argument is one value, not several/)
     // read only when every alternative reads it, as with p | q
-    assert.deepEqual(compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x: x | y)) {}`).b.generated, [{ name: 'x', type: 'nat' }, { name: 'y', type: 'nat' }])
+    assert.deepEqual(compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x: x | y)) {}`).b.generated.map(written), ['x: nat', 'y: nat'])
     fails(`invariant i(x: nat, y: nat) where some(cell(x: x | y)) {}`, /takes every parameter \(x, y\)/)
   })
 
@@ -179,7 +185,7 @@ describe('compile errors', () => {
     // an action's target can't be one, so a for after it is the next statement
     assert.doesNotThrow(() => compile(HEADER + `behaviour b() { click cell(x: 1) for cell(x: x1) in all(cell()) {} hover cell(x: 2) }`))
     // values aren't read back through one: x isn't read from the page, so it's an input
-    assert.deepEqual(compile(HEADER + `behaviour b(x: nat) where some(cell(x) for cell(y: y1) in all(cell())) {}`).b.generated, [{ name: 'x', type: 'nat' }])
+    assert.deepEqual(compile(HEADER + `behaviour b(x: nat) where some(cell(x) for cell(y: y1) in all(cell())) {}`).b.generated.map(written), ['x: nat'])
   })
 
   test('a pattern calls itself only as the whole result of a comprehension, with names for arguments', () => {
@@ -215,7 +221,7 @@ describe('compile errors', () => {
 
   test('a value is read through | only if every alternative reads it', () => {
     const P = `pattern either(x: nat, y: nat) is <a data-x={x} data-y={y} /> | <b data-x={x} />`
-    assert.deepEqual(compile(`${P} behaviour b(x: nat, y: nat) where some(either(x, y)) {}`).b.generated, [{ name: 'y', type: 'nat' }])
+    assert.deepEqual(compile(`${P} behaviour b(x: nat, y: nat) where some(either(x, y)) {}`).b.generated.map(written), ['y: nat'])
     fails(`${P} invariant i(x: nat, y: nat) where some(either(x, y)) {}`, /takes every parameter \(x, y\)/)
     fails(`${P} behaviour b() { assert some(for either(x: a, y: c) in all(either())) }`, /doesn't read `c` in every alternative/)
     assert.doesNotThrow(() => compile(`${P} behaviour b() { assert some(for either(x: a) in all(either())) }`))
@@ -394,7 +400,7 @@ describe('inputs and match', () => {
     const m = compile(HEADER + IN + `
       behaviour mix(x: nat, y: nat, on: bool, input: Input, words: text, raw: rawstring, n: nat) ${W} and none(cell(x: n, y)) {}
       behaviour read(x: nat, y: nat) ${W} {}`)
-    assert.deepEqual(m.mix.generated, [{ name: 'on', type: 'bool' }, { name: 'words', type: 'text' }, { name: 'raw', type: 'rawstring' }, { name: 'n', type: 'nat' }])
+    assert.deepEqual(m.mix.generated.map(written), ['on: bool', 'words: text', 'raw: rawstring', 'n: nat'])
     assert.deepEqual(m.mix.cases, [{ input: 'mouse' }, { input: 'key' }])
     assert.deepEqual(m.read.generated, [])
   })
@@ -408,11 +414,28 @@ describe('inputs and match', () => {
     assert.deepEqual(m.read.enumerated, [])
   })
 
+  test('values listed after a colon are an input with every one of them, and with no end to them they are generated', () => {
+    const m = compile(HEADER + `behaviour b(a: 1 | 2, b: "x" | "y", c: true | "mixed", d: nat | "99+", e: State.init | State.open) {}`)
+    assert.deepEqual(m.b.enumerated, [{ name: 'a', values: [1, 2] }, { name: 'b', values: ['x', 'y'] }, { name: 'c', values: ['true', 'mixed'] }])
+    assert.deepEqual(m.b.generated.map(written), ['d: nat | "99+"'])
+    assert.deepEqual(m.b.cases, [{ e: 'init' }, { e: 'open' }])
+  })
+
+  test('mistakes in values listed after a colon', () => {
+    const P = `pattern p(n: 1 | 2, s: State.init | State.open, m: nat | "99+") is <any data-n={n} data-s={s} data-m={m} />`
+    fails(`${P} behaviour b() { click p(n: "a") }`, /`n` is 1 \| 2, got "a"/)
+    fails(`${P} behaviour b() { click p(s: "init") }`, /`s` is State\.init \| State\.open, got "init"/)
+    fails(`${P} behaviour b(t: text) { click p(n: t) }`, /`n` is 1 \| 2, got ""/)
+    assert.doesNotThrow(() => compile(HEADER + `${P} behaviour b(x: nat) { click p(m: x) click p(m: "99+") click p(n: x) click p(s: .open) }`))
+    fails(`behaviour b(s: State.closed) {}`, /`State` has no case `closed`/)
+    fails(`behaviour b(s: 1 | Sate) {}`, /unknown pattern `Sate`/)
+    fails(`behaviour b(s: Sate.open) {}`, /unknown enum `Sate`/)
+  })
+
   test('mistakes in range types', () => {
     fails(`behaviour b(d: 3..3) {}`, /the range is empty/)
     fails(`behaviour b(d: 4..=1) {}`, /the range is empty/)
     fails(`behaviour b(d: 1.5..=3) {}`, /whole numbers/)
-    fails(`behaviour b(d: 1) {}`, /expected \.\. or \.\.= after 1/)
     fails(`behaviour b(d: 1..=x) {}`, /expected a number, found "x"/)
     fails(`pattern p(d: 1..=9) is <any data-d={d} />`, /a pattern's parameter can't be a range/)
     fails(`invariant i(d: 1..=9) {}`, /takes every parameter \(d\)/)
