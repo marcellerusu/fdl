@@ -18,6 +18,9 @@
     return make('div', { className: `comment ${by}` }, make('header', {}, make('b', { textContent: by }), ' ', when, ' ', remove), make('p', { textContent: text }))
   }
 
+  /** Deletes the whole thread. */
+  const resolve = (id) => make('button', { className: 'resolve', textContent: 'resolve', onclick: () => send('DELETE', { id }).catch((e) => alert(e.message)) })
+
   const threads = new Map()
   for (const el of document.querySelectorAll('[data-case]')) {
     const id = el.dataset.case
@@ -28,7 +31,16 @@
     const draft = `draft: ${id}`
     text.value = sessionStorage.getItem(draft) ?? ''
     text.oninput = () => (text.value ? sessionStorage.setItem(draft, text.value) : sessionStorage.removeItem(draft))
-    const form = make('form', { hidden: !text.value }, text, make('button', { textContent: 'save' }), error)
+    const form = make('form', {}, text, make('button', { textContent: 'save' }), error)
+    // under the last comment, where the form opens, so there's no need to go back up to the case
+    const reply = make('button', { className: 'reply', textContent: 'reply', onclick: () => (write(true), text.focus()) })
+    const actions = make('div', { className: 'actions' }, reply, resolve(id))
+    const write = (open) => {
+      form.hidden = !open
+      reply.hidden = open
+      actions.hidden = !thread.childElementCount
+    }
+    write(!!text.value)
     form.onsubmit = async (e) => {
       e.preventDefault()
       if (!text.value.trim()) return
@@ -36,28 +48,42 @@
         await send('POST', { id, text: text.value.trim() })
         text.value = error.textContent = ''
         sessionStorage.removeItem(draft)
-        form.hidden = true
+        write(false)
       } catch (e) {
         error.textContent = `not saved: ${e.message}`
       }
     }
     text.onkeydown = (e) => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit()
-      if (e.key === 'Escape') form.hidden = true
+      if (e.key === 'Escape') write(false)
     }
-    const open = make('button', { className: 'open', textContent: 'comment', onclick: () => ((form.hidden = !form.hidden), form.hidden || text.focus()) })
-    threads.set(id, { thread, focus: () => text.focus(), add: () => (el.querySelector('h4').append(open), el.append(thread, form)) })
+    const open = make('button', { className: 'open', textContent: 'comment', onclick: () => (write(form.hidden), form.hidden || text.focus()) })
+    threads.set(id, { thread, shown: () => write(!form.hidden), focus: () => text.focus(), add: () => (el.querySelector('h4').append(open), el.append(thread, form, actions)) })
   }
 
   // on a case that was renamed or removed: still shown, on top of the page it was on, or of its folder's when that's gone too
   const gone = make('section', { className: 'gone' })
   const { of } = document.querySelector('main').dataset
   const elsewhere = [...document.querySelectorAll('main [data-file]')].map((el) => el.dataset.file)
+  // how many there are, in the links to the other folders and to this one's files
+  const counts = [...document.querySelectorAll('nav [data-folder]:not([aria-current]), nav [data-file]')].map((el) => {
+    const count = make('span', { className: 'count' })
+    el.append(count)
+    return { start: el.dataset.folder ?? el.dataset.file, count }
+  })
 
   const show = (comments) => {
-    for (const [id, { thread }] of threads) thread.replaceChildren(...(comments[id] ?? []).map((c) => comment(id, c)))
+    for (const [id, { thread, shown }] of threads) {
+      thread.replaceChildren(...(comments[id] ?? []).map((c) => comment(id, c)))
+      shown()
+    }
+    for (const { start, count } of counts) {
+      const n = Object.entries(comments).flatMap(([id, its]) => (id.startsWith(start) ? its : [])).length
+      count.textContent = n ? ` ${n}` : ''
+      count.title = n ? `${n} comment${n === 1 ? '' : 's'}` : ''
+    }
     const lost = Object.entries(comments).filter(([id]) => of && id.startsWith(of) && !threads.has(id) && !elsewhere.some((file) => id.startsWith(file)))
-    gone.replaceChildren(...lost.flatMap(([id, its]) => [make('h4', { textContent: `${id} (gone)` }), ...its.map((c) => comment(id, c))]))
+    gone.replaceChildren(...lost.flatMap(([id, its]) => [make('h4', { textContent: `${id} (gone)` }), ...its.map((c) => comment(id, c)), make('div', { className: 'actions' }, resolve(id))]))
   }
 
   // the page is loaded again when its source changes, and only the comments when they do
@@ -72,10 +98,13 @@
         location.reload()
       }
       version = data
+      dispatchEvent(new Event('changes'))
       // they can have changed while it was away
       send().catch(() => {})
     })
     changes.addEventListener('comments', () => send().catch(() => {}))
+    // for changes.js: one connection for both, since a browser only has a few
+    changes.addEventListener('changes', () => dispatchEvent(new Event('changes')))
     changes.onerror = () => {
       changes.close()
       setTimeout(follow, 300)

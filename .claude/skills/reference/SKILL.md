@@ -1,6 +1,6 @@
 ---
 name: reference
-description: Show the reference made from `spec/` on http://localhost:4004, and watch the user's comments on its cases, acting on each one and replying as it comes in. Use when asked to start, open or serve the reference, or to watch, look at or answer its comments (`spec/comments.json`).
+description: Show the reference made from `spec/` on http://localhost:4004, and watch the user's comments on its cases, acting on each one and replying as it comes in. It also shows which cases changed since the last commit, for the user to approve or reject. Use when asked to start, open or serve the reference, to watch, look at or answer its comments (`spec/comments.json`), or to see what's waiting for approval.
 ---
 
 ## Start
@@ -35,6 +35,24 @@ The watcher prints each comment of the user's that has no reply from claude afte
    Always reply with this, not by editing the file: the user can be commenting at the same time.
 
 Take several comments one at a time, oldest first, and reply to each when it's done. Never delete a comment. If a case is renamed, rename its id in `spec/comments.json` too. Don't commit unless asked.
+
+## Changes, which the user approves or rejects
+
+http://localhost:4004/changes.html has each case that isn't as in the last commit, before and after, and the nav of every page has how many are waiting. It finds them by itself: there's nothing to add when you change a case. Code is only listed, since the cases say what it has to do.
+
+- **Only the user approves.** Never write to `spec/reviews.json`, or send anything to `/review`.
+- A rejection comes in as a comment that starts with `Rejected:`, with the reason. Fix the case, or put it back as it was, along with the code and the other cases that go with it. Then reply as to any comment. If the reason leaves it open, ask.
+- An approval is of one version. If you change an approved case again, it's waiting again, so say so in the reply.
+- Changes that no case shows can't be approved there. If you change what the language does and nothing new is waiting, a case is missing: add it.
+- After a change, tell the user how many are waiting, with the link.
+
+A commit accepts everything and empties the list. So when asked to commit, first run
+
+```sh
+node .claude/skills/reference/waiting.mjs
+```
+
+and if it lists anything, say what and ask, instead of committing. If the user says to commit anyway, do.
 
 ## Keep watching
 

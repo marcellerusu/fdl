@@ -1,4 +1,4 @@
-:root { color-scheme: light dark; --bg: light-dark(#fff, #16181b); --ink: light-dark(#1b1d20, #e4e6e9); --dim: light-dark(#62676e, #969ca5); --line: light-dark(#e1e4e8, #30343a); --code: light-dark(#f5f6f8, #1f2226); --bar: light-dark(#fff, #2a2e33); --link: light-dark(#0b5cad, #7db7f5); --bad: light-dark(#b3261e, #f59a92); --good: light-dark(#1a7f37, #7bd08f); --note: light-dark(#fff6d6, #37301a); --claude: light-dark(#e9f1fd, #1c2a3d) }
+:root { color-scheme: light dark; --bg: light-dark(#fff, #16181b); --ink: light-dark(#1b1d20, #e4e6e9); --dim: light-dark(#4d5259, #b3b9c1); --line: light-dark(#e1e4e8, #30343a); --code: light-dark(#f5f6f8, #1f2226); --bar: light-dark(#fff, #2a2e33); --link: light-dark(#0b5cad, #7db7f5); --bad: light-dark(#b3261e, #f59a92); --good: light-dark(#1a7f37, #7bd08f); --note: light-dark(#fff6d6, #37301a); --claude: light-dark(#e9f1fd, #1c2a3d) }
 * { box-sizing: border-box; min-width: 0 }
 body { margin: 0; display: grid; grid-template-columns: 15rem minmax(0, 1fr); background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif }
 a { color: var(--link); text-decoration: none }
@@ -28,11 +28,25 @@ article > p { margin: .4rem 0; padding: 0 .8rem }
 .mistake { color: var(--bad); font: 13px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere }
 button { padding: .1rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--dim); font: 13px/1.5 system-ui, sans-serif; cursor: pointer }
 button:hover { color: var(--ink) }
+.count { color: var(--dim); font-size: 13px; font-weight: normal }
 .comment { margin: .5rem 0; padding: .5rem .8rem; border-radius: 4px; background: var(--note) }
 .comment.claude { background: var(--claude) }
 .comment header { display: flex; gap: .6rem; align-items: center; font-size: 13px }
 .comment time { color: var(--dim); margin-right: auto }
 .comment p { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere }
+.actions { display: flex; gap: .5rem; margin: .5rem 0 }
+.actions[hidden] { display: none }
+.resolve { margin-left: auto; border-color: transparent; color: var(--ink); background: color-mix(in srgb, #8b1a1a 22%, var(--bg)) }
+.resolve:hover { background: color-mix(in srgb, #8b1a1a 38%, var(--bg)) }
+.versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem }
+.versions h5 { margin: 0; color: var(--dim); font-weight: normal; font-size: 13px }
+h4 > :is(.added, .changed, .removed) { padding: 0 .4rem; border-radius: 3px; color: #16181b; overflow-wrap: anywhere }
+.added { background: #7bd08f }
+.changed { background: #e3b93c }
+.removed { background: #f59a92 }
+.versions ins { border-radius: 2px; color: var(--ink); text-decoration: none }
+.before ins { background: color-mix(in srgb, var(--bad) 30%, transparent) }
+.after ins { background: color-mix(in srgb, var(--good) 30%, transparent) }
 form textarea { display: block; width: 100%; min-height: 5rem; margin: .5rem 0; padding: .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: inherit; font: inherit }
 @media (max-width: 760px) { body { display: block } nav { position: static; height: auto; border: 0; border-bottom: 1px solid var(--line) } }
 .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: .5rem }

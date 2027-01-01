@@ -76,7 +76,7 @@ ${nav}
 ${main}
 </main>
 <script>
-${readFileSync(new URL('./comments.js', import.meta.url), 'utf8')}</script>
+${['changes.js', 'comments.js'].map((name) => readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n')}</script>
 </html>
 `
 
@@ -98,9 +98,13 @@ const body = (page: Page, file: File, usedBy: Map<string, string[]>) =>
     .map(({ title, cases }) => `<h3 id="${escape(sectionId(page.name, file.name, title))}">${escape(title)}</h3>\n${cases.map((it) => article(it, usedBy.get(it.id) ?? [])).join('\n')}`)
     .join('\n')
 
+/** Where changes.js shows what's different since the last commit. Only for when it's served: there's nothing in it otherwise. */
+export const changesPage = (pages: Page[]) =>
+  shell('changes · fdl', ['<a href="index.html">fdl</a>', ...pages.map(({ name }) => `<a href="${name}.html" data-folder="${name}/">${name}</a>`)].join('\n'), '<h1>changes</h1>\n<div data-changes></div>')
+
 /** The reference: what's in each of its files. */
 export const reference = (pages: Page[]): Record<string, string> => {
-  const links = (at?: Page) => ['<a href="index.html">fdl</a>', ...pages.map((page) => `<a href="${page.name}.html"${page === at ? ' aria-current="true"' : ''}>${page.name}</a>`)].join('\n')
+  const links = (at?: Page) => ['<a href="index.html">fdl</a>', ...pages.map((page) => `<a href="${page.name}.html" data-folder="${page.name}/"${page === at ? ' aria-current="true"' : ''}>${page.name}</a>`)].join('\n')
   const usedBy = new Map<string, string[]>()
   for (const { id, uses = [] } of pages.flatMap(({ files }) => files.flatMap(({ sections }) => sections.flatMap(({ cases }) => cases))))
     for (const it of uses) usedBy.set(it, [...(usedBy.get(it) ?? []), id])

@@ -3,3 +3,4 @@ examples/**/*.html
 *.swp
 /reference/
 spec/comments.json
+spec/reviews.json

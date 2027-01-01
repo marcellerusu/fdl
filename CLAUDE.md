@@ -83,6 +83,8 @@ nothing is written by hand: what's wrong on a page is fixed in its case.
 - A case's `uses` has the ids of others, and the links go both ways. `syntaxOf` finds which syntax a spec uses, by parsing it.
 - `npm run reference` shows it on http://localhost:4004, where the user comments on cases. It updates by itself when the source or the comments change. Comments are in `spec/comments.json`, by
   the id of the case: `syntax/behaviour/click` is `click` in `spec/syntax/behaviour.ts`.
+- `changes.html` there has the cases that aren't as in the last commit, to approve or reject. Only the user does: what they said is in `spec/reviews.json` (not checked in),
+  and a rejection is also a comment. Don't commit while something isn't approved, unless the user says to.
 - When asked to look at the comments, read that file. Reply by adding `{ "by": "claude", "at": <now, ISO>, "text": ... }` after
   the others on that case. Only the user deletes comments. If you rename a case, rename its id there too.
 
