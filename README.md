@@ -1,6 +1,6 @@
-# spec
+# fdl (frontend description language)
 
-A specification language for web apps whose only subject is the rendered DOM.
+A language for describing web apps, whose only subject is the rendered DOM.
 A spec declares patterns over the page, behaviours as guarded actions, and
 invariants. The runner checks them by randomly exploring the live app.
 
@@ -31,14 +31,14 @@ that walk deterministically. Against an app whose counter skips from 3 to 5:
 ```
 failed
   assert failed
-    at counter.spec:8: assert some(count(n: n + 1))
+    at counter.fdl:8: assert some(count(n: n + 1))
     in increment with {"n":3}
     after 4 steps. The last one fails:
       increment(n: 0)
       increment(n: 1)
       increment(n: 2)
       increment(n: 3)
-    rerun: npx tsx src/cli.ts counter.spec counter.html --seed 1932916047 --walks 1 --steps 6
+    rerun: npx tsx src/cli.ts counter.fdl counter.html --seed 1932916047 --walks 1 --steps 6
 ```
 
 ## Running
@@ -46,14 +46,14 @@ failed
 ```
 npm install
 npx playwright install chromium
-npx tsx src/cli.ts app.spec app.html [--walks N] [--steps N] [--seed N]
+npx tsx src/cli.ts app.fdl app.html [--walks N] [--steps N] [--seed N]
 ```
 
 To step through a walk in a browser window, and explore what else the app does from any
 step, add `--debug`, with the seed from a `rerun:` line:
 
 ```
-npx tsx src/cli.ts counter.spec counter.html --seed 1932916047 --steps 6 --debug
+npx tsx src/cli.ts counter.fdl counter.html --seed 1932916047 --steps 6 --debug
 ```
 
-The language is in `SPEC.md`, the debugger in `DEBUGGER.md`. Examples are in `examples/`.
+The language is specified in `SPEC.md`, the debugger in `DEBUGGER.md`. Examples are in `examples/`.

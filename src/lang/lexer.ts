@@ -1,4 +1,4 @@
-// Tokens for the spec language (see SPEC.md).
+// Tokens for fdl (see SPEC.md).
 
 export type Token =
   | { t: 'ident'; v: string; line: number; col: number }
@@ -8,7 +8,7 @@ export type Token =
   | { t: 'punct'; v: string; line: number; col: number }
   | { t: 'eof'; v: ''; line: number; col: number }
 
-export class SpecSyntaxError extends Error {
+export class FdlSyntaxError extends Error {
   constructor(message: string, readonly line: number, readonly col: number) {
     super(`${line}:${col}: ${message}`)
   }
@@ -54,7 +54,7 @@ export function lex(src: string): Token[] {
     }
     const start = { line, col: col() }
     if (src.startsWith('//', i) || src.startsWith('/*', i))
-      throw new SpecSyntaxError(`there are no comments: whatever matters has to be specified`, start.line, start.col)
+      throw new FdlSyntaxError(`there are no comments: whatever matters has to be specified`, start.line, start.col)
     if (/[A-Za-z_]/.test(c)) {
       const name = mode() === 'code' ? /^[A-Za-z_][A-Za-z0-9_]*/ : /^[A-Za-z_][A-Za-z0-9_-]*/
       const m = name.exec(src.slice(i))!
@@ -72,10 +72,10 @@ export function lex(src: string): Token[] {
       let s = ''
       i++
       while (src[i] !== '"') {
-        if (i >= src.length || src[i] === '\n') throw new SpecSyntaxError('unterminated string', start.line, start.col)
+        if (i >= src.length || src[i] === '\n') throw new FdlSyntaxError('unterminated string', start.line, start.col)
         if (src[i] === '\\' && i + 1 < src.length && src[i + 1] !== '\n') {
           const escaped = ESCAPES[src[i + 1]]
-          if (!escaped) throw new SpecSyntaxError(`unknown escape \\${src[i + 1]}: the escapes are \\n, \\t, \\" and \\\\`, line, col())
+          if (!escaped) throw new FdlSyntaxError(`unknown escape \\${src[i + 1]}: the escapes are \\n, \\t, \\" and \\\\`, line, col())
           s += escaped
           i += 2
         } else s += src[i++]
@@ -85,7 +85,7 @@ export function lex(src: string): Token[] {
       continue
     }
     const p = PUNCT.find((p) => src.startsWith(p, i))
-    if (!p) throw new SpecSyntaxError(`unexpected character ${JSON.stringify(c)}`, start.line, start.col)
+    if (!p) throw new FdlSyntaxError(`unexpected character ${JSON.stringify(c)}`, start.line, start.col)
     out.push({ t: 'punct', v: p, ...start })
     i += p.length
     if (p === '<') modes.push('open')

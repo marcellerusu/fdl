@@ -1,7 +1,7 @@
-// Parser for the spec language (see SPEC.md). Produces a plain AST; all
+// Parser for fdl (see SPEC.md). Produces a plain AST; all
 // checking of names, labels and types happens in compile.ts.
 
-import { lex, SpecSyntaxError, type Token } from './lexer.ts'
+import { lex, FdlSyntaxError, type Token } from './lexer.ts'
 
 export type Pos = { line: number }
 
@@ -117,7 +117,7 @@ function parser(src: string) {
   let i = 0
   const peek = (n = 0) => toks[i + n]
   const err = (msg: string, t: Token = peek()): never => {
-    throw new SpecSyntaxError(msg, t.line, t.col)
+    throw new FdlSyntaxError(msg, t.line, t.col)
   }
   const parened = new WeakSet<Expr>() // written in parentheses, for range()
   const show = (t: Token) => (t.t === 'eof' ? 'end of file' : JSON.stringify(String(t.v)))

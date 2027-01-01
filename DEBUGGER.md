@@ -6,12 +6,12 @@ Step through a walk in a browser you can see. It has two goals:
 2. Understand the behaviours deeply. The programmer _needs_ to understand the spec; it can't just be the LLM.
 
 ```
-npx tsx src/cli.ts app.spec app.html [--seed N] [--steps N] --debug
+npx tsx src/cli.ts app.fdl app.html [--seed N] [--steps N] --debug
 ```
 
 ## Implemented
 
-`--debug` is documented in `SPEC.md` (Running, The debugger, and the Implementation table), `README.md`, and the spec
+`--debug` is documented in `SPEC.md` (Running, The debugger, and the Implementation table), `README.md`, and the fdl
 skill, which tells an agent not to run it itself: it waits for the window to be closed.
 
 - **`--debug` opens walk `--seed`**, run as `rerun` runs it (`--walks 1`) and shrunk if it fails: the same steps the

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import vm from 'node:vm'
 import fc from 'fast-check'
-import { SpecSyntaxError } from '../src/lang/lexer.ts'
+import { FdlSyntaxError } from '../src/lang/lexer.ts'
 import { parseAs, type Cond, type Decl, type Expr, type Len, type Matches, type Source, type Stmt, type TextNode, type Type } from '../src/lang/parser.ts'
 import * as behaviour from './syntax/behaviour.ts'
 import * as conditions from './syntax/conditions.ts'
@@ -196,7 +196,7 @@ describe('over everything', () => {
       try {
         inTime(() => parseAs(what, src), 1000)
       } catch (e) {
-        if (!(e instanceof SpecSyntaxError)) throw e
+        if (!(e instanceof FdlSyntaxError)) throw e
         const line = src.split('\n')[e.line - 1]
         assert.ok(line !== undefined && e.col >= 1 && e.col <= line.length + 1, `${e.message}: not in the text`)
       }

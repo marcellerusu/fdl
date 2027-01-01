@@ -1,9 +1,9 @@
 ---
-name: spec
-description: Write and run `.spec` files, the language in this repo for describing a web app's behaviour and checking it against the real DOM. Use when writing, editing, reviewing or simplifying a `.spec` file, building an HTML app from one, or fixing an app that fails one.
+name: fdl
+description: Write and run files in fdl (frontend description language, `.fdl`), the language in this repo for describing a web app's behaviour and checking it against the real DOM. Use when writing, editing, reviewing or simplifying a `.fdl` file, building an HTML app from one, or fixing an app that fails one.
 ---
 
-A `.spec` file describes what a web app does. The runner checks it against the rendered page, in a real browser. `SPEC.md` defines the language: read the section you need before using something the example below doesn't show.
+A `.fdl` file is a spec: it describes what a web app does. The runner checks it against the rendered page, in a real browser. `SPEC.md` defines the language: read the section you need before using something the example below doesn't show.
 
 ## Write a spec
 
@@ -50,7 +50,7 @@ Once it passes, go through every `assert` and `where` in each behaviour and ask:
 From the repo root:
 
 ```
-npx tsx src/cli.ts app.spec app.html --walks 5
+npx tsx src/cli.ts app.fdl app.html --walks 5
 ```
 
 Each walk starts from a fresh page and runs up to 20 behaviours (`--steps N`), one after another, each picked at random from those whose `where` holds. Use `--walks 5` while iterating, and leave it out (20 walks) for the final check. Everything is random, so a few passing walks can miss a bug.

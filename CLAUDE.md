@@ -1,4 +1,4 @@
-# Working on the spec language
+# Working on fdl
 
 ## Syntax changes start in `test/syntax/`
 

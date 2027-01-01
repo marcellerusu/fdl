@@ -1,4 +1,4 @@
-// usage: tsx src/cli.ts <app.spec> <app.html> [--walks N] [--steps N] [--seed N] [--debug]
+// usage: tsx src/cli.ts <app.fdl> <app.html> [--walks N] [--steps N] [--seed N] [--debug]
 
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
@@ -6,7 +6,7 @@ import { openDebugger, openRunner } from './browser.ts'
 import { compile } from './lang/compile.ts'
 import type { FailureReport, Result } from './run.ts'
 
-const USAGE = 'usage: tsx src/cli.ts <app.spec> <app.html> [--walks N] [--steps N] [--seed N] [--debug]'
+const USAGE = 'usage: tsx src/cli.ts <app.fdl> <app.html> [--walks N] [--steps N] [--seed N] [--debug]'
 const DEFAULT = { walks: 20, steps: 20 }
 let args
 try {

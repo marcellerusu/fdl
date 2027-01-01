@@ -21,7 +21,7 @@ after(() => runner.close())
 const seed = () => Math.floor(Math.random() * 2 ** 31)
 /** `walks` walks of one step each: one behaviour from a fresh app, one that hasn't run yet first. Not shrunk, so a failure has the values it had. */
 const run = async (page: string, spec: string, walks = 1) =>
-  (await runner.run(HEADER + spec, 'a.spec', `<!doctype html><body>${page}</body>`, { walks, steps: 1, seed: seed(), shrink: false })).results
+  (await runner.run(HEADER + spec, 'a.fdl', `<!doctype html><body>${page}</body>`, { walks, steps: 1, seed: seed(), shrink: false })).results
 
 /** The conditions that don't hold on the page. */
 async function wrong(page: string, conds: string[]) {
@@ -463,7 +463,7 @@ behaviour c() {
     assert none(cell(x, y))
   }
 }`)
-    assert.deepEqual(r.failures[0].where, { file: 'a.spec', line: 10, code: 'assert none(cell(x, y))' })
+    assert.deepEqual(r.failures[0].where, { file: 'a.fdl', line: 10, code: 'assert none(cell(x, y))' })
     assert.deepEqual(r.failures[0].steps, [{ text: 'c()', values: {} }, { text: 'for cell(x: 3, y: 4) in all(cell())', values: { x: 3, y: 4 } }])
   })
 })
@@ -706,7 +706,7 @@ describe('actions', () => {
 
 describe('walks', () => {
   const walk = (page: string, spec: string, walks = 20, steps = 20, s = seed()) =>
-    runner.run(spec, 'a.spec', `<!doctype html><body>${page}</body>`, { walks, steps, seed: s })
+    runner.run(spec, 'a.fdl', `<!doctype html><body>${page}</body>`, { walks, steps, seed: s })
 
   // a list that a button adds to. Clicking an item is meant to do nothing, but with 3 or more it removes the item
   const LIST = `<input><button onclick="const li = document.createElement('li'); li.textContent = document.querySelector('input').value; li.onclick = () => document.querySelectorAll('li').length >= 3 && li.remove(); document.querySelector('ul').append(li)">add</button><ul></ul>`
@@ -753,7 +753,7 @@ describe('walks', () => {
 
   test('any walk runs again from its seed alone, whatever walks came before it', async () => {
     const html = `<!doctype html><body>${LIST}</body>`
-    const walks = (n: number, s: number) => runner.run(ADD + CLICK_ITEM, 'a.spec', html, { walks: n, steps: 20, seed: s, shrink: false })
+    const walks = (n: number, s: number) => runner.run(ADD + CLICK_ITEM, 'a.fdl', html, { walks: n, steps: 20, seed: s, shrink: false })
     const later = (await walks(20, 7)).results[1].failures.filter((f) => f.walk.seed !== 7)
     assert.ok(later.length > 5)
     for (const f of later) assert.deepEqual((await walks(1, f.walk.seed)).results[1].failures, [f])
@@ -769,9 +769,9 @@ describe('walks', () => {
 
   test(`the debugger steps through the walk the report shows, and only its last step fails`, async () => {
     const html = `<!doctype html><body>${LIST}</body>`
-    const [report] = (await runner.run(ADD + CLICK_ITEM, 'a.spec', html, { walks: 1, steps: 20, seed: 7 })).results[1].failures
+    const [report] = (await runner.run(ADD + CLICK_ITEM, 'a.fdl', html, { walks: 1, steps: 20, seed: 7 })).results[1].failures
     const debugged = await runner.page.evaluate(([src, html]) => {
-      const walk = (globalThis as any).runner.debugWalk(src, 'a.spec', html, 7, 20)
+      const walk = (globalThis as any).runner.debugWalk(src, 'a.fdl', html, 7, 20)
       const stops = walk.calls.map((_: string, k: number) => walk.at(k + 1)).map(({ app, failure, problem }: any) => (app.close(), { failure, problem }))
       return { calls: walk.calls, stops }
     }, [ADD + CLICK_ITEM, html])
@@ -789,7 +789,7 @@ describe('walks', () => {
       behaviour never(on: bool) where on == true and on == false {}`
     const listed = (body: string) =>
       runner.page.evaluate(([src, html]) => {
-        const stop = (globalThis as any).runner.debugWalk(src, 'a.spec', html, 7, 0).at(0)
+        const stop = (globalThis as any).runner.debugWalk(src, 'a.fdl', html, 7, 0).at(0)
         const all = stop.behaviours()
         stop.app.close()
         return all.filter((b: any) => b.can).map((b: any) => b.name)
@@ -807,7 +807,7 @@ describe('walks', () => {
       pattern adder is <button>add</button>`
     const listed = (body: string) =>
       runner.page.evaluate(([src, html]) => {
-        const stop = (globalThis as any).runner.debugWalk(src, 'a.spec', html, 7, 0).at(0)
+        const stop = (globalThis as any).runner.debugWalk(src, 'a.fdl', html, 7, 0).at(0)
         const all = stop.patterns()
         stop.app.close()
         return all.map((p: any) => `${p.name} ${p.matches}`)
@@ -819,7 +819,7 @@ describe('walks', () => {
   test('an exploration goes on after a step that fails, and a step is made from the values chosen and typed', async () => {
     const html = `<!doctype html><body>${LIST}</body>`
     const r = await runner.page.evaluate(([src, html]) => {
-      const walk = (globalThis as any).runner.debugWalk(src, 'a.spec', html, 7, 20)
+      const walk = (globalThis as any).runner.debugWalk(src, 'a.fdl', html, 7, 20)
       const n = walk.steps.length // its last step fails
       const start = walk.at(0)
       const made = start.behaviours().find((b: any) => b.name === 'add(s)').make({}, { s: 'typed' })

@@ -28,7 +28,7 @@ before(async () => {
   ;({ browser, page } = await load('./debug.ts', true))
   await page.setViewportSize({ width: 1720, height: 840 })
   // a walk of no steps: the page as it loads
-  await page.evaluate((args) => (globalThis as unknown as { runner: { debug: typeof debug } }).runner.debug(...args), [SPEC, 'a.spec', HTML, 1, 0] as Parameters<typeof debug>)
+  await page.evaluate((args) => (globalThis as unknown as { runner: { debug: typeof debug } }).runner.debug(...args), [SPEC, 'a.fdl', HTML, 1, 0] as Parameters<typeof debug>)
   const load0 = page.locator('li.step').first()
   await load0.hover()
   await load0.getByRole('button', { name: 'explore' }).click()

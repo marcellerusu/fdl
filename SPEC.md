@@ -1,7 +1,7 @@
-# The spec language
+# fdl (frontend description language)
 
-This document defines a language for writing **specs** for web apps, and the
-runner that checks them. A spec (a `.spec` file) describes behaviours. Each one
+This document defines fdl, a language for writing **specs** for web apps, and the
+runner that checks them. A spec (a `.fdl` file) describes behaviours. Each one
 runs as an automated UI test against the real rendered DOM, never against the
 implementation's internal state.
 
@@ -27,7 +27,7 @@ The spec is the source of truth. The loop:
   timer, a promise or a request, is too late, and the assertion fails.
 - **Unspecified behaviour is the spec author's responsibility.** Whatever the spec
   doesn't constrain, the generated app is free to choose. Example: `open` in
-  `examples/minesweeper.spec` only clicks cells without a mine, so what clicking a mine does
+  `examples/minesweeper.fdl` only clicks cells without a mine, so what clicking a mine does
   is up to the app.
 - **No ambiguity.** When there's a choice between short and explicit, the syntax
   is explicit. Every argument is written out, and every new name is made in a
@@ -42,7 +42,7 @@ The spec is the source of truth. The loop:
 
 ## Example
 
-A longer one is in `examples/minesweeper.spec`.
+A longer one is in `examples/minesweeper.fdl`.
 
 ```
 enum State { init, open, flagged }
@@ -806,12 +806,12 @@ attributes can be any of these (`<label for="x">`), because they're the page's w
 
 ## Running
 
-`npx tsx src/cli.ts app.spec app.html [--walks N] [--steps N] [--seed N] [--debug]`
+`npx tsx src/cli.ts app.fdl app.html [--walks N] [--steps N] [--seed N] [--debug]`
 
 The runner takes **walks**: each opens a fresh copy of the app, with empty storage, then runs
 up to `--steps` behaviours (20 by default), one after another. There are 20 walks by
 default. So a behaviour only says when it can happen and what it changes, and nothing has
-to build a state for it: the walks get there. `examples/tickets.spec` is written this way.
+to build a state for it: the walks get there. `examples/tickets.fdl` is written this way.
 
 - Each step is a behaviour picked at random, then one of its enum cases, with [values from
   the page](#values-from-the-page). Only one whose `where` holds can be picked. A case that

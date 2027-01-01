@@ -317,7 +317,7 @@ describe('compile errors', () => {
     assert.doesNotThrow(() => compile(HEADER + inv(`within <p /> { ${loop} { assert some(cell(x)) } }`)))
   })
 
-  test('syntax errors give a line', () => assert.throws(() => compile('pattern p is <any', 'f.spec'), /^Error: f\.spec:1:/))
+  test('syntax errors give a line', () => assert.throws(() => compile('pattern p is <any', 'f.fdl'), /^Error: f\.fdl:1:/))
 
   test('mistakes in len', () => {
     fails(`behaviour b() where len(cell()) {}`, /expected "=="/)

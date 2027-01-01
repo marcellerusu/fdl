@@ -32,7 +32,7 @@ let page: Page
 before(async () => {
   ;({ browser, page } = await load('./debug.ts', true))
   await page.setViewportSize({ width: 1720, height: 840 })
-  await page.evaluate((args) => (globalThis as unknown as { runner: { debug: typeof debug } }).runner.debug(...args), [SPEC, 'a.spec', HTML, 1, 2] as Parameters<typeof debug>)
+  await page.evaluate((args) => (globalThis as unknown as { runner: { debug: typeof debug } }).runner.debug(...args), [SPEC, 'a.fdl', HTML, 1, 2] as Parameters<typeof debug>)
 })
 after(() => browser.close())
 

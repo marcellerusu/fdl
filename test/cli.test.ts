@@ -7,18 +7,18 @@ import { test } from 'node:test'
 
 /** Two walks from seed 1, unless `args` says otherwise. */
 function cli(spec: string, app: string, args: string[] = []): Promise<{ code: number; out: string }> {
-  const dir = mkdtempSync(join(tmpdir(), 'spec-'))
-  writeFileSync(join(dir, 'a.spec'), spec)
+  const dir = mkdtempSync(join(tmpdir(), 'fdl-'))
+  writeFileSync(join(dir, 'a.fdl'), spec)
   writeFileSync(join(dir, 'a.html'), app)
   return new Promise((resolve) =>
-    execFile('npx', ['tsx', 'src/cli.ts', join(dir, 'a.spec'), join(dir, 'a.html'), '--walks', '2', '--seed', '1', ...args], (e, stdout, stderr) =>
+    execFile('npx', ['tsx', 'src/cli.ts', join(dir, 'a.fdl'), join(dir, 'a.html'), '--walks', '2', '--seed', '1', ...args], (e, stdout, stderr) =>
       resolve({ code: e ? Number(e.code) : 0, out: stdout + stderr }),
     ),
   )
 }
 
 /** The end of a failure: the command that runs its walk again. */
-const RERUN = String.raw` {4}rerun: npx tsx src\/cli\.ts \S+a\.spec \S+a\.html --seed [12] --walks 1\n`
+const RERUN = String.raw` {4}rerun: npx tsx src\/cli\.ts \S+a\.fdl \S+a\.html --seed [12] --walks 1\n`
 
 test('0: everything passed, with how often each one ran', async () => {
   const { code, out } = await cli(`behaviour b() { assert some(<p />) }`, '<p>')
@@ -28,7 +28,7 @@ test('0: everything passed, with how often each one ran', async () => {
 test('1: something failed, and the same failure is shown once, with its steps and the command that runs it again', async () => {
   const { code, out } = await cli(`behaviour b() { assert none(<p />) }`, '<p>')
   assert.equal(code, 1)
-  assert.match(out, new RegExp(String.raw`^behaviours\n {2}✗ b ×0\n\nfailed\n {2}assert failed\n {4}at .*a\.spec:1: behaviour b.*\n {4}in b\(\)\n {4}after 1 step\. The last one fails:\n {6}b\(\)\n${RERUN}\n2 walks, 2 steps, seed 1\n$`))
+  assert.match(out, new RegExp(String.raw`^behaviours\n {2}✗ b ×0\n\nfailed\n {2}assert failed\n {4}at .*a\.fdl:1: behaviour b.*\n {4}in b\(\)\n {4}after 1 step\. The last one fails:\n {6}b\(\)\n${RERUN}\n2 walks, 2 steps, seed 1\n$`))
 })
 
 test('1: an app that looks for `:hover` gets a note', async () => {
@@ -81,11 +81,11 @@ test('the rerun command has --steps when it is not the default', async () => {
 test('2: a mistake in the spec', async () => {
   const { code, out } = await cli(`behaviour b() { click nope() }`, '<p>')
   assert.equal(code, 2)
-  assert.match(out, /a\.spec:1: unknown pattern `nope`/)
+  assert.match(out, /a\.fdl:1: unknown pattern `nope`/)
 })
 
 test('2: an option there is no such thing as', async () => {
   const { code, out } = await cli(`behaviour b() {}`, '<p>', ['--runs', '3'])
   assert.equal(code, 2)
-  assert.match(out, /usage: tsx src\/cli\.ts <app\.spec> <app\.html> \[--walks N\] \[--steps N\] \[--seed N\]/)
+  assert.match(out, /usage: tsx src\/cli\.ts <app\.fdl> <app\.html> \[--walks N\] \[--steps N\] \[--seed N\]/)
 })
