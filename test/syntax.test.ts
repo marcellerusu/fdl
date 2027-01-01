@@ -77,7 +77,8 @@ describe('calls, &, | and for', () => {
 })
 
 describe('conditions', () => {
-  const { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere } = conditions
+  const { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere, matches, matchesBuiltin } = conditions
+  parses('condition', { matches, matchesBuiltin })
   parses('condition', { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere })
   fails('condition', conditions.mistakes)
 })

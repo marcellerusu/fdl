@@ -77,6 +77,8 @@ export type Cond = Pos &
     | { kind: 'some' | 'none'; pattern: Matches }
     // between values, or how many elements match: with a `len` on the left (never only on the right), `op` is ==
     | { kind: 'compare'; op: '==' | '!='; l: Expr | Len; r: Expr | Len }
+    // a pattern about values, with the value: `nat(value: x)`
+    | { kind: 'call'; name: string; args: Arg[] }
   )
 
 export type Stmt = Pos &
@@ -291,10 +293,12 @@ function parser(src: string) {
       return { kind: 'compare', op: '==', l, r: len() ?? compared(), line: t.line }
     }
     if (!is('some') && !is('none')) {
-      const expected = 'expected some(...), none(...), len(...) == ... or a comparison (a == b, a != b)'
+      const expected = 'expected some(...), none(...), len(...) == ..., a comparison (a == b, a != b) or a pattern about a value (nat(value: a))'
+      if (t.t === 'ident' && BUILTINS.includes(t.v) && is('(', 1)) return byName() as Cond & { kind: 'call' }
       if (!startsValue(t)) err(`${expected}, found ${show(t)}`)
       const l = compared()
       const op = maybe('==') ?? maybe('!=')
+      if (!op && l.kind === 'call') return l
       if (!op) err(`${expected}, found ${show(t)}`, t)
       return { kind: 'compare', op: op!.v as '==' | '!=', l, r: compared(), line: t.line }
     }

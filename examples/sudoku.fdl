@@ -10,17 +10,17 @@ pattern cell(row: nat, col: nat, band: nat, stack: nat) is
     data-stack={stack}
   />
 
-pattern filled(row: nat, col: nat, band: nat, stack: nat, value: nat) is
-  cell(row, col, band, stack) & <any data-value={value} />
+pattern filled(row: nat, col: nat, band: nat, stack: nat, digit: nat) is
+  cell(row, col, band, stack) & <any data-value={digit} />
 
 pattern empty(row: nat, col: nat, band: nat, stack: nat) is
   cell(row, col, band, stack) & <any data-empty />
 
-pattern peer(row: nat, col: nat, band: nat, stack: nat, value: nat) is
-  filled(row, value) | filled(col, value) | filled(band, stack, value)
+pattern peer(row: nat, col: nat, band: nat, stack: nat, digit: nat) is
+  filled(row, digit) | filled(col, digit) | filled(band, stack, digit)
 
-pattern key(value: nat) is
-  <button data-key={value} />
+pattern key(digit: nat) is
+  <button data-key={digit} />
 
 invariant board_is_9_by_9() {
   assert len(cell()) == 81
@@ -61,14 +61,14 @@ invariant digits_appear_once_per_unit(
   col: nat,
   band: nat,
   stack: nat,
-  value: nat
+  digit: nat
 )
-  where some(filled(row, col, band, stack, value))
+  where some(filled(row, col, band, stack, digit))
 {
-  assert some(filled(row, col, band, stack, value) & <any data-value={1..=9} />)
-  assert len(filled(row, value)) == 1
-  assert len(filled(col, value)) == 1
-  assert len(filled(band, stack, value)) == 1
+  assert some(filled(row, col, band, stack, digit) & <any data-value={1..=9} />)
+  assert len(filled(row, digit)) == 1
+  assert len(filled(col, digit)) == 1
+  assert len(filled(band, stack, digit)) == 1
 }
 
 invariant solved_board_is_full() where some(board(solved: true)) {
@@ -79,12 +79,12 @@ invariant full_board_is_solved() where none(empty()) {
   assert some(board(solved: true))
 }
 
-behaviour naked_single(row: nat, col: nat, band: nat, stack: nat, value: 1..=9)
+behaviour naked_single(row: nat, col: nat, band: nat, stack: nat, digit: 1..=9)
   where some(empty(row, col, band, stack))
-    and none(peer(row, col, band, stack, value))
-    and len(for other in 1..=9 where none(peer(row, col, band, stack, value: other))) == 1
+    and none(peer(row, col, band, stack, digit))
+    and len(for other in 1..=9 where none(peer(row, col, band, stack, digit: other))) == 1
 {
   click cell(row, col, band, stack)
-  click key(value)
-  assert some(filled(row, col, band, stack, value))
+  click key(digit)
+  assert some(filled(row, col, band, stack, digit))
 }

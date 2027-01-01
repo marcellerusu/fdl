@@ -2,7 +2,7 @@
 
 import { matchArgs } from '../lang/args.ts'
 import type { Bind, Expr } from '../lang/parser.ts'
-import { build, builtins, isBuiltin, isPattern, limitsIn, usesNames, withoutLimits, type Around } from './index.ts'
+import { beforeTheColon, build, builtins, isBuiltin, isPattern, limitsIn, usesNames, valueIn, withoutLimits, type Around } from './index.ts'
 import { and, only, overlap } from './join.ts'
 import { nat, numberIn } from './nat.ts'
 import { ValuePattern } from './pattern.ts'
@@ -19,7 +19,7 @@ const isCalc = (v: unknown): v is Exclude<Calc, number> => typeof v === 'object'
 
 const isNats = (p: ValuePattern) => p.parts.every((part) => part.kind === 'nat' || (part.kind === 'one' && nat.matches(part.text)))
 // whether `e` says what fits, and isn't a value
-const isMany = (e: Expr): boolean => e.kind === 'or' || e.kind === 'and' || isPattern(e)
+export const isMany = (e: Expr): boolean => e.kind === 'or' || e.kind === 'and' || isPattern(e)
 
 /** A variable that a call made for a bind it left out, or gave a pattern: `AtMost#3.n`. Nothing else can say what it is. */
 export const isInner = (name: string) => name.includes('#')
@@ -120,6 +120,7 @@ export class Definitions {
     const name = namedBy(e)!
     this.check(name)
     const d = this.all.get(name)!
+    if (e.kind === 'call' && valueIn(e)) throw new Error(beforeTheColon(name))
     const args = matchArgs(name, d.binds.map((b) => b.id), e.kind === 'call' ? e.args : [])
     const call = ++this.last
     const given = new Map<string, string | Calc>()

@@ -354,8 +354,8 @@ describe('compile errors', () => {
     mistake('1 == _', /`_` can only be a pattern argument/)
     mistake('cell() == cell()', /only values can be compared, got a pattern/)
     mistake('z == 1', /unknown name `z`/)
-    mistake('cell()', /expected some\(\.\.\.\), none.* or a comparison.*, found "cell"/)
-    mistake('', /expected some\(\.\.\.\), none.* or a comparison.*, found "}"/)
+    mistake('cell()', /`cell` matches elements\. To ask if there is one on the page, use `some\(cell\(\.\.\.\)\)`/)
+    mistake('', /expected some\(\.\.\.\), none.* a comparison.* or a pattern about a value.*, found "}"/)
     mistake('len(<b />) != 1', /expected "=="/)
   })
 
@@ -572,6 +572,48 @@ describe('inputs and match', () => {
     fails(`${D} pattern P(n: nat, n: nat) is nat(max: n)`, /`n` is declared twice/)
     fails(`${D} pattern P(AtMost: nat) is nat(max: 3)`, /`AtMost` is a pattern, so a variable can't have its name/)
     fails(`${D} pattern P(n: pager) is nat(max: 3)`, /`pager` matches elements, and `n` is a value/)
+  })
+
+  test('a pattern about values as a condition', () => {
+    const P = `
+      pattern Small is nat(max: 3)
+      pattern AtMost(n: nat) is nat(max: n)
+      pattern Start(k: nat) is nat(min: 10 * k, max: 10 * k + 1)
+      pattern tile(x: nat) is <i data-x={x} />`
+    const b = (cond: string) => `${P} behaviour b(x: nat, t: text, on: bool, few: 1 | 2) { assert ${cond} }`
+    // `k` is left out: with one value to check, it can be worked out
+    for (const cond of ['nat(value: t)', 'Small(value: x)', 'AtMost(n: x, value: x + 1)', 'AtMost(value: 3)', 'Start(value: x)', 'text(length: 3, value: t)', 'nat(value: few)', 'len(for tile(x: y) in all(tile) where Small(value: y)) == 1'])
+      assert.doesNotThrow(() => compile(b(cond)), cond)
+    assert.doesNotThrow(() => compile(`${P} behaviour b(x: nat) where some(tile(x)) and Small(value: x) {}`))
+
+    // without a value, there's nothing to ask
+    fails(b('Small()'), /`Small` is about a value, so say which: Small\(value: \.\.\.\)/)
+    fails(b('nat(max: 3)'), /`nat` is about a value, so say which: nat\(value: \.\.\.\)/)
+    fails(b('Small(value: 1 | 2)'), /Small: `value` is one value here, not a pattern/)
+    fails(b('Small(value: nat)'), /Small: `value` is one value here, not a pattern/)
+    // nothing it could be fits
+    fails(b('nat(value: "a")'), /this can never be true: "a" never fits nat/)
+    fails(b('nat(value: on)'), /this can never be true: `on`, which is bool, never fits nat/)
+    fails(b('nat(min: 5, value: few)'), /this can never be true: `few`, which is 1 \| 2, never fits nat\(min: 5\)/)
+    fails(b('Small(n: 1, value: x)'), /Small\(\) has no parameter `n`/)
+    // elements
+    fails(b('tile(x: 1)'), /`tile` matches elements\. To ask if there is one on the page, use `some\(tile\(\.\.\.\)\)`/)
+    fails(b('some(tile(value: x))'), /tile: `value` is the element, which only the page can give/)
+    fails(b('some(Small(value: x))'), /`Small` is about values, and this needs a pattern that matches elements/)
+  })
+
+  test('`value` is what a pattern matches', () => {
+    // after a colon, it's what's before it
+    const given = (name: string) => new RegExp(`${name}: \`value\` is what's before the colon, so it can't be given`)
+    fails(`behaviour b(x: nat(value: 3)) {}`, given('nat'))
+    fails(`pattern Small is nat(max: 3) behaviour b(x: Small(value: 3)) {}`, given('Small'))
+    fails(`behaviour b() { assert some(cell(x: nat(value: 3))) }`, given('nat'))
+    // so nothing else in a pattern can have its name
+    const taken = /`value` is what a pattern matches, so a parameter can't have its name/
+    fails(`pattern key(value: nat) is <button data-key={value} />`, taken)
+    fails(`pattern AtMost(value: nat) is nat(max: value)`, taken)
+    // a behaviour doesn't match anything
+    assert.doesNotThrow(() => compile(`behaviour b(value: nat) { assert nat(value) }`))
   })
 
   test('a pattern about values and one that matches elements are not the same', () => {

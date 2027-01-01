@@ -2,8 +2,8 @@ enum Status { todo, in_progress, in_review, done }
 
 enum Field { title, description, assignee }
 
-pattern field(name: Field, value: text) is
-  <any data-field={name}>{value}</any>
+pattern field(name: Field, content: text) is
+  <any data-field={name}>{content}</any>
 
 pattern card(
   title: text,
@@ -13,9 +13,9 @@ pattern card(
 ) is
   <any role="listitem">
     <any data-status={status}>
-      {field(name: .title, value: title)}
-      {field(name: .description, value: description)}
-      {field(name: .assignee, value: assignee)}
+      {field(name: .title, content: title)}
+      {field(name: .description, content: description)}
+      {field(name: .assignee, content: assignee)}
     </any>
   </any>
 
@@ -78,8 +78,8 @@ invariant no_active_filter_shows_every_card(assignee: text)
 behaviour create(title: text, description: text, assignee: text) {
   click <button>Create ticket</button>
   within <dialog open /> {
-    for field(value) in all(field()) {
-      assert value == ""
+    for field(content) in all(field()) {
+      assert content == ""
     }
     type title input(name: .title)
     type description input(name: .description)

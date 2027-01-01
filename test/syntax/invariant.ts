@@ -115,7 +115,7 @@ export const invariantEmpty = syntax({ name: word }, ({ name }) => ({
 
 // ---- mistakes ---------------------------------------------------------------
 
-const CONDITION = 'expected some(...), none(...), len(...) == ... or a comparison (a == b, a != b)'
+const CONDITION = 'expected some(...), none(...), len(...) == ..., a comparison (a == b, a != b) or a pattern about a value (nat(value: a))'
 
 export const statementMistakes = {
   '': '1:1: expected a statement, found end of file',

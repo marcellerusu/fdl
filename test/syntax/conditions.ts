@@ -37,7 +37,27 @@ export const lens = syntax({ l: pattern, r: pattern }, ({ l, r }) => ({
   out: { kind: 'compare', op: '==', l: { kind: 'len', pattern: l.out }, r: { kind: 'len', pattern: r.out } },
 }))
 
-const one = fc.oneof(equal, different, some, none, len, lens)
+// ---- a pattern about values ---------------------------------------------------
+
+// any call: compile.ts finds out what it's about, and if it has a value
+export const matches = syntax({ name: word, n: value, value }, ({ name, n, value }) => ({
+  in: p`${name}(n: ${n}, value: ${value})`,
+  out: {
+    kind: 'call',
+    name,
+    args: [
+      { label: 'n', value: n.out },
+      { label: 'value', value: value.out },
+    ],
+  },
+}))
+
+export const matchesBuiltin = syntax({ name: fc.constantFrom('nat', 'bool', 'text', 'rawstring'), value }, ({ name, value }) => ({
+  in: p`${name}(value: ${value})`,
+  out: { kind: 'call', name, args: [{ label: 'value', value: value.out }] },
+}))
+
+const one = fc.oneof(equal, different, some, none, len, lens, matches, matchesBuiltin)
 
 // ---- for --------------------------------------------------------------------
 
@@ -75,13 +95,15 @@ export const condition = fc.oneof(one, someFor, noneFor, lenFor, someWhere)
 
 // ---- mistakes ---------------------------------------------------------------
 
-const EXPECTED = 'expected some(...), none(...), len(...) == ... or a comparison (a == b, a != b)'
+const EXPECTED = 'expected some(...), none(...), len(...) == ..., a comparison (a == b, a != b) or a pattern about a value (nat(value: a))'
 
 export const mistakes = {
   '': `1:1: ${EXPECTED}, found end of file`,
   'x': `1:1: ${EXPECTED}, found "x"`,
   'true': `1:1: ${EXPECTED}, found "true"`,
-  'cell()': `1:1: ${EXPECTED}, found "cell"`,
+  'nat': `1:1: ${EXPECTED}, found "nat"`,
+  'nat(value: x) | nat(value: y)': '1:15: expected nothing more, found "|"',
+  'nat(value: )': '1:12: expected a value, found ")"',
   '<p />': `1:1: ${EXPECTED}, found "<"`,
   'not some(p)': `1:1: ${EXPECTED}, found "not"`,
   'x = y': `1:1: ${EXPECTED}, found "x"`,

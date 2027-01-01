@@ -565,7 +565,7 @@ describe('behaviours', () => {
     }</script>`
     await expect('pass', page, `
       pattern item(desc: text) is <li><i>{desc}</i></li>
-      pattern field(value: text) is <input>{value}</input>
+      pattern field(content: text) is <input>{content}</input>
       behaviour b() {
         type "hello" <input />
         items := all(item())
@@ -573,8 +573,8 @@ describe('behaviours', () => {
         click <button />
         assert none(item())
         for item(desc) in items { assert desc == "milk" }
-        for field(value) in fields { assert value == "hello" }
-        assert some(field(value: "bye"))
+        for field(content) in fields { assert content == "hello" }
+        assert some(field(content: "bye"))
       }`)
   })
 
@@ -643,6 +643,35 @@ describe('behaviours', () => {
     await expect('never', page, `${P} behaviour a(d: Digit) {} behaviour b(n: nat) where some(num(n)) and n != 1 and n != 9 { a(d: n) }`)
     const [r] = await run('', `${P} behaviour b(s: Status) { assert 1 == 2 }`, 20)
     assert.deepEqual([...new Set(r.failures.map((f) => f.steps[0].text))].sort(), ['b(s: "in progress")', 'b(s: "todo")'])
+  })
+
+  test('a pattern about values as a condition says the same as it does after a colon', async () => {
+    const texts = ['0', '3', '5', '11', '12', '007', '-1', 'abc', 'true', '']
+    const page = texts.map((t) => `<p data-t="${t}"></p>`).join('')
+    const P = `
+      pattern Small is nat(max: 3)
+      pattern AtMost(n: nat) is nat(max: n)
+      pattern Word is "abc" | Small
+      pattern t_is(t: text) is <p data-t={t} />`
+    const fit = async (params: string, where: string) => {
+      const [r] = await run(page, `${P} behaviour b(${params}) where some(t_is(t))${where} { assert 1 == 2 }`, 100)
+      return [...new Set(r.failures.map((f) => f.steps[0].values.t as string))].sort()
+    }
+    const both: [pattern: string, condition: string, fits: string[]][] = [
+      ['nat', 'nat(value: t)', ['0', '11', '12', '3', '5']],
+      ['nat(min: 4, max: 11)', 'nat(min: 4, max: 11, value: t)', ['11', '5']],
+      ['bool', 'bool(value: t)', ['true']],
+      ['text(length: 3)', 'text(length: 3, value: t)', ['007', 'abc']],
+      ['Small', 'Small(value: t)', ['0', '3']],
+      ['AtMost(n: 5)', 'AtMost(value: t, n: 5)', ['0', '3', '5']],
+      ['Word', 'Word(value: t)', ['0', '3', 'abc']],
+    ]
+    for (const [pattern, condition, fits] of both) assert.deepEqual([await fit(`t: ${pattern}`, ''), await fit('t: text', ` and ${condition}`)], [fits, fits], pattern)
+    // its gaps have no end, but each value is in one or not
+    const [r] = await run(page, `${P} pattern Start(k: nat) is nat(min: 10 * k, max: 10 * k + 1) behaviour b(t: text) where some(t_is(t)) and Start(value: t) { assert 1 == 2 }`, 60)
+    assert.deepEqual([...new Set(r.failures.map((f) => f.steps[0].values.t))].sort(), ['0', '11'])
+    // computed: -1 isn't a nat, so this is false, and not a failed run
+    await expect('never', page, `${P} behaviour b(x: nat) where some(<p data-t={x} />) and x == 0 and nat(value: x - 1) {}`)
   })
 
   test('your own patterns about values, with binds: given by a call, or by the page', async () => {

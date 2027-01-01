@@ -56,7 +56,11 @@ export function unsettled(facts: Fact[], isKnown: (name: string) => boolean): { 
     if (typeof value === 'object' && 'op' in value && unknown(value).length) return { names: unknown(value), calc: value }
     for (const where of wheresIn(rule)) {
       const inRule = calcsIn(where.rule).flatMap(unknown)
-      if (unknown(where.value).length && inRule.length) return { names: [...new Set([...inRule, ...unknown(where.value)])].filter((name) => !isInner(name)), calc: where.value }
+      if (unknown(where.value).length && inRule.length) {
+        const names = [...new Set([...inRule, ...unknown(where.value)])]
+        const outer = names.filter((name) => !isInner(name))
+        return { names: outer.length ? outer : names, calc: where.value }
+      }
     }
     for (const calc of calcsIn(rule)) {
       const names = unknown(calc)

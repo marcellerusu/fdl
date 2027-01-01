@@ -7,7 +7,7 @@
 
 import { display, isVar, isWhole, limitsOf, readsOf, varsOf, withAny, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
 import { isKey, isQuery, KEYS, Snapshot, type Behaviour, type DeclaredPattern, type Query, type Values, type Generated, type Invariant, type Command, type Cond, type Matches, type Where } from '../commands.ts'
-import { and, arithmetic, build, builtins, Definitions, nameOf, limitsIn, ruleOf, withoutLimits, isBuiltin, isNamed, isPattern, namedBy, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, ValuePattern, type Around } from '../patterns/index.ts'
+import { and, arithmetic, build, builtins, Definitions, isMany, nameOf, limitsIn, ruleOf, withoutLimits, isBuiltin, isNamed, isPattern, namedBy, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, valueIn, ValuePattern, withoutValue, type Around } from '../patterns/index.ts'
 import { FdlSyntaxError } from './lexer.ts'
 import { Endless, varsOfCalc, writtenCalc, type Calc } from '../patterns/rules.ts'
 import { ArgsError, matchArgs } from './args.ts'
@@ -195,6 +195,7 @@ class Compiler {
         if (seen.has(p.id)) throw new FdlError(`parameter \`${p.id}\` is declared twice`, p.line)
         if (p.range && d.kind === 'pattern_definition')
           throw new FdlError(`\`${p.id}\`: a pattern's parameter can't be a range. Narrow it where it's used, e.g. p & <any data-x={1..=9} />`, p.line)
+        if (p.id === 'value' && d.kind === 'pattern_definition') throw new FdlError(`\`value\` is what a pattern matches, so a parameter can't have its name`, p.line)
         this.notTaken(p.id, p.line)
         seen.add(p.id)
         this.holds(p)
@@ -723,6 +724,7 @@ class Compiler {
     const d = this.patterns.get(name)
     if (this.values.has(name)) throw new FdlError(`\`${name}\` is about values, and this needs a pattern that matches elements`, line)
     if (!d) throw new FdlError(this.decls.has(name) ? `\`${name}\` is ${this.decls.get(name)!.kind === 'invariant_definition' ? 'an invariant' : 'a behaviour'}, not a pattern` : `unknown pattern \`${name}\``, line)
+    if (args.some((a) => a.label === 'value')) throw new FdlError(`${name}: \`value\` is the element, which only the page can give`, line)
     // `state: .init | .closed` is the pattern with each value in turn, as its alternatives: with several, every combination
     let ways = [new Map<string, Val>()]
     for (const { p, a } of this.args(name, d.binds, args, line)) {
@@ -1126,6 +1128,7 @@ class Compiler {
   }
 
   condOf(c: CondAst, vars: Scope): Cond {
+    if (c.kind === 'call') return { kind: 'known', ok: this.fits(c, vars) }
     if (c.kind !== 'compare') return { kind: c.kind, node: this.matches(c.pattern, vars) }
     if (c.l.kind !== 'len') {
       if (c.r.kind === 'len') throw new Error('the parser only has a `len` on the right when there is one on the left')
@@ -1137,6 +1140,41 @@ class Compiler {
     if (r instanceof StandIn ? !overlap(r.pattern, NUMBER) : isWritten(c.r) && (c.r.kind === 'bool' || numberIn(textOf(r)) === undefined) || typeof r !== 'string')
       throw new FdlError(`len(...) can only be compared to a number or another len(...), got ${this.said(c.r, r)}`, c.line)
     return { kind: 'count', l, r: this.number(r, c.r, 'len(...)') }
+  }
+
+  // everything that fits `e`, or undefined when that has no end of gaps
+  whole(e: Expr, line: number): ValuePattern | undefined {
+    return this.at(line, () => {
+      try {
+        return build(e, this.around((e) => this.limit(e, new Map())))
+      } catch (e) {
+        if (e instanceof Endless) return undefined
+        throw e
+      }
+    })
+  }
+
+  // `nat(max: 3, value: x)`: whether the value fits. What's left out has some value, and with one to check, any can be worked out
+  fits(c: CondAst & { kind: 'call' }, vars: Scope): boolean {
+    const { name, line } = c
+    if (this.patterns.has(name)) throw new FdlError(`\`${name}\` matches elements. To ask if there is one on the page, use \`some(${name}(...))\``, line)
+    if (!isPattern(c)) return !this.call(name, c.args, vars, line) // (it isn't a pattern at all, and that says so)
+    const e = valueIn(c)
+    if (!e) throw new FdlError(`\`${name}\` is about a value, so say which: ${name}(value: ...)`, line)
+    if (isMany(e)) throw new FdlError(`${name}: \`value\` is one value here, not a pattern`, line)
+    const v = this.expr(e, vars)
+    if (typeof v === 'object' && !(v instanceof EnumVal || v instanceof StandIn)) throw new FdlError(`${name}: \`value\` is one value here, not ${this.describe(v)}`, line)
+    const rest = withoutValue(c)
+    const rule = this.at(line, () => ruleOf(rest, this.around((e) => this.limit(e, vars))))
+    const facts: Fact[] = [{ value: textOf(v), rule }]
+    const bad = unsettled(facts, () => false)
+    if (bad) throw this.cantSettle(bad.names, writtenCalc(bad.calc, bindOf), line)
+    const ok = settle(facts, {}) !== undefined
+    // when it's clear from what's written that it never could
+    if (usesNames(rest) || !(v instanceof StandIn || isWritten(e))) return ok
+    const pattern = this.whole(rest, line)
+    if (!pattern || (v instanceof StandIn ? overlap(v.pattern, pattern) : ok)) return ok
+    throw new FdlError(`this can never be true: ${this.said(e, v)}${v instanceof StandIn && v.name !== null ? ',' : ''} never fits ${pattern.src}`, line)
   }
 
   // a pattern, or `for d in all(p) where cond`: the elements of `p` whose values, read through `d`, pass

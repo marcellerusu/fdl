@@ -314,15 +314,16 @@ after each one.
 3. [x] **`text(length)` and `rawstring(length)`.**
 4. [x] **Values are text while a spec runs.** Enums keep their own rules until slice 10.
 5. [x] **`&` between values**, and the error when nothing can ever match. A computed value that doesn't fit matches nothing.
-6. **Your own: `pattern HumanAge is nat(max: 120)`.**
+6. [x] **Your own: `pattern HumanAge is nat(max: 120)`.**
    - [x] a name for a pattern about values, used wherever one goes
    - [x] one name having one meaning: a variable can't share a pattern's. Rename in the tickets example
    - [x] what's left out is open, everywhere (question 2), and any pattern works with or without `()`: `cell` is `cell()`
    - [x] with binds of its own: `pattern AtMost(n: nat) is nat(max: n)`
-   - [ ] `value`, and calling any pattern. Rename in the sudoku example
+   - [x] `value`, and patterns about values as conditions: `assert HumanAge(value: x)`. Renames in the sudoku and tickets examples
 7. [ ] **An attribute's braces take a pattern.** The same attribute on both sides of `&` with nothing that fits both is an
    error (question 6).
-8. [ ] **`where` on a pattern**, and patterns about values as conditions.
+8. [ ] **`where` on a pattern**, and listing `value` to mention it there. Left out until something needs them (question 14): calling a
+   pattern that's written out, `(1 | 2)(value: x)`, and calling in steps, `P(a)(b)`.
 9. [ ] **`match` with patterns, and `else`.** `_` goes.
 10. [ ] **Unions of strings replace enums**, and `keypress "space"`. All the examples but sudoku change.
 11. [ ] **`all(Digit)`**, and `for` through it.

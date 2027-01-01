@@ -284,13 +284,13 @@ The text of a text-like `<input>` or a `<textarea>` is **what's in it now**, so 
 describe a value both where it's shown and where it's edited:
 
 ```
-pattern title(value: text) is <any data-field="title">{value}</any>
+pattern title(content: text) is <any data-field="title">{content}</any>
 ```
 
-`title(value: "Buy milk")` matches `<b data-field="title">Buy milk</b>`, and an
+`title(content: "Buy milk")` matches `<b data-field="title">Buy milk</b>`, and an
 `<input data-field="title">` after `type "Buy milk"`.
 
-- **A field can be empty**, and then its text is `""`: `title(value: "")` matches an empty
+- **A field can be empty**, and then its text is `""`: `title(content: "")` matches an empty
   field, but not an empty `<b>`.
 - It isn't part of the text of an element around the field: `<form>{value}</form>` doesn't
   read what's in the form's fields.
@@ -413,8 +413,8 @@ pattern b is a & <div><div /></div>
 `p | q` matches **every element that matches `p` or `q`**, like a union type in TypeScript.
 
 ```
-pattern peer(row: nat, col: nat, band: nat, stack: nat, value: nat) is
-  filled(row, value) | filled(col, value) | filled(band, stack, value)
+pattern peer(row: nat, col: nat, band: nat, stack: nat, digit: nat) is
+  filled(row, digit) | filled(col, digit) | filled(band, stack, digit)
 ```
 
 `peer` is every filled cell in the row, the column or the box.
@@ -424,7 +424,7 @@ pattern peer(row: nat, col: nat, band: nat, stack: nat, value: nat) is
 - **`&` binds tighter.** `p & q | r` is `(p & q) | r`. With brackets, `(p | q) & r` is
   `p & r | q & r`. A combination that can never match, like `<a /> & <div />`, is left out; it's
   an error only if that leaves nothing.
-- **A value is read only if every alternative reads it.** Through `peer`, `value` can be read
+- **A value is read only if every alternative reads it.** Through `peer`, `digit` can be read
   but `row` can't, since the column's alternative doesn't look at the row. A behaviour's parameter
   that isn't read that way is an input, and a name after `for` has to be read by every alternative.
 - It works wherever a pattern does: `click p | q` still needs exactly one element.
@@ -520,6 +520,15 @@ a behaviour's values come from, and the names in a `for`.
   - **Tuples** compare several values at once: `(x1, y1) != (x, y)` says "another cell".
     `==` holds when every position is equal, `!=` when any differs. Both sides have the
     same length, and each position is compared as above. A tuple can only be compared.
+- `nat(max: 3, value: x)`, `HumanAge(value: x)`: whether a value fits a pattern about values. **`value` is the thing a pattern
+  matches**, so this asks the same as `x: nat(max: 3)` does after a colon.
+  - It's one value, also a computed one. -1 doesn't fit `nat`.
+  - It's an error if nothing it could be fits: `nat(value: "a")`.
+  - What's left out has [some value](#what-a-call-leaves-out). Endless gaps are fine here, as there's one value to check:
+    `Start(value: 11)` is true, though `x: Start` is an [error](#your-own-patterns-about-values).
+  - After a colon, `value` is what's before it, so it can't be given. For a pattern that matches elements it's the element, which
+    only the page can give.
+  - So no parameter of a pattern can be called `value`. A behaviour's can.
 - `cond and cond`.
 
 ### `for` in a condition
@@ -553,7 +562,7 @@ in turn, through its own names, so it can say something about other elements of 
 (or `lo..hi`): the numbers that pass its `where`.
 
 ```
-len(for other in 1..=9 where none(peer(row, col, band, stack, value: other))) == 1
+len(for other in 1..=9 where none(peer(row, col, band, stack, digit: other))) == 1
 ```
 
 "Exactly one digit isn't held by any peer." Use it for values the page doesn't list.
@@ -630,10 +639,10 @@ page, and `input` is an input.
   value that isn't on the page:
 
   ```
-  behaviour full_house_within_col(row: nat, col: nat, band: nat, stack: nat, value: 1..=9)
+  behaviour full_house_within_col(row: nat, col: nat, band: nat, stack: nat, digit: 1..=9)
     where some(empty(row, col, band, stack))
       and len(empty(col)) == 1
-      and none(filled(col, value))
+      and none(filled(col, digit))
   ```
 
   Unlike an enum, it's one behaviour with one line in the report.

@@ -10,7 +10,7 @@ import { ValuePattern } from './pattern.ts'
 import { rawstring, text, withLength } from './text.ts'
 
 export { and, or, only, overlap } from './join.ts'
-export { Definitions, isInner, nameOf, ruleOf, type Definition } from './definitions.ts'
+export { Definitions, isInner, isMany, nameOf, ruleOf, type Definition } from './definitions.ts'
 export { isNamed, namedBy, noteUses } from './named.ts'
 export { nat, natWithin, number, numberIn } from './nat.ts'
 export { text, withLength } from './text.ts'
@@ -61,6 +61,12 @@ export const withoutLimits = (e: Expr): Expr =>
   : e.kind === 'call' && usesNames(e) ? sameUse(e, { ...e, args: e.args.filter((a) => !usesNames(a.value)) })
   : e
 
+/** The `value` that a call gives, if it does: the thing its pattern has to match. */
+export const valueIn = (e: Call) => e.args.find((a) => a.label === 'value' || (a.label === null && a.value.kind === 'id' && a.value.id === 'value'))?.value
+/** The same call without it. */
+export const withoutValue = (e: Call) => sameUse(e, { ...e, args: e.args.filter((a) => a.value !== valueIn(e)) }) as Call
+export const beforeTheColon = (name: string) => `${name}: \`value\` is what's before the colon, so it can't be given`
+
 /** What's given to a built-in pattern, by name, each for one of its `binds`. */
 function given({ name, args }: Call, binds: string[]): Map<string, Expr> {
   const out = new Map<string, Expr>()
@@ -68,6 +74,7 @@ function given({ name, args }: Call, binds: string[]): Map<string, Expr> {
     // as in any call, a name alone is for the bind with that name
     const label = arg.label ?? (arg.value.kind === 'id' ? arg.value.id : null)
     if (label === null) throw new Error(`\`${name}\`${binds.length ? `: this needs a label, e.g. ${name}(${binds.at(-1)}: 3)` : ' takes no arguments'}`)
+    if (label === 'value') throw new Error(beforeTheColon(name))
     if (!binds.includes(label)) throw new Error(`\`${name}\` has no \`${label}\`${binds.length ? `: it has ${binds.map((b) => `\`${b}\``).join(' and ')}` : ''}`)
     if (out.has(label)) throw new Error(`\`${name}\`: \`${label}\` is given twice`)
     out.set(label, arg.value)
