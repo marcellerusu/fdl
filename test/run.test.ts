@@ -996,6 +996,29 @@ describe('behaviours', () => {
       for cell(state, mine) in all(cell()) { match state { .init { assert mine == false } .open { assert mine == true } .flagged { assert 1 == 2 } } }
     }`))
 
+  // `assert 1 == 2` is where it shouldn't get
+  const arms = (arms: string, where = '') => `
+    pattern Even(half: nat, value) where value == half * 2 is nat
+    pattern says(n: text, kind: text) is <b data-n={n} data-kind={kind} />
+    behaviour b() { for says(n, kind) in all(says) ${where} { match n { ${arms} } } }`
+  const says = (...pairs: [n: string, kind: string][]) => pairs.map(([n, kind]) => `<b data-n="${n}" data-kind="${kind}"></b>`).join('')
+
+  test('match runs the first arm that matches, and only that one', async () => {
+    const page = says(['0', 'small'], ['9', 'small'], ['10', 'even'], ['11', 'nat'], ['a', 'other'], ['', 'other'])
+    const is = (what: string) => `{ assert kind == "${what}" }`
+    await expect('pass', page, arms(`nat(max: 9) ${is('small')} Even ${is('even')} nat ${is('nat')} else ${is('other')}`))
+    // in another order, `nat` gets them all
+    await expect(/assert failed/, page, arms(`nat ${is('nat')} else ${is('other')}`))
+    await expect('pass', says(['3', '3'], ['4', 'x']), arms(`kind {} else { assert kind == "x" }`)) // a variable is its value
+  })
+
+  test('a match where nothing matches fails', async () => {
+    await expect(/^no arm matches `n`, which is "a"$/, says(['1', ''], ['a', '']), arms('nat {}'))
+    await expect(/^no arm matches `n`, which is 12$/, says(['12', '']), arms('nat(max: 9) {} "a" {}'))
+    await expect('pass', says(['1', ''], ['a', '']), arms('nat {}', 'where n != "a"'))
+    await expect('pass', says(['a', '']), arms('nat { assert 1 == 2 } else {}'))
+  })
+
   test('count as passed each time they get to the end, also when called', async () => {
     const [never, called, caller] = await run(`<p>`, `behaviour never() where some(<nope />) {} behaviour called() {} behaviour caller() { called() }`, 4)
     assert.deepEqual([never.passed, called.passed, caller.passed > 0], [0, 4, true])

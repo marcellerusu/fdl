@@ -739,7 +739,7 @@ page, and `input` is an input.
 | `assert cond` | Fail the test if `cond` is false. |
 | `for d in all(p) where cond { ... }` | Run the block for each set of values `d` reads from the elements matching `p`. The `where` is optional. |
 | `name := all(p)` | Keep the elements matching `p` as they are now, to go through later with `for d in name`. |
-| `match name { .case { ... } }` | Run the block for the case `name` is. |
+| `match name { pattern { ... } else { ... } }` | Run the block of the first pattern that `name` fits. |
 | `within p { ... }` | Run the block, looking only inside the one element matching `p`. |
 | `name(args)` | Call another behaviour. |
 
@@ -858,10 +858,24 @@ match input {
 }
 ```
 
-- It takes the name of an enum value: an input, or one read from the page
+- It takes the name of a value: an input, or one read from the page
   (a parameter, or a name from a `for`).
-- **Every case needs a block**, exactly one, so a case added to the enum later can't
-  be forgotten. There's no default. A case where nothing happens is written `.open {}`.
+- **An arm is a pattern about values**, as after a colon:
+
+  ```
+  match count {
+    nat(max: 9) { ... }
+    "99+" | "many" { ... }
+    else { ... }
+  }
+  ```
+
+  A variable is its value, and in an enum's `match` the enum's name can be left out.
+- **The arms are tried in order, and the first that matches is the one that runs.** It's fine if later ones would match too.
+- **At least one has to match.** `else` goes last, for when none does. Without one, a value that no arm matches fails the run.
+  If the values are listed (an enum, `bool`, `1 | 2`) and one has no arm, it's an error before running, so a case added later can't be
+  forgotten. An arm where nothing happens is written `.open {}`.
+- An arm or an `else` that can never run is an error, when that's clear from what's written: `nat {} 3 {}`.
 - It looks at the value, not at the page: a `state` read before an action is still
   the old one after it.
 - If a behaviour starts with a `match` whose block starts with a call, that call's
@@ -935,7 +949,7 @@ invariant cells_are_unique(x: nat, y: nat)
 ### Reserved words
 
 These can't be used as names: `enum`, `pattern`, `behaviour`, `invariant`, `is`,
-`where`, `and`, `click`, `right`, `hover`, `drag`, `type`, `keypress`, `assert`, `for`, `match`, `within`, `in`, `all`, `some`,
+`where`, `and`, `click`, `right`, `hover`, `drag`, `type`, `keypress`, `assert`, `for`, `match`, `else`, `within`, `in`, `all`, `some`,
 `none`, `len`, `true`, `false`, `nat`, `bool`, `text`, `rawstring`, `_`. Tags and
 attributes can be any of these (`<label for="x">`), because they're the page's words. Enum cases can't.
 

@@ -3,6 +3,7 @@ import { condition } from './conditions.ts'
 import { alone, call, pattern } from './patterns.ts'
 import { bind } from './binds.ts'
 import { p, syntax, word } from './syntax.ts'
+import { enumCase, enumCaseShort, string, value, whole, yes } from './values.ts'
 
 // ---- statements that only check ---------------------------------------------
 
@@ -43,24 +44,62 @@ export const withinEmpty = syntax({ pattern: alone }, ({ pattern }) => ({
   out: { kind: 'within', pattern: pattern.out, body: [] },
 }))
 
-export const match = syntax({ name: word, a: word, b: word, body: asserts }, ({ name, a, b, body }) => ({
-  in: p`match ${name} { .${a} { ${body} } .${b} {} }`,
+// an arm's pattern is what can go after a colon
+const one = fc.oneof(whole, string, yes, enumCase, enumCaseShort)
+
+export const match = syntax({ name: word, a: one, b: one, body: asserts }, ({ name, a, b, body }) => ({
+  in: p`match ${name} { ${a} { ${body} } ${b} {} }`,
   out: {
     kind: 'match',
     value: { kind: 'id', id: name },
     arms: [
-      { case: a, body: [body.out] },
-      { case: b, body: [] },
+      { pattern: a.out, body: [body.out] },
+      { pattern: b.out, body: [] },
     ],
+    else: null,
+  },
+}))
+
+export const matchElse = syntax({ name: word, a: one, body: asserts }, ({ name, a, body }) => ({
+  in: p`match ${name} { ${a} {} else { ${body} } }`,
+  out: { kind: 'match', value: { kind: 'id', id: name }, arms: [{ pattern: a.out, body: [] }], else: [body.out] },
+}))
+
+export const matchElseEmpty = syntax({ name: word, a: one }, ({ name, a }) => ({
+  in: p`match ${name} { ${a} {} else {} }`,
+  out: { kind: 'match', value: { kind: 'id', id: name }, arms: [{ pattern: a.out, body: [] }], else: [] },
+}))
+
+export const matchPatterns = syntax({ name: word, own: word, called: word, max: value, a: one, b: one }, ({ name, own, called, max, a, b }) => ({
+  in: p`match ${name} {
+    ${own} {}
+    nat {}
+    nat(max: ${max}) {}
+    ${called}(n: ${max}) {}
+    ${a} | ${b} {}
+    (${a} | nat) & text {}
+  }`,
+  out: {
+    kind: 'match',
+    value: { kind: 'id', id: name },
+    arms: [
+      { pattern: { kind: 'id', id: own }, body: [] },
+      { pattern: { kind: 'id', id: 'nat' }, body: [] },
+      { pattern: { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }, body: [] },
+      { pattern: { kind: 'call', name: called, args: [{ label: 'n', value: max.out }] }, body: [] },
+      { pattern: { kind: 'or', parts: [a.out, b.out] }, body: [] },
+      { pattern: { kind: 'and', parts: [{ kind: 'or', parts: [a.out, { kind: 'id', id: 'nat' }] }, { kind: 'id', id: 'text' }] }, body: [] },
+    ],
+    else: null,
   },
 }))
 
 export const matchEmpty = syntax({ name: word }, ({ name }) => ({
   in: p`match ${name} {}`,
-  out: { kind: 'match', value: { kind: 'id', id: name }, arms: [] },
+  out: { kind: 'match', value: { kind: 'id', id: name }, arms: [], else: null },
 }))
 
-const blocks = fc.oneof(forEach, forWhere, forEmpty, within, withinEmpty, match, matchEmpty)
+const blocks = fc.oneof(forEach, forWhere, forEmpty, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty)
 
 // a for right after an assert is the next statement
 export const nested = syntax({ name: word, arm: word, pattern: alone, a: asserts, b: blocks, c: blocks }, ({ name, arm, pattern, a, b, c }) => ({
@@ -76,7 +115,8 @@ export const nested = syntax({ name: word, arm: word, pattern: alone, a: asserts
   out: {
     kind: 'match',
     value: { kind: 'id', id: name },
-    arms: [{ case: arm, body: [{ kind: 'within', pattern: pattern.out, body: [a.out, b.out] }, c.out] }],
+    arms: [{ pattern: { kind: 'case', type: null, name: arm }, body: [{ kind: 'within', pattern: pattern.out, body: [a.out, b.out] }, c.out] }],
+    else: null,
   },
 }))
 
@@ -135,17 +175,26 @@ export const statementMistakes = {
   'within {}': '1:8: expected a value, found "{"',
   'within 3 {}': '1:8: expected a pattern, found "3"',
   'within p': '1:9: expected "{", found end of file',
-  'match {}': '1:7: expected the name of an enum value, found "{"',
+  'match {}': '1:7: expected the name of a value, found "{"',
   'match State.open {}': '1:12: expected "{", found "."',
-  'match x { open {} }': '1:11: expected a case, e.g. .open { ... }, found "open"',
+  'match x { {} }': '1:11: expected a pattern or `else`, found "{"',
+  'match x { <b /> {} }': '1:11: expected a pattern or `else`, found "<"',
+  'match x { 1 | {} }': '1:15: expected a pattern, found "{"',
+  'match x { 1, 2 {} }': '1:12: expected "{", found ","',
+  'match x { else {} 1 {} }': '1:19: `else` goes last: nothing after it can run',
+  'match x { else {} else {} }': '1:19: `else` goes last: nothing after it can run',
+  'match x { else }': '1:16: expected "{", found "}"',
+  'match x { _ {} }': '1:11: for anything else, use `else`',
   'match x { . {} }': '1:13: expected an enum case, found "{"',
   'match x { .open }': '1:17: expected "{", found "}"',
-  'match x { .open {}': '1:19: expected a case, e.g. .open { ... }, found end of file',
+  'match x { .open {}': '1:19: expected a pattern or `else`, found end of file',
+  'else {}': '1:1: expected a statement, found "else"',
 }
 
 export const mistakes = {
   'invariant': '1:10: expected an invariant name, found end of file',
   'invariant all() {}': "1:11: `all` is a reserved word: it can't be used as a name",
+  'invariant else() {}': "1:11: `else` is a reserved word: it can't be used as a name",
   'invariant i {}': '1:13: expected "(", found "{"',
   'invariant i(x) {}': '1:14: expected ":", found ")"',
   'invariant i()': '1:14: expected "{", found end of file',

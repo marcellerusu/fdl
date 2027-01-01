@@ -95,7 +95,8 @@ export type Stmt = Pos &
     | { kind: 'snapshot'; id: string; value: All } // id := all(p): the elements as they are now
     | { kind: 'within'; pattern: Expr; body: Stmt[] }
     | { kind: 'call'; name: string; args: Arg[] }
-    | { kind: 'match'; value: Pos & { kind: 'id'; id: string }; arms: (Pos & { case: string; body: Stmt[] })[] }
+    // `else`: null when there isn't one
+    | { kind: 'match'; value: Pos & { kind: 'id'; id: string }; arms: (Pos & { pattern: Expr; body: Stmt[] })[]; else: Stmt[] | null }
   )
 
 export type Decl = Pos &
@@ -109,7 +110,7 @@ export type Decl = Pos &
 // Words with a meaning in the language, so nothing can be named after them. Tags and
 // attributes can: they're the page's words, and can't be confused with these.
 export const KEYWORDS = new Set(
-  ('enum pattern behaviour invariant is where and click right hover drag type keypress assert for match within in all some none len ' +
+  ('enum pattern behaviour invariant is where and click right hover drag type keypress assert for match else within in all some none len ' +
     'true false nat bool text rawstring _').split(' '),
 )
 
@@ -258,6 +259,15 @@ function parser(src: string) {
     const isValue = t.t === 'num' || t.t === 'str' || is('true') || is('false') || (t.t === 'ident' && (BUILTINS.includes(t.v) || is('.', 1)))
     const isOther = is('<') || is('(') || (t.t === 'ident' && !KEYWORDS.has(t.v))
     return isValue || (after === 'values' && !isOther) ? bindPart() : patternOnly(range)
+  }
+
+  // the same in an arm of a `match`, where the value says which enum `.open` is from
+  function armPart(): Expr {
+    if (is('.')) return primary()
+    if (!maybe('(')) return bindPart()
+    const e = valuePattern(armPart)
+    eat(')')
+    return e
   }
 
   // a value, or a pattern by its name: `nat`, `nat(max: 18)`
@@ -428,15 +438,22 @@ function parser(src: string) {
     if (maybe('within')) return { kind: 'within', pattern: target(), body: block(), line }
     if (maybe('match')) {
       const { line: at } = peek()
-      const value = { kind: 'id' as const, id: newName('the name of an enum value'), line: at }
+      const value = { kind: 'id' as const, id: newName('the name of a value'), line: at }
       const arms: (Stmt & { kind: 'match' })['arms'] = []
+      let other: Stmt[] | null = null
       eat('{')
       while (!maybe('}')) {
-        const line = peek().line
-        if (!maybe('.')) err(`expected a case, e.g. .open { ... }, found ${show(peek())}`)
-        arms.push({ case: ident('an enum case'), body: block(), line })
+        const t = peek()
+        if (other) err('`else` goes last: nothing after it can run')
+        if (maybe('else')) {
+          other = block()
+          continue
+        }
+        if (is('_')) err('for anything else, use `else`')
+        if (t.t === 'eof' || (t.t === 'punct' && !is('(') && !is('.'))) err(`expected a pattern or \`else\`, found ${show(t)}`)
+        arms.push({ pattern: valuePattern(armPart), body: block(), line: t.line })
       }
-      return { kind: 'match', value, arms, line }
+      return { kind: 'match', value, arms, else: other, line }
     }
     if (t.t === 'ident' && is(':=', 1)) {
       const name = newName('a name')

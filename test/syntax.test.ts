@@ -95,8 +95,8 @@ describe('pattern definitions', () => {
 })
 
 describe('statements that only check', () => {
-  const { assert, assertAnd, forEach, forWhere, forEmpty, within, withinEmpty, match, matchEmpty, nested } = invariant
-  parses('statement', { assert, assertAnd, forEach, forWhere, forEmpty, within, withinEmpty, match, matchEmpty, nested })
+  const { assert, assertAnd, forEach, forWhere, forEmpty, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty, nested } = invariant
+  parses('statement', { assert, assertAnd, forEach, forWhere, forEmpty, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty, nested })
   fails('statement', invariant.statementMistakes)
 })
 

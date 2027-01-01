@@ -768,12 +768,54 @@ describe('inputs and match', () => {
 
   test('mistakes are compile errors, in every block', () => {
     const b = (body: string) => `${IN} behaviour b(x: nat, y: nat, input: Input) ${W} { ${body} }`
-    fails(b(`match input { .mouse {} }`), /missing \.key/)
-    fails(b(`match input { .mouse {} .key {} .key {} }`), /`\.key` twice/)
     fails(b(`match input { .mouse {} .touch {} }`), /no case `touch`/)
-    fails(b(`match x { .mouse {} }`), /match needs an enum value/)
     fails(b(`match nope { .mouse {} }`), /unknown name `nope`/)
     fails(b(`match input { .mouse {} .key { click cell(x: z, y) } }`), /unknown name `z`/)
+    // in every arm, and in the `else`
+    fails(b(`match x { nat {} } match y { 1 {} else { click cell(x: z, y) } }`), /unknown name `z`/)
+  })
+
+  test('a match: what its arms can be', () => {
+    const P = `${IN} pattern AtMost(n: nat) is nat(max: n) pattern Even(half: nat, value) where value == half * 2 is nat pattern flag is <b />`
+    const b = (body: string) => `${P} behaviour b(x: nat, y: nat, on: bool, few: 1 | 2 | "many", digit: nat(max: 9), t: text, input: Input) ${W} { ${body} }`
+    for (const ok of [
+      'match x { nat(max: 9) {} else {} }',
+      'match x { nat(max: 9) {} nat(max: 99) {} nat {} }', // the second is for 10 to 99
+      'match x { y {} AtMost(n: y + 1) {} Even {} else {} }',
+      'match x { nat(max: 9) {} }', // it may be all there is
+      'match digit { nat(max: 5) {} }', // the same: its values aren't listed
+      'match few { nat {} "many" {} }',
+      'match few { 1 {} else {} }',
+      'match on { true {} false {} }',
+      'match t { "a" | "b" {} nat { assert x == 1 } text(length: nat(min: 3)) {} else {} }',
+      'match input { .mouse {} else {} }',
+      'match input { Input.mouse | .key {} }',
+      'match x { else {} }',
+    ])
+      assert.doesNotThrow(() => compile(HEADER + b(ok)), ok)
+
+    // a value that's listed, and has no arm
+    fails(b('match input { .mouse {} }'), /no arm matches `input` when it's \.key: add one, or an `else`/)
+    fails(b('match few { 1 {} }'), /no arm matches `few` when it's 2 or "many": add one, or an `else`/)
+    fails(b('match on { true {} }'), /no arm matches `on` when it's false: add one, or an `else`/)
+    fails(b('match input {}'), /no arm matches `input` when it's \.mouse or \.key/)
+    fails(b('match x {}'), /a match needs at least one arm/)
+
+    // an arm that can never run
+    fails(b('match x { nat(max: 9) {} 3 {} else {} }'), /this arm never runs: the ones before it match everything it does/)
+    fails(b('match x { 1 {} 2 {} 1 | 2 {} else {} }'), /this arm never runs: the ones before it match everything it does/)
+    fails(b('match t { nat {} nat(max: 3) {} else {} }'), /this arm never runs: the ones before it match everything it does/)
+    fails(b('match t { text(length: nat(min: 2)) {} "abc" {} else {} }'), /this arm never runs: the ones before it match everything it does/)
+    fails(b('match input { .mouse {} .key {} .key {} }'), /this arm never runs: the ones before it match everything it does/)
+    fails(b('match few { nat {} "many" {} else {} }'), /this `else` never runs: the arms before it match everything `few` can be/)
+    fails(b('match x { nat {} else {} }'), /this `else` never runs: the arms before it match everything `x` can be/)
+    fails(b('match x { "a" {} else {} }'), /this arm never runs: `x`, which is nat, never fits "a"/)
+    fails(b('match few { 3 {} else {} }'), /this arm never runs: `few`, which is 1 \| 2 \| "many", never fits 3/)
+    fails(b('match x { 1 & 2 {} else {} }'), /`1 & 2` can never match: nothing fits both/)
+
+    // only values
+    fails(b('match x { flag {} else {} }'), /`flag` matches elements, and `x` is a value/)
+    fails(b('match x { Digt {} else {} }'), /unknown name `Digt`/)
   })
 })
 

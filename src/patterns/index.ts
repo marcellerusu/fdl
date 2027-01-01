@@ -9,7 +9,7 @@ import { nat, natWithin, numberIn } from './nat.ts'
 import { ValuePattern } from './pattern.ts'
 import { rawstring, text, withLength } from './text.ts'
 
-export { and, or, only, overlap } from './join.ts'
+export { and, or, only, overlap, without } from './join.ts'
 export { definitionOf, Definitions, isInner, isMany, nameOf, ruleOf, type Definition } from './definitions.ts'
 export { isNamed, namedBy, noteUses } from './named.ts'
 export { nat, natWithin, number, numberIn } from './nat.ts'

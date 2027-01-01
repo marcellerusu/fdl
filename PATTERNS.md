@@ -156,9 +156,10 @@ once it's approved.
    }
    ```
 
-   - **Exactly one arm has to match.** `else` is for when none does. Without one, nothing matching fails the run, and so do
-     two arms matching. The compiler reports either when it's sure.
-   - The order of the arms never matters.
+   - **The arms are tried in order, and the first one that matches is the one that runs.** The ones after it aren't looked at, so
+     it's fine if they'd match too.
+   - **At least one has to match.** `else` goes last, and is for when none does. Without one, nothing matching fails the run.
+   - The compiler reports what it's sure about: an arm that can never run, and a value that's listed and has no arm.
    - `else` is a new reserved word, and `_` is removed from the language.
    - Only values: for elements there's `some(...)`.
 
@@ -326,7 +327,9 @@ after each one.
    `(1 | 2)(value: x)`, and calling in steps, `P(a)(b)`.
    - [x] on a pattern that matches elements
    - [x] on a pattern about values, and listing `value` to mention it there
-9. [ ] **`match` with patterns, and `else`.** `_` goes.
+9. [ ] **`match` with patterns, and `else`.**
+   - [x] patterns as arms, tried in order
+   - [ ] `_` goes
 10. [ ] **Unions of strings replace enums**, and `keypress "space"`. All the examples but sudoku change.
 11. [ ] **`all(Digit)`**, and `for` through it.
 12. [ ] **Generating:** listed values as their own behaviours, and trying values until the `where` passes.

@@ -7,7 +7,7 @@
 
 import { display, isVar, isWhole, limitsOf, readsOf, varsOf, withAny, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
 import { isKey, isQuery, KEYS, Snapshot, type Behaviour, type DeclaredPattern, type Query, type Values, type Generated, type Invariant, type Command, type Cond, type Matches, type Where } from '../commands.ts'
-import { and, arithmetic, build, builtins, definitionOf, Definitions, isMany, nameOf, limitsIn, ruleOf, withoutLimits, isBuiltin, isNamed, isPattern, namedBy, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, valueIn, ValuePattern, withoutValue, valueAsked, type Around, type Definition } from '../patterns/index.ts'
+import { and, arithmetic, build, builtins, definitionOf, Definitions, isMany, nameOf, limitsIn, ruleOf, without, withoutLimits, isBuiltin, isNamed, isPattern, namedBy, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, valueIn, ValuePattern, withoutValue, valueAsked, type Around, type Definition } from '../patterns/index.ts'
 import { FdlSyntaxError } from './lexer.ts'
 import { Endless, equalTo, varsOfCalc, writtenCalc, type Calc, type Rule } from '../patterns/rules.ts'
 import { ArgsError, matchArgs } from './args.ts'
@@ -99,9 +99,11 @@ const merge = (a: PNode, b: PNode): PNode =>
     children: [...a.children, ...b.children],
     ...((a.limits || b.limits) && { limits: [...(a.limits ?? []), ...(b.limits ?? [])] }),
   })
+// a value that's known, as a spec writes it
+const onlyText = (v: string) => only(v, numberIn(v) === undefined && !builtins.get('bool')!.matches(v) ? JSON.stringify(v) : v)
 // an attribute of `node` that's there twice, when nothing fits both
 function clashIn({ attrs }: PNode): { name: string; a: ValuePattern; b: ValuePattern } | undefined {
-  const can = (v: Value) => (typeof v === 'string' ? only(v, numberIn(v) === undefined && !builtins.get('bool')!.matches(v) ? JSON.stringify(v) : v) : isVar(v) || isAny(v) ? v.pattern : undefined)
+  const can = (v: Value) => (typeof v === 'string' ? onlyText(v) : isVar(v) || isAny(v) ? v.pattern : undefined)
   for (const [i, [name, v]] of attrs.entries())
     for (const [other, w] of attrs.slice(i + 1)) {
       const a = can(v), b = can(w)
@@ -1221,7 +1223,7 @@ class Compiler {
   onlyChecks(stmts: Stmt[]) {
     for (const st of stmts)
       if (st.kind === 'for' || st.kind === 'within') this.onlyChecks(st.body)
-      else if (st.kind === 'match') for (const arm of st.arms) this.onlyChecks(arm.body)
+      else if (st.kind === 'match') for (const body of [...st.arms.map((arm) => arm.body), st.else ?? []]) this.onlyChecks(body)
       else if (st.kind !== 'assert') throw new FdlError(`an invariant can only contain \`assert\`, \`for\`, \`match\` and \`within\``, st.line)
   }
 
@@ -1443,22 +1445,56 @@ class Compiler {
     }
   }
 
-  // The value is known by the time a body is built, so only the block for its case
-  // becomes commands. The dry run builds all of them, to check them.
+  // The value is known by the time a body is built, so only the block of the first arm that matches becomes commands.
+  // The dry run builds all of them, to check them.
   match(st: Stmt & { kind: 'match' }, s: Scope): Command[] {
     const v = this.expr(st.value, s)
-    if (!(v instanceof EnumVal)) throw new FdlError(`match needs an enum value, \`${st.value.id}\` is ${this.describe(v)}`, st.line)
-    const { cases } = this.enums.get(v.type)!
-    const seen = new Set<string>()
-    for (const arm of st.arms) {
-      if (!cases.includes(arm.case)) throw new FdlError(`\`${v.type}\` has no case \`${arm.case}\` (cases: ${cases.join(', ')})`, arm.line)
-      if (seen.has(arm.case)) throw new FdlError(`match has \`.${arm.case}\` twice`, arm.line)
-      seen.add(arm.case)
+    if (typeof v === 'object' && !(v instanceof EnumVal || v instanceof StandIn)) throw new FdlError(`match needs a value, \`${st.value.id}\` is ${this.describe(v)}`, st.line)
+    const type = v instanceof EnumVal ? v.type : undefined
+    const options = (arm: { pattern: Expr }) => this.attrOptions(this.ofType(arm.pattern, type), st.value.id, s)
+    if (this.dry) {
+      this.checkArms(st, v, options)
+      return [...st.arms.map((arm) => arm.body), st.else ?? []].map((body) => this.block(body, s))[0]
     }
-    const missing = cases.filter((c) => !seen.has(c))
-    if (missing.length) throw new FdlError(`match needs a block for every case of \`${v.type}\`, missing ${missing.map((c) => `.${c}`).join(', ')}`, st.line)
-    if (this.dry) for (const arm of st.arms) this.block(arm.body, s)
-    return this.block(st.arms.find((arm) => arm.case === v.name)!.body, s)
+    const text = textOf(v)
+    const fits = ({ v, rules }: { v: Val; rules: Rule[] }) => (isAny(v) ? v.pattern.matches(text) : textOf(v as string) === text) && rules.every((rule) => settle([{ value: text, rule }], {}))
+    const body = st.arms.find((arm) => options(arm).some(fits))?.body ?? st.else
+    if (body) return this.block(body, s)
+    return [{ kind: 'assert', cond: { kind: 'known', ok: false }, message: `no arm matches \`${st.value.id}\`, which is ${v instanceof EnumVal ? `.${v.name}` : onlyText(text).src}`, where: this.where(st.line) }]
+  }
+
+  // an arm's pattern, where `.open` is a case of `type`
+  ofType(e: Expr, type: string | undefined): Expr {
+    if (type === undefined) return e
+    if (e.kind === 'or' || e.kind === 'and') return { ...e, parts: e.parts.map((part) => this.ofType(part, type)) }
+    return e.kind === 'case' && !e.type ? { ...e, type } : e
+  }
+
+  // arms that can never run, and values that have none. Only what's sure: a pattern with names in it could match anything it says
+  checkArms(st: Stmt & { kind: 'match' }, v: Val, options: (arm: { pattern: Expr }) => { v: Val; rules: Rule[] }[]) {
+    const name = `\`${st.value.id}\``
+    const can = (v: Val) => (isAny(v) ? v.pattern : onlyText(textOf(v as string)))
+    const of = v instanceof EnumVal ? { pattern: or(this.enums.get(v.type)!.cases.map((c) => only(c, `.${c}`))) } : { pattern: can(this.possible(v)) }
+    // the arms so far that surely match all they say, and what of `p` they leave
+    const before: ValuePattern[] = []
+    const left = (p: ValuePattern) => before.reduce((left, b) => (left.size <= FEW ? or(left.all().filter((text) => !b.matches(text)).map(onlyText)) : without(left, b)), p)
+    const all: ValuePattern[] = []
+    for (const arm of st.arms) {
+      const found = options(arm)
+      const pattern = or(found.map((o) => can(o.v)))
+      if (!overlap(of.pattern, pattern)) throw new FdlError(`this arm never runs: ${name}, which is ${v instanceof EnumVal ? v.type : of.pattern.src}, never fits ${pattern.src}`, arm.line)
+      if (!left(and(of.pattern, pattern)).parts.length) throw new FdlError('this arm never runs: the ones before it match everything it does', arm.line)
+      if (!usesNames(arm.pattern) && !found.some((o) => o.rules.length)) before.push(pattern)
+      all.push(pattern)
+    }
+    if (st.else) {
+      if (!left(of.pattern).parts.length) throw new FdlError(`this \`else\` never runs: the arms before it match everything ${name} can be`, st.else[0]?.line ?? st.line)
+      return
+    }
+    const missing = of.pattern.parts.every((part) => part.kind === 'one') ? of.pattern.all().filter((text) => !all.some((p) => p.matches(text))) : []
+    const said = missing.map((text) => (v instanceof EnumVal ? `.${text}` : onlyText(text).src))
+    if (said.length) throw new FdlError(`no arm matches ${name} when it's ${said.join(', ').replace(/, ([^,]*)$/, ' or $1')}: add one, or an \`else\``, st.line)
+    if (!st.arms.length) throw new FdlError('a match needs at least one arm', st.line)
   }
 
   // `for d in all(p) where cond { ... }`: the body runs for each element, with the values read through `d`
