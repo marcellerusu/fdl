@@ -607,16 +607,8 @@ function parser(src: string) {
     return { kind: 'html_pattern', tag: tag === 'any' ? null : tag, attrs, children, line: start.line }
   }
 
-  // the spaces around text are layout. Between words, more than one space isn't: someone who writes it may mean it
-  function textNode(t: Token & { t: 'text' }): TextNode {
-    const text = t.v.trimEnd()
-    const gap = /\s{2,}|[^\S ]/.exec(text)
-    if (gap) {
-      const instead = gap[0].includes('\n') ? 'put it on one line' : `for exact spaces, use a string, {"${text.replace(/["\\]/g, '\\$&').replace(/\t/g, '\\t')}"}`
-      err(`text can only have one space between words: ${instead}`, { ...t, col: t.col + gap.index })
-    }
-    return { kind: 'text_node', text, line: t.line }
-  }
+  // the spaces around text are layout, and so is having more than one between words. A string keeps them
+  const textNode = (t: Token & { t: 'text' }): TextNode => ({ kind: 'text_node', text: t.v.trim().replace(/\s+/g, ' '), line: t.line })
 
   // a literal, text, or `{...}` around a pattern, a string or a variable
   function child(): Expr | TextNode {

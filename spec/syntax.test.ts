@@ -55,9 +55,9 @@ describe('binds', () => {
 
 describe('literals', () => {
   const { anyTag, tagged, closed, attrPresent, attrString, attrValue, attrPattern, attrCall, attrJoined, attrSeveral } = patterns
-  const { textChild, stringChild, idChild, literalChild, literalInBraces, severalChildren, layout } = patterns
+  const { textChild, stringChild, idChild, literalChild, literalInBraces, severalChildren, layout, textLayout } = patterns
   parses('pattern', { anyTag, tagged, closed, attrPresent, attrString, attrValue, attrPattern, attrCall, attrJoined, attrSeveral })
-  parses('pattern', { textChild, stringChild, idChild, literalChild, literalInBraces, severalChildren, layout })
+  parses('pattern', { textChild, stringChild, idChild, literalChild, literalInBraces, severalChildren, layout, textLayout })
   fails('pattern', patterns.literalMistakes)
 })
 

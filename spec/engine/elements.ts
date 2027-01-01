@@ -149,27 +149,45 @@ export const insidePattern = runs({ n: fc.nat() }, ({ n }) => ({
   out: 'passes',
 }))
 
-// ---- text that's written out: all of the element's, or of something inside it -----------
+// ---- text: a whole piece of the element's own, not of what's inside it ---------------------
 
+// an element between two pieces keeps them apart. A comment doesn't, which is how React writes `Save {what}`
 const SAVE = `
     behaviour b() {
       assert some(<button>Save all</button>)
     }
 `
 
-export const text = runs({ inside: fc.constantFrom('Save all', '\n  Save\n  all ', '<i></i> Save all', '<b>Save</b> all', '<b>Save all</b> (3)', 'Save all <b>3</b>') }, ({ inside }) => ({
+export const text = runs({ inside: fc.constantFrom('Save all', 'Save <!-- -->all', '<i></i>Save all', 'Save all<b>3</b>', '3<b></b>Save all') }, ({ inside }) => ({
   spec: SAVE,
   page: `<button>${inside}</button>`,
   out: 'passes',
 }))
 
-export const textOther = runs({ inside: fc.constantFrom('Save all of it', 'save all', 'Saveall', 'Save', '') }, ({ inside }) => ({
+export const textOther = runs({ inside: fc.constantFrom('Save all of it', 'save all', 'Saveall', 'Save', '', '<b>Save</b> all', 'Save <i></i>all', '<b>Save all</b>', '<b>Save all</b> (3)') }, ({ inside }) => ({
   spec: SAVE,
   page: `<button>${inside}</button>`,
   out: { message: 'assert failed', at: 'assert some(<button>Save all</button>)', in: ['b()'] },
 }))
 
-// in a string, spaces and line breaks count
+// the page's text is taken as it is: its spaces and line breaks count
+export const textSpaces = runs({ inside: fc.constantFrom(' Save all', 'Save all ', 'Save  all', 'Save\nall', '\n  Save all\n', 'Save all <b>3</b>') }, ({ inside }) => ({
+  spec: SAVE,
+  page: `<button>${inside}</button>`,
+  out: { message: 'assert failed', at: 'assert some(<button>Save all</button>)', in: ['b()'] },
+}))
+
+// and the spec's don't, except in a string
+export const textLayout = runs({}, () => ({
+  spec: `
+    behaviour b() {
+      assert some(<button>   Save    all </button>)
+    }
+  `,
+  page: '<button>Save all</button>',
+  out: 'passes',
+}))
+
 export const textExact = runs({ other: fc.constantFrom('a b', ' a b', 'a  b', ' a  b ', '\n a  b', ' a\n b') }, ({ other }) => ({
   spec: `
     behaviour b() {
@@ -184,11 +202,11 @@ export const textExact = runs({ other: fc.constantFrom('a b', ' a b', 'a  b', ' 
   out: 'passes',
 }))
 
-// ---- text that's a variable: all of the element's own ------------------------------------
+// ---- text that's a variable: each piece is a way to read it ---------------------------------
 
 const DESC = 'pattern item(desc: text) is <li>{desc}</li>'
 
-export const textRead = runs({ inside: fc.constantFrom('buy milk', '\n  buy   milk ', 'buy <b>milk</b>') }, ({ inside }) => ({
+export const textRead = runs({ inside: fc.constantFrom('buy milk', 'buy <!-- -->milk', '<i></i>buy milk', 'buy milk<b>!</b>') }, ({ inside }) => ({
   spec: `
     ${DESC}
     behaviour b(desc: text)
@@ -201,21 +219,76 @@ export const textRead = runs({ inside: fc.constantFrom('buy milk', '\n  buy   mi
   out: 'passes',
 }))
 
-// stricter than when it's written out, so what's read finds the same element again
+// as it is, with its spaces and line breaks
+export const textReadSpaces = runs({}, () => ({
+  spec: `
+    ${DESC}
+    behaviour b(desc: text)
+      where some(item(desc))
+    {
+      assert desc == "\\n  buy   milk "
+    }
+  `,
+  page: '<li>\n  buy   milk </li>',
+  out: 'passes',
+}))
+
+// the same as when it's written out, so a name can be replaced by its value
 export const textOwn = runs({}, () => ({
   spec: `
     ${DESC}
     behaviour b() {
-      assert some(<li>milk</li>)
-      assert none(item(desc: "milk"))
-      assert some(item(desc: "milk (3)"))
+      assert none(<li>milk</li>) and none(item(desc: "milk"))
+      assert some(<li>{" (3)"}</li>) and some(item(desc: " (3)"))
+      assert some(<li><b>milk</b></li>)
     }
   `,
   page: '<li><b>milk</b> (3)</li>',
   out: 'passes',
 }))
 
-export const textNone = runs({ inside: fc.constantFrom('', '  ', '<b></b>') }, ({ inside }) => ({
+// it's still one element
+export const textSeveral = runs({}, () => ({
+  spec: `
+    pattern part(n: nat) is <p>{n}</p>
+    behaviour b() {
+      assert some(<p>3</p>) and some(part(n: 3))
+      assert some(<p>4</p>) and some(part(n: 4))
+      assert none(part(n: 34))
+      assert len(part) == 1
+    }
+  `,
+  page: '<p>3<b>/</b>4</p>',
+  out: 'passes',
+}))
+
+export const textSeveralRead = runs({}, () => ({
+  spec: `
+    ${DESC}
+    invariant short(desc: text)
+      where some(item(desc))
+    {
+      assert desc == "milk"
+    }
+  `,
+  page: '<li>milk<b>!</b>eggs</li>',
+  out: { message: 'assert failed', at: 'assert desc == "milk"', in: ['short(desc: "eggs"), on page load'] },
+}))
+
+// what's around an element doesn't have its text
+export const textAround = runs({}, () => ({
+  spec: `
+    pattern says(desc: text) is <any>{desc}</any>
+    behaviour b() {
+      assert len(says(desc: "milk")) == 1
+    }
+  `,
+  page: '<div><p>milk</p></div>',
+  out: 'passes',
+}))
+
+// only spaces aren't text: they're how the HTML is laid out
+export const textNone = runs({ inside: fc.constantFrom('', '  ', '<b></b>', '<b>milk</b>', '\n  <b>milk</b>\n') }, ({ inside }) => ({
   spec: `
     ${DESC}
     behaviour b(desc: text)
@@ -296,7 +369,7 @@ export const fieldInside = runs({}, () => ({
       assert len(title) == 1
     }
   `,
-  page: '<form data-title>name <input value="milk"></form>',
+  page: '<form data-title>name<input value="milk"></form>',
   out: 'passes',
 }))
 

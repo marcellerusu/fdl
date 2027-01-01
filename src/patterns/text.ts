@@ -1,8 +1,8 @@
 import fc from 'fast-check'
 import { ANY, endless, isEmpty, ValuePattern, type Part, type Span } from './pattern.ts'
 
-// Both match any text, and only generate differently. What they generate is text as a page shows it, or it couldn't be
-// found again: no spaces to drop, and empty only if it has to be.
+// Both match any text, and only generate differently. What they generate is text as a page shows it: no
+// spaces to drop, and empty only if it has to be.
 
 /** At most this much longer than it has to be, unless it's as long as it can be. */
 const MORE = 30

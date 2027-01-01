@@ -3,9 +3,8 @@
 //   node = { tags, attrs, texts, children }
 //   - tags:     [] means <any>
 //   - attrs:    [name, value] constraints, all must hold
-//   - texts:    a string must be the whole text of the element, or of something inside it, ignoring the spaces
-//               around it and counting several as one. An `$exact` is the same, ignoring nothing;
-//               a `$text` (a variable in the spec) is the whole text of the element itself
+//   - texts:    each must be a whole piece of the element's own text, spaces and all: a string, or a `$text`,
+//               a variable in the spec. A piece is the text between two elements
 //   - children: each must match some descendant (not necessarily a direct child)
 
 import type { Fact } from './lang/open.ts'
@@ -25,11 +24,9 @@ export type Any = { $any: Kind; pattern: ValuePattern }
 /** The attribute is there, whatever its value. */
 export type Present = { $present: true }
 export type Value = string | Var | Any | Present
-/** The element's whole text, as a value. Stricter than a string, so what's read is what's found again. */
+/** A piece of the element's text, as a value. Each one it can be is another way to read the element. */
 export type Text = { $text: Exclude<Value, Present> }
-/** A string in braces, `{" a  b"}`: the page's text is exactly this. */
-export type Exact = { $exact: string }
-export type PNode = { tags: string[]; attrs: [string, Value][]; texts: (string | Exact | Text)[]; children: PNode[]; limits?: Limits[] }
+export type PNode = { tags: string[]; attrs: [string, Value][]; texts: (string | Text)[]; children: PNode[]; limits?: Limits[] }
 /**
  * What's checked once an element has been read whole: limits that are other binds, `current: nat(max: total)`, and that each
  * bind a call left out has one value. `node` is the same element, which also reads those binds (`own`). They're only for the
@@ -81,8 +78,9 @@ const fmt = (v: Exclude<Value, Present>): string =>
 export const display = (p: Pattern): string => p.map(shape).join(' | ') || 'nothing'
 
 function shapeOfText(t: PNode['texts'][number]): string {
-  if (typeof t === 'string') return t
-  const v = isWhole(t) ? t.$text : t.$exact
+  // (in braces if it means something else without them)
+  if (typeof t === 'string') return /^\s|\s$|\s{2}|[^\S ]|[<{]/.test(t) ? `{${JSON.stringify(t)}}` : t
+  const v = t.$text
   return typeof v === 'string' ? `{${JSON.stringify(v)}}` : fmt(v)
 }
 

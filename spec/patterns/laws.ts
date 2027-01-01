@@ -26,7 +26,7 @@ export const generatesWhatFits = law('what a pattern generates, it matches', { p
   assert.equal(or(parts).matches(made), true, `generated ${JSON.stringify(made)}`)
 })
 
-// or it couldn't be found again
+// an app is free to drop them
 export const generatesPlainText = law('what a pattern generates has no spaces that a page would drop', { pattern: parts, seed }, ({ pattern: parts, seed }) => {
   const made = or(parts).generate(seed)
   assert.equal(made.replace(/\s+/g, ' ').trim(), made)

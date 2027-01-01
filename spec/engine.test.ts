@@ -24,8 +24,8 @@ const cases = (cases: Record<string, Case>) => {
 describe('elements', () => {
   const { tag, attributes, attributeThere, attributeExact, attributeNumber, attributePattern, inside, insideSeveral, insidePattern } = elements
   cases({ tag, attributes, attributeThere, attributeExact, attributeNumber, attributePattern, inside, insideSeveral, insidePattern })
-  const { text, textOther, textExact, textRead, textOwn, textNone, textDoesNotFit, field, fieldAttribute, fieldEmpty, fieldInside, notField } = elements
-  cases({ text, textOther, textExact, textRead, textOwn, textNone, textDoesNotFit, field, fieldAttribute, fieldEmpty, fieldInside, notField })
+  const { text, textOther, textSpaces, textLayout, textExact, textRead, textReadSpaces, textOwn, textSeveral, textSeveralRead, textAround, textNone, textDoesNotFit, field, fieldAttribute, fieldEmpty, fieldInside, notField } = elements
+  cases({ text, textOther, textSpaces, textLayout, textExact, textRead, textReadSpaces, textOwn, textSeveral, textSeveralRead, textAround, textNone, textDoesNotFit, field, fieldAttribute, fieldEmpty, fieldInside, notField })
   const { leftOut, leftOutTwice, leftOutComputed, leftOutComputedLength, several, computedBelowZero, limit, where, and, andInside, or, orRead } = elements
   cases({ leftOut, leftOutTwice, leftOutComputed, leftOutComputedLength, several, computedBelowZero, limit, where, and, andInside, or, orRead })
   const { comprehension, comprehensionWhere, callsItself, callsItselfOr, readTwice, readInside, readDistinct } = elements

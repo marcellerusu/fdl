@@ -125,7 +125,13 @@ export const layout = syntax({ tag, a: words, b: literal, c: words, d: id }, ({ 
   },
 }))
 
-export const html = oneOf(literal, literalChild, literalInBraces, severalChildren, layout)
+// between words too: several spaces, or a line break, are one space. In a string they're kept
+export const textLayout = syntax({ tag, a: words, b: words, space: Object.assign(fc.constantFrom('  ', '\n  ', '\t', ' \n\n '), { examples: fc.constant('    ') }) }, ({ tag, a, b, space }) => ({
+  in: p`<${tag}>${space}${a}${space}${b}${space}</${tag}>`,
+  out: { kind: 'html_pattern', tag, attrs: [], children: [{ kind: 'text_node', text: `${a} ${b}` }] },
+}))
+
+export const html = oneOf(literal, literalChild, literalInBraces, severalChildren, layout, textLayout)
 
 // ---- calls --------------------------------------------------------------------
 
@@ -394,11 +400,6 @@ export const definitionNames = syntax({ name: word, a: word, b: word }, ({ name,
 // ---- mistakes ---------------------------------------------------------------
 
 export const literalMistakes = {
-  '<p>Buy    milk</p>': '1:7: text can only have one space between words: for exact spaces, use a string, {"Buy    milk"}',
-  '<p> say  "hi" \\ </p>': String.raw`1:8: text can only have one space between words: for exact spaces, use a string, {"say  \"hi\" \\"}`,
-  '<p>Buy\tmilk</p>': '1:7: text can only have one space between words: for exact spaces, use a string, {"Buy\\tmilk"}',
-  '<p>Buy\nmilk</p>': '1:7: text can only have one space between words: put it on one line',
-  '<p>\n  Buy oat\n  milk\n</p>': '2:10: text can only have one space between words: put it on one line',
   '< />': '1:3: expected a tag name, found "/>"',
   '<p': '1:3: expected an attribute name, found end of file',
   '<p>': '1:1: <p> is never closed',

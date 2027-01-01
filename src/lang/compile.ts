@@ -954,7 +954,7 @@ class Compiler {
       if (c.kind === 'text_node') texts.push(c.text)
       else if (c.kind === 'str') {
         if (!c.v) throw new FdlError(`text in a literal can't be empty`, c.line)
-        texts.push({ $exact: c.v })
+        texts.push(c.v)
       } else if (c.kind === 'id' && vars.has(c.id)) texts.push({ $text: this.attr(vars.get(c.id)!, c.line) as Text['$text'] })
       else children.push(this.pattern(c, vars))
     if (texts.length > 1 && texts.some(isWhole))

@@ -4,9 +4,6 @@ import type { Values } from './commands.ts'
 import { isWhole, readsOf, type Limits, type Pattern, type PNode, type Value } from './pattern.ts'
 import { numberIn } from './patterns/index.ts'
 
-const asItIs = (s: string) => s
-const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
-
 const TYPED = ['text', 'search', 'url', 'tel', 'email', 'password', 'number', 'date', 'month', 'week', 'time', 'datetime-local']
 
 // what's in a field that can be typed into, or undefined for any other element
@@ -112,12 +109,13 @@ function indexesIn(root: ParentNode): Map<string, Map<string, Element[]>> {
 function match(el: Element, node: PNode, known: Values): Values[] {
   const values = { ...known }
   for (const [name, value] of node.attrs) if (!fits(el.getAttribute(name)!, value, values)) return []
-  for (const text of node.texts)
-    if (isWhole(text) ? !readsText(el, text.$text, values) : typeof text === 'string' ? !hasText(el, text, squash) : !hasText(el, text.$exact, asItIs)) return []
+  // each piece of its text that a variable can be is another way to read it
+  const pieces = node.texts.length ? piecesOf(el) : []
+  const read = node.texts.reduce<Values[]>((ways, text) => ways.flatMap((way) => readText(pieces, isWhole(text) ? text.$text : text, way)), [values])
   // a child can be any descendant, and each one that matches is another way
   const ways = node.children.reduce<Values[]>(
     (ways, child) => ways.flatMap((way) => candidates(el, child).flatMap((inner) => match(inner, child, way))),
-    [values],
+    read,
   )
   return node.limits ? ways.filter((way) => node.limits!.every((limits) => within(el, limits, way))) : ways
 }
@@ -132,27 +130,32 @@ function within(el: Element, { node, own, settle, again }: Limits, way: Values):
   })
 }
 
-// whether the whole text of `el` is what `value` says. No text is nothing to read, except in a field, which can be empty
-function readsText(el: Element, value: Value, values: Values): boolean {
-  const text = squash(typed(el) ?? el.textContent!)
-  return (text !== '' || typed(el) !== undefined) && fits(text, value, values, true)
+// the text that's `el`'s own, not that of what's inside it. What's between two elements is one piece, however many nodes it
+// is, and isn't text if it's only spaces. In a field it's what's in it, which can be empty
+function piecesOf(el: Element): string[] {
+  const field = typed(el)
+  if (field !== undefined) return [field]
+  const out = ['']
+  for (const n of el.childNodes)
+    if (n.nodeType === Node.TEXT_NODE) out[out.length - 1] += n.textContent!
+    else if (n.nodeType === Node.ELEMENT_NODE) out.push('')
+  return [...new Set(out.filter((piece) => piece.trim() !== ''))]
+}
+
+// every way one of `pieces` is what `value` says, as values added to `known`. Without a variable to read, there's only one
+function readText(pieces: string[], value: Value, known: Values): Values[] {
+  const ways = pieces.flatMap((piece) => {
+    const values = { ...known }
+    return fits(piece, value, values) ? [values] : []
+  })
+  return typeof value === 'object' && '$var' in value ? ways : ways.slice(0, 1)
 }
 
 // whether `actual`, from the page, is what `value` says. A variable gets its value here
-function fits(actual: string, value: Value, values: Values, isText = false): boolean {
-  if (typeof value === 'string') return (isText ? squash(value) : value) === actual
+function fits(actual: string, value: Value, values: Values): boolean {
+  if (typeof value === 'string') return value === actual
   if ('$present' in value) return true
   if ('$any' in value) return value.pattern.matches(actual)
   if (!value.pattern.matches(actual)) return false
-  const known = (values[value.$var] ??= actual)
-  return (isText ? squash(known as string) : known) === actual
-}
-
-// whether `text` is the whole text of `el`, or of an element or a piece of text inside it. `clean`: what to do
-// with the page's spaces first
-function hasText(el: Element, text: string, clean: (s: string) => string): boolean {
-  const value = typed(el)
-  if (value !== undefined) return clean(value) === text
-  return clean(el.textContent!) === text || [...el.childNodes].some((n) =>
-    n.nodeType === Node.ELEMENT_NODE ? hasText(n as Element, text, clean) : n.nodeType === Node.TEXT_NODE && clean(n.textContent!) === text)
+  return (values[value.$var] ??= actual) === actual
 }
