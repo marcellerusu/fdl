@@ -83,7 +83,45 @@ export const orLimits = syntax({ name: word, max: whole, value }, ({ name, max, 
   out: { id: name, pattern: { kind: 'or', parts: [{ kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }, value.out] } },
 }))
 
-export const bind = fc.oneof(builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits)
+export const andValues = syntax({ name: word, a: value, b: value, c: value }, ({ name, a, b, c }) => ({
+  in: p`${name}: ${a} & ${b} & ${c}`,
+  out: { id: name, pattern: { kind: 'and', parts: [a.out, b.out, c.out] } },
+}))
+
+export const andLimits = syntax({ name: word, min: whole, max: whole }, ({ name, min, max }) => ({
+  in: p`${name}: nat(min: ${min}) & nat(max: ${max})`,
+  out: {
+    id: name,
+    pattern: {
+      kind: 'and',
+      parts: [
+        { kind: 'call', name: 'nat', args: [{ label: 'min', value: min.out }] },
+        { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] },
+      ],
+    },
+  },
+}))
+
+// brackets around one value, or around a whole pattern, change nothing
+export const bracketed = syntax({ name: word, value }, ({ name, value }) => ({
+  in: p`${name}: (${value})`,
+  out: { id: name, pattern: value.out },
+}))
+
+export const bind = fc.oneof(builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits, andValues, andLimits, bracketed)
+
+// ---- what goes first ----------------------------------------------------------
+
+const a = { kind: 'id', id: 'a' }
+const b = { kind: 'id', id: 'b' }
+const c = { kind: 'id', id: 'c' }
+
+export const order = {
+  '& before |, on the left': { in: 'x: a & b | c', out: { id: 'x', pattern: { kind: 'or', parts: [{ kind: 'and', parts: [a, b] }, c] } } },
+  '& before |, on the right': { in: 'x: a | b & c', out: { id: 'x', pattern: { kind: 'or', parts: [a, { kind: 'and', parts: [b, c] }] } } },
+  '| in brackets before &': { in: 'x: (a | b) & c', out: { id: 'x', pattern: { kind: 'and', parts: [{ kind: 'or', parts: [a, b] }, c] } } },
+  '& in brackets stays apart': { in: 'x: a & (b & c)', out: { id: 'x', pattern: { kind: 'and', parts: [a, { kind: 'and', parts: [b, c] }] } } },
+}
 
 // ---- mistakes ---------------------------------------------------------------
 
@@ -94,6 +132,11 @@ export const mistakes = {
   'age: |': '1:6: expected a pattern, found "|"',
   'age: 1 |': '1:9: expected a pattern, found end of file',
   'age: | 1': '1:6: expected a pattern, found "|"',
+  'age: 1 &': '1:9: expected a pattern, found end of file',
+  'age: & 1': '1:6: expected a pattern, found "&"',
+  'age: 1 & | 2': '1:10: expected a pattern, found "|"',
+  'age: (1 | 2': '1:12: expected ")", found end of file',
+  'age: ()': '1:7: expected a pattern, found ")"',
   'age: 1 2': '1:8: expected nothing more, found "2"',
   'age: nat text': '1:10: expected nothing more, found "text"',
   'age: where': '1:6: expected a pattern, found the reserved word `where`',

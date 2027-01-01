@@ -101,9 +101,8 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
 
 - `nat`: a non-negative integer, written the one way it can be. `"-1"`, `"1.5"`, `"3.0"`, `"007"` and `"abc"` don't match.
   Intentional, not `num`.
-  - A number computed in the spec is checked **when the spec runs**:
-    `cell(x: x - 1, y)` is fine until `x` is 0, and then the walk fails
-    with a type error. In a `where`, that happens if any candidate gets there.
+  - A computed value that isn't one matches nothing: `cell(x: x - 1, y)` when `x` is 0. A behaviour called with one can't
+    happen. Written out, `cell(x: -1)`, it's an error.
   - **Limits, both included:** `nat(min: 1, max: 9)`, `nat(min: 1)`, `nat(max: 9)`. They're whole numbers.
     Anything outside them doesn't match. As an [input](#inputs) with at most 100 values, the
     runner tries every one. With more, each step gets one at random.
@@ -134,8 +133,13 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
   mix with each other and with the types above: `count: nat | "99+"`.
   - With values of several kinds, calculating works for those that are numbers: `count + 1` fails the run on `99+`.
   - As an [input](#inputs), the runner tries every value listed. With a `nat` or a `text` among them, it makes one up.
-  - A value that isn't one of them doesn't match: with `small(n: 1 | 2)`, `some(small(n: 3))` is false. Called with one,
-    a behaviour [can't happen](#calling-a-behaviour). Written out, a value of another kind is an error: `small(n: "a")`.
+  - A value that isn't one of them doesn't match: with `small(n: 1 | 2)`, `some(small(n: x))` is false when `x` is 3. Called
+    with one, a behaviour [can't happen](#calling-a-behaviour).
+- **`&` is what fits both:** `nat(min: 3) & nat(max: 9)`, `nat & text(length: 2)` (10 to 99). It goes before `|`, and brackets
+  change that: `(1 | 2 | 3) & (2 | 3 | 4)` is `2 | 3`.
+- **If nothing can ever match, and that's clear from what's written, it's an error:** `1 & 2`, `nat & bool`, and `small(n: 3)`,
+  since an argument narrows its parameter. Otherwise `none(small(n: 3))` would always pass. A part of a `|` that nothing fits
+  is left out: `small(n: 2 | 3)` is `small(n: 2)`.
 - A range of whole numbers, `1..=9` or `0..9`: a `nat` that is one of them. Only a
   behaviour's or an invariant's parameter can have one.
   - Read from the page, a value outside it doesn't convert.
@@ -313,7 +317,7 @@ cell(x: x1, y: y1, mine: true)
   - Limits can be computed, and can be below 0. If that leaves nothing between them, nothing matches. Written out,
     `nat(min: 5, max: 3)` is an error.
   - A value can't be [read back](#reading-values-back) through a limit that's computed from it.
-  - It can be one of several, `x: 5 | nat(max: 1)`, but not part of a calculation. A behaviour's argument is one value.
+  - It can be joined with others, `x: 5 | nat(max: 1)` or `x: x1 & nat(max: 3)`, but not be part of a calculation. A behaviour's argument is one value.
 - **An argument can be several values, joined with `|`:** `cell(x, y, state: .init | .flagged)`
   is `cell(x, y, state: .init) | cell(x, y, state: .flagged)`, so the rules of [`|`](#alternatives-)
   hold: an element counts once, and only what every alternative reads can be read back.

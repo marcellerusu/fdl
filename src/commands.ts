@@ -107,7 +107,7 @@ export function generate(binds: Generated[], random: () => number, known: Values
     const p = within?.({ ...known, ...made }) ?? pattern
     const seed = Math.floor(random() * 2 ** 32) | 0
     // when the limits leave nothing, any value will do: the behaviour's guard turns it down
-    made[name] = p.every.size ? p.generate(seed) : kind === 'nat' ? '0' : ''
+    made[name] = p.parts.length ? p.generate(seed) : kind === 'nat' ? '0' : ''
   }
   return made
 }

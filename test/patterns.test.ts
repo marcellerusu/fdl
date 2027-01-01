@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import fc from 'fast-check'
 import { valuePattern } from '../src/patterns/index.ts'
+import * as both from './patterns/both.ts'
 import type { Case, Meaning } from './patterns/pattern.ts'
 import * as primitives from './patterns/primitives.ts'
 import * as values from './patterns/values.ts'
@@ -27,6 +28,12 @@ describe('primitives', () => {
 describe('values', () => {
   const { number, string, quoted, yes, orNumbers, orStrings, orMixed, orText } = values
   means({ number, string, quoted, yes, orNumbers, orStrings, orMixed, orText })
+})
+
+describe('&', () => {
+  const { mistakes, ...cases } = both
+  means(cases)
+  for (const [src, message] of Object.entries(mistakes)) test(`mistake: ${src}`, () => assert.throws(() => valuePattern(src), { message }))
 })
 
 // ---- laws: for any pattern -----------------------------------------------------
@@ -58,4 +65,33 @@ describe('laws', () => {
 
   law('the order of | never matters', fc.property(parts, text, (parts, text) =>
     assert.equal(or(parts).matches(text), or([...parts].reverse()).matches(text))))
+
+  // two patterns, and texts that are likely to fit either
+  const two = fc.record({ p: parts, q: parts, seed: fc.integer(), other: text })
+  const src = (parts: string[]) => `(${parts.join(' | ')})`
+  const textsOf = ({ p, q, seed, other }: { p: string[]; q: string[]; seed: number; other: string }) => [or(p).generate(seed), or(q).generate(seed), other, '0', '7', 'true']
+  // `p & q`, or undefined if it's a mistake because nothing fits both
+  const and = (p: string[], q: string[]) => {
+    try {
+      return valuePattern(`${src(p)} & ${src(q)}`)
+    } catch (e) {
+      assert.match((e as Error).message, /can never match: nothing fits both$/)
+    }
+  }
+
+  law('& matches when both do, and is a mistake only if nothing does', fc.property(two, (t) => {
+    const it = and(t.p, t.q)
+    for (const text of textsOf(t)) assert.equal(it?.matches(text) ?? false, or(t.p).matches(text) && or(t.q).matches(text), JSON.stringify(text))
+  }))
+
+  law('what & generates, both match', fc.property(two, ({ p, q, seed }) => {
+    const made = and(p, q)?.generate(seed)
+    if (made !== undefined) assert.ok(or(p).matches(made) && or(q).matches(made), `generated ${JSON.stringify(made)}`)
+  }))
+
+  law('the order of & never matters', fc.property(two, (t) => {
+    const [pq, qp] = [and(t.p, t.q), and(t.q, t.p)]
+    assert.equal(pq === undefined, qp === undefined)
+    for (const text of textsOf(t)) assert.equal(pq?.matches(text), qp?.matches(text), JSON.stringify(text))
+  }))
 })

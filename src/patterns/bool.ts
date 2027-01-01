@@ -1,5 +1,6 @@
 import fc from 'fast-check'
+import { one } from './join.ts'
 import { ValuePattern } from './pattern.ts'
 
 /** `true | false` */
-export const bool = new ValuePattern('bool', (text) => text === 'true' || text === 'false', fc.boolean().map(String), { size: 2, all: () => ['false', 'true'] })
+export const bool = new ValuePattern('bool', [one('false'), one('true')], fc.boolean().map(String))

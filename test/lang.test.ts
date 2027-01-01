@@ -485,6 +485,37 @@ describe('inputs and match', () => {
     fails(`behaviour c(a: nat(max: b), b: nat(max: a)) {}`, /`a` and `b` are each other's limits, so neither can be made up first/)
   })
 
+  test('what a bind is given narrows it, and it is a mistake if nothing is left', () => {
+    const P = `pattern num(n: nat) is <b data-n={n} /> pattern few(n: 1 | 2) is num(n) pattern teen(n: nat(min: 13, max: 19)) is num(n)`
+    const ok = (cond: string) => assert.doesNotThrow(() => compile(HEADER + `${P} behaviour b(x: nat, t: text, few_x: 1 | 2) { assert ${cond} }`), cond)
+    const bad = (cond: string, message: RegExp) => fails(`${P} behaviour b(x: nat, t: text, few_x: 1 | 2) { assert ${cond} }`, message)
+    bad(`none(num(n: -1))`, /`n` is a nat, got -1/)
+    bad(`none(num(n: 0 - 1))`, /`n` is a nat, got -1/)
+    bad(`none(num(n: 1.5))`, /`n` is a nat, got 1\.5/)
+    bad(`none(few(n: 3))`, /`n` is 1 \| 2, got 3/)
+    bad(`none(few(n: 3 | 4))`, /`n` is 1 \| 2, got 3 \| 4/)
+    bad(`none(teen(n: nat(max: 12)))`, /`n` is nat\(min: 13, max: 19\), got nat\(max: 12\)/)
+    bad(`none(teen(n: few_x))`, /`n` is nat\(min: 13, max: 19\), got `few_x`, which is 1 \| 2/)
+    bad(`none(num(n: 1 & 2))`, /`1 & 2` can never match: nothing fits both/)
+    bad(`none(num(n: nat & bool))`, /`nat & bool` can never match: nothing fits both/)
+    // something is left, or it depends on a value
+    for (const cond of ['none(few(n: 2 | 3))', 'none(teen(n: nat(max: 13)))', 'none(few(n: x))', 'none(few(n: t))', 'none(num(n: x - 1))', 'none(teen(n: nat(max: x)))', 'none(num(n: x & nat(max: 3)))', 'none(num(n: x & 3))'])
+      ok(cond)
+    // also in a behaviour's call
+    fails(`behaviour d(n: 1 | 2) {} behaviour b() { d(n: 3) }`, /`n` is 1 \| 2, got 3/)
+    fails(`behaviour d(n: 1 | 2) {} behaviour b() { d(n: 1 & nat) }`, /a behaviour argument is one value, not a pattern/)
+  })
+
+  test('& between values in a definition', () => {
+    const m = compile(`behaviour b(a: nat(min: 2) & nat(max: 4), b: (1 | 2 | 3) & (2 | 3 | 4), c: nat(min: 5) & text, d: nat & text(length: 1)) {}`)
+    assert.deepEqual(m.b.enumerated, [{ name: 'a', values: ['2', '3', '4'] }, { name: 'b', values: ['2', '3'] }, { name: 'd', values: [...'0123456789'] }])
+    assert.deepEqual(m.b.generated.map(written), ['c: nat(min: 5) & text'])
+    fails(`behaviour b(a: nat & bool) {}`, /<spec>:9: `nat & bool` can never match: nothing fits both/)
+    // it's a nat, so it can be a limit and is calculated with, and never "a"
+    assert.doesNotThrow(() => compile(`behaviour b(a: nat & text, b: nat(max: a) & nat(min: 2)) where a + 1 == 3 {}`))
+    fails(`behaviour b(a: nat & text) where a == "a" {}`, /these are never the same: `a`, which is nat & text, and "a"/)
+  })
+
   test('mistakes in the length of a text', () => {
     const P = `pattern p(t: text(length: m), m: nat) is <any>{t}</any>`
     assert.doesNotThrow(() => compile(`${P} behaviour c() { assert none(p(t: "abc", m: 3)) }`))

@@ -53,8 +53,9 @@ describe('values', () => {
 })
 
 describe('binds', () => {
-  const { builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits } = binds
-  parses('bind', { builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits })
+  const { builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits, andValues, andLimits, bracketed } = binds
+  parses('bind', { builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits, andValues, andLimits, bracketed })
+  for (const [name, pair] of Object.entries(binds.order)) test(`${name}: ${pair.in}`, () => same('bind', pair))
   fails('bind', binds.mistakes)
 })
 
@@ -67,9 +68,9 @@ describe('literals', () => {
 })
 
 describe('calls, &, | and for', () => {
-  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, and, or, andParens, orParens, joinedChild } = patterns
+  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr, and, or, andParens, orParens, joinedChild } = patterns
   const { forAll, forName, forParens, forInside } = patterns
-  parses('pattern', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, and, or, andParens, orParens, joinedChild })
+  parses('pattern', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr, and, or, andParens, orParens, joinedChild })
   parses('pattern', { forAll, forName, forParens, forInside })
   for (const [name, pair] of Object.entries(patterns.order)) test(`${name}: ${pair.in}`, () => same('pattern', pair))
   fails('pattern', patterns.joinMistakes)
@@ -100,9 +101,9 @@ describe('invariants', () => {
 
 describe('actions, snapshots and behaviour calls', () => {
   const { click, rightClick, hover, drag, typeText, keypress, snapshot, steps } = behaviour
-  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits } = patterns
+  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr } = patterns
   parses('statement', { click, rightClick, hover, drag, typeText, keypress, snapshot, steps })
-  parses('statement', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits })
+  parses('statement', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr })
   fails('statement', behaviour.statementMistakes)
 })
 

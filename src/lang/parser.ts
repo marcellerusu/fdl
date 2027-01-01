@@ -184,16 +184,29 @@ function parser(src: string) {
     const id = newName('a bind name')
     eat(':')
     if (peek().t === 'num' && (is('..', 1) || is('..=', 1))) return { id, pattern: { kind: 'id', id: 'nat', line }, range: bindRange(), line }
-    const first = bindPart()
-    if (!is('|')) return { id, pattern: first, line }
+    return { id, pattern: valuePattern(bindPart), line }
+  }
+
+  // a pattern about values: `|` binds loosest, then `&`
+  function valuePattern(part: () => Expr): Expr {
+    return joined('|', 'or', () => joined('&', 'and', part))
+  }
+  function joined(sign: '|' | '&', kind: 'or' | 'and', part: () => Expr): Expr {
+    const first = part()
+    if (!is(sign)) return first
     const parts = [first]
-    while (maybe('|')) parts.push(bindPart())
-    return { id, pattern: { kind: 'or', parts, line: first.line }, line }
+    while (maybe(sign)) parts.push(part())
+    return { kind, parts, line: first.line }
   }
 
   // a value, or a pattern by its name: `nat`, `nat(max: 18)`
   function bindPart(): Expr {
     const t = peek()
+    if (maybe('(')) {
+      const e = valuePattern(bindPart)
+      eat(')')
+      return e
+    }
     const isName = t.t === 'ident' && (!KEYWORDS.has(t.v) || BUILTINS.includes(t.v))
     if (isName && !is('.', 1)) return byName()
     if (isName || t.t === 'num' || t.t === 'str' || is('true') || is('false')) return primary()
@@ -408,15 +421,28 @@ function parser(src: string) {
     return { kind: 'comp', result, ...forHead(), line }
   }
 
-  // a parameter only holds values, so here `|` is between values: `state: .init | .closed`
-  // A built-in pattern narrows it, `x: nat(max: 9)`, and is a whole part: it's not in an expression
+  // a parameter only holds values, so here `|` and `&` are between those: `state: .init | .closed`
   function argValue(): Expr {
-    const part = () => (peek().t === 'ident' && BUILTINS.includes(peek().v as string) ? byName() : both())
-    const first = part()
-    if (!is('|')) return first
-    const parts = [first]
-    while (maybe('|')) parts.push(part())
-    return { kind: 'or', parts, line: first.line }
+    return valuePattern(argPart)
+  }
+
+  // A built-in pattern narrows it, `x: nat(max: 9)`, and is a whole part: it's not in an expression
+  function argPart(): Expr {
+    if (peek().t === 'ident' && BUILTINS.includes(peek().v as string)) return byName()
+    return (is('(') && bracketed()) || range()
+  }
+
+  // `(1 | 2)`: a pattern in brackets. Nothing, if what's in them is an expression or a tuple, `(x + 1) * 2`: that's `range`'s
+  function bracketed(): Expr | undefined {
+    const start = i++
+    try {
+      const e = argValue()
+      const isPattern = e.kind === 'or' || e.kind === 'and' || (e.kind === 'id' && BUILTINS.includes(e.id)) || (e.kind === 'call' && BUILTINS.includes(e.name))
+      if (isPattern && maybe(')')) return e
+    } catch (e) {
+      if (!(e instanceof FdlSyntaxError)) throw e
+    }
+    i = start
   }
 
   // `|` binds loosest, then `&`. Both sides have to be patterns.

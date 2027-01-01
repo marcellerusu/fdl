@@ -181,7 +181,17 @@ export const callOrLimits = syntax({ name: word, label: word, a: value, max: val
   out: { kind: 'call', name, args: [{ label, value: { kind: 'or', parts: [a.out, { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }] } }] },
 }))
 
-export const call = fc.oneof(callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits)
+export const callAnd = syntax({ name: word, label: word, a: value, max: value }, ({ name, label, a, max }) => ({
+  in: p`${name}(${label}: ${a} & nat(max: ${max}))`,
+  out: { kind: 'call', name, args: [{ label, value: { kind: 'and', parts: [a.out, { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }] } }] },
+}))
+
+export const callAndOr = syntax({ name: word, label: word, a: value, b: value }, ({ name, label, a, b }) => ({
+  in: p`${name}(${label}: (${a} | ${b}) & nat)`,
+  out: { kind: 'call', name, args: [{ label, value: { kind: 'and', parts: [{ kind: 'or', parts: [a.out, b.out] }, { kind: 'id', id: 'nat' }] } }] },
+}))
+
+export const call = fc.oneof(callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr)
 const one = fc.oneof(id, html, call)
 
 // ---- & and | ------------------------------------------------------------------
@@ -336,6 +346,8 @@ export const joinMistakes = {
   'cell(x:)': '1:8: expected a value, found ")"',
   'cell(x: 1 |)': '1:12: expected a value, found ")"',
   'cell(x: nat + 1)': '1:13: expected ")", found "+"',
+  'cell(x: 1 &)': '1:12: expected a value, found ")"',
+  'cell(x: (1 | 2) + 1)': '1:17: expected ")", found "+"',
   'cell(x: 1 + nat)': '1:13: expected a value, found the reserved word `nat`',
   'cell(x: nat(max: 1)': '1:20: expected ")", found end of file',
   'nat(max: 3)': '1:1: expected a value, found the reserved word `nat`',

@@ -309,18 +309,36 @@ describe('conditions', () => {
     await expect(/`n` is a nat, got -1/, page, `behaviour b(x: nat) where some(cell(x, state: .init)) { assert some(for n in (x - 4)..=x) }`)
   })
 
-  test('a computed nat that is negative fails the run, if it is reached', async () => {
+  test('a computed value that is not a nat matches nothing', async () => {
     const b = (body: string) => `behaviour b(x: nat, y: nat) where some(cell(x, y, state: .init)) ${body}`
     const page = cell(0, 0, 'init', 'false')
     for (const body of [
       `and none(cell(x: x - 1, y)) {}`,
-      `{ click cell(x: x - 1, y) }`,
-      `{ for cell(x: a) in all(cell(x: x - 1, y)) {} }`,
+      `{ for cell(x: a) in all(cell(x: x - 1, y)) { assert 1 == 2 } }`,
       `{ for cell(x: a) in all(cell()) where none(cell(x: a - 1, y)) {} }`,
+      `{ assert len(cell(x: x - 1 | x, y)) == 1 }`,
     ])
-      await expect(/`x` is a nat, got -1/, page, b(body))
-    await expect('never', page, b(`and some(cell(x, y, state: .open)) and none(cell(x: x - 1, y)) {}`))
-    await expect('pass', page + cell(1, 0, 'open', 'false'), b(`{ assert none(cell(x: x + 5, y)) }`))
+      await expect('pass', page, b(body))
+    await expect(/expected exactly 1 element matching nothing, found 0/, page, b(`{ click cell(x: x - 1, y) }`))
+    await expect('never', page, `behaviour a(n: nat) {} ${b('{ a(n: x - 1) }')}`)
+  })
+
+  test('a bind that a call leaves out is passed on as any value of its pattern', async () => {
+    const page = cell(0, 0, 'init', 'false') + cell(1, 0, 'open', 'true') + cell(2, 0, 'open', 'false')
+    const P = `
+      pattern any_cell(x: nat, state: State, mine: bool) is cell(x, state, mine)
+      pattern low(x: nat(max: 1), state: State.init | State.open) is any_cell(x, state)`
+    await expect('pass', page, `${P} behaviour b() { assert len(any_cell()) == 3 and len(any_cell(state: .open)) == 2 and len(low()) == 2 and len(low(x: nat(min: 1))) == 1 }`)
+  })
+
+  test('& between values: a call matches what fits every part', async () => {
+    const page = [0, 1, 2, 5, 13].map((n) => `<b data-n="${n}"></b>`).join('')
+    const P = `pattern num(n: nat) is <b data-n={n} />`
+    const yes = (cond: string) => expect('pass', page, `${P} behaviour b(x: nat) where some(num(n: x)) and x == 2 { assert ${cond} }`, 30)
+    await yes(`len(num(n: nat(min: 1) & nat(max: 5))) == 3 and len(num(n: nat & text(length: 2))) == 1`)
+    await yes(`len(num(n: (0 | 1 | 2) & nat(min: x - 1))) == 2 and len(num(n: 13 | nat(min: x) & nat(max: 5))) == 3`)
+    // a value fits or it doesn't
+    await yes(`len(num(n: x & nat(max: 2))) == 1 and none(num(n: x & nat(max: 1))) and len(num(n: (x | x - 1) & nat(max: 1))) == 1`)
   })
 })
 
@@ -416,7 +434,8 @@ describe('behaviours', () => {
     const P = `pattern small(n: 1 | 2) is <b data-n={n} />`
     assert.deepEqual(await reads(page, 'n: 1 | 3', '<b data-n={n} />'), [{ n: '1' }, { n: '3' }])
     assert.deepEqual(await reads(page, 'n: nat | "99+"', '<b data-n={n} />'), [{ n: '1' }, { n: '2' }, { n: '3' }, { n: '99+' }])
-    await expect('pass', page, `${P} behaviour b() { assert len(small()) == 2 and some(small(n: 2)) and none(small(n: 3)) and len(small(n: 2 | 3)) == 1 }`)
+    await expect('pass', page, `${P} behaviour b() { assert len(small()) == 2 and some(small(n: 2)) and len(small(n: 2 | 3)) == 1 }`)
+    await expect('pass', page, `${P} behaviour b(n: nat) where some(<b data-n={n} />) and n == 3 { assert none(small(n)) }`)
     // 3 is on the page, but it isn't small
     await expect('pass', page, `${P} behaviour b(n: nat) where some(small(n)) { assert n != 3 }`, 30)
     await expect('pass', page, `${P} behaviour b() { for small(n: m) in all(small()) { assert m != 3 } }`)
@@ -427,7 +446,8 @@ describe('behaviours', () => {
     const P = `pattern teen(n: nat(min: 13, max: 19)) is <b data-n={n} />`
     assert.deepEqual(await reads(page, 'n: nat(min: 13)', '<b data-n={n} />'), [{ n: '13' }, { n: '19' }, { n: '20' }])
     assert.deepEqual(await reads(page, 'n: nat(max: 12)', '<b data-n={n} />'), [{ n: '0' }, { n: '12' }])
-    await expect('pass', page, `${P} behaviour b() { assert len(teen()) == 2 and none(teen(n: 20)) }`)
+    await expect('pass', page, `${P} behaviour b() { assert len(teen()) == 2 }`)
+    await expect('pass', page, `${P} behaviour b(n: nat) where some(<b data-n={n} />) and n == 20 { assert none(teen(n)) }`)
     await expect('pass', page, `${P} behaviour b(n: nat(max: 15)) where some(teen(n)) { assert n == 13 }`, 30) // both have to fit
     await expect('pass', '', `behaviour b(n: nat(min: 1000)) { assert n != 999 }`)
     const D = `behaviour d(n: nat(max: 1)) { assert n == 1 }`
@@ -444,7 +464,7 @@ describe('behaviours', () => {
     const yes = (cond: string) => expect('pass', page, `${P} behaviour b() { assert ${cond} }`)
     await yes(`len(num(n: nat)) == 6 and len(num(n: nat(max: 2))) == 3 and len(num(n: 5 | nat(max: 1))) == 3`)
     await yes(`len(near(n: 1)) == 3 and len(near(n: 0)) == 2 and none(near(n: 9))`) // the limit for 0 is -1
-    await yes(`len(teen(n: nat(max: 15))) == 1 and none(teen(n: nat(max: 12)))`) // both have to fit
+    await yes(`len(teen(n: nat(max: 15))) == 1 and len(teen(n: nat(max: 15) & nat(min: 14))) == 0`) // all have to fit
     // computed limits that leave nothing between them match nothing
     await expect('pass', page, `${P} behaviour b(n: nat) where some(num(n)) and n != 0 and n != 1 and n != 2 { assert none(num(n: nat(min: n, max: 2))) }`)
   })
@@ -458,7 +478,7 @@ describe('behaviours', () => {
       pattern inside(current: nat(max: total - 1), total: nat) is <nav data-page={current} data-total={total} />`
     const yes = (cond: string) => expect('pass', page, `${P} behaviour b() { assert ${cond} }`)
     await yes(`len(pager()) == 3 and len(pager(total: 12)) == 2 and len(inside()) == 3`)
-    await yes(`some(pager(current: 3)) and none(pager(current: 13)) and none(pager(current: 0))`) // total isn't given, but still counts
+    await yes(`some(pager(current: 3)) and none(pager(current: 13))`) // total isn't given, but still counts
     await yes(`len(pager(current: nat(max: 5))) == 1 and some(last(n: 12)) and none(last(n: 3))`)
     await expect('pass', page, `${P} behaviour b() { for pager(current: c, total: t) in all(pager()) { assert (c, t) != (13, 12) and (c, t) != (0, 12) } }`)
     assert.deepEqual(await reads(page, 'c: nat(min: 1, max: t), t: nat', '<nav data-page={c} data-total={t} />'), [{ c: '12', t: '12' }, { c: '3', t: '12' }, { c: '7', t: '9' }])
@@ -513,7 +533,7 @@ describe('behaviours', () => {
     // an attribute as it is, and text without the spaces around it
     await yes(page, `len(attr(t: text(length: 2))) == 1 and len(attr(t: text(length: 4))) == 2`)
     await yes(page, `len(inside(t: text(length: 2))) == 2 and len(inside(t: text(length: nat(min: 3)))) == 1`)
-    await yes(page, `len(short()) == 1 and some(short(t: "ab")) and none(short(t: "abcd"))`)
+    await yes(page, `len(short()) == 1 and some(short(t: "ab")) and none(for attr(t) in all(attr()) where t == "abcd" and some(short(t)))`)
     assert.deepEqual(await reads(page, 't: text(length: nat(min: 3))', '<b data-t={t} />'), [{ t: ' ab ' }, { t: 'abcd' }])
   })
 

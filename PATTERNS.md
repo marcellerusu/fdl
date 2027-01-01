@@ -308,12 +308,12 @@ after each one.
    - [x] in a call, where they can be computed: `cell(x: nat(min: x - 1, max: x + 1))`
    - [x] settled by another bind: `current: nat(min: 1, max: total), total: nat`
 3. [x] **`text(length)` and `rawstring(length)`.**
-4. [x] **Values are text while a spec runs.** Enums keep their own rules until slice 10. `cell(x: x - 1)` still fails the run when
-   it's below 0, until slice 5.
-5. [ ] **`&` between values**, and the error when nothing can ever match.
+4. [x] **Values are text while a spec runs.** Enums keep their own rules until slice 10.
+5. [x] **`&` between values**, and the error when nothing can ever match. A computed value that doesn't fit matches nothing.
 6. [ ] **Your own: `pattern HumanAge is nat(max: 120)`.** `value`, calling any pattern, and one name having one meaning.
    Renames in the sudoku and tickets examples.
-7. [ ] **An attribute's braces take a pattern.**
+7. [ ] **An attribute's braces take a pattern.** The same attribute on both sides of `&` with nothing that fits both is an
+   error (question 6).
 8. [ ] **`where` on a pattern**, and patterns about values as conditions.
 9. [ ] **`match` with patterns, and `else`.** `_` goes.
 10. [ ] **Unions of strings replace enums**, and `keypress "space"`. All the examples but sudoku change.
