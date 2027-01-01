@@ -136,10 +136,10 @@ export const mistakes = {
   'age: 1 2': '1:8: expected nothing more, found "2"',
   'age: nat text': '1:10: expected nothing more, found "text"',
   'age: where': '1:6: expected a pattern, found the reserved word `where`',
-  'age: nat(': '1:10: expected a value, found end of file',
+  'age: nat(': '1:10: unfinished pattern call: expected a name or ")", found end of file',
   'age: nat(max: )': '1:15: expected a value, found ")"',
-  'age: nat(max: 3': '1:16: expected ")", found end of file',
-  'age: nat(min: 1 max: 3)': '1:17: expected ")", found "max"',
+  'age: nat(max: 3': '1:16: expected "," or ")", found end of file',
+  'age: nat(min: 1 max: 3)': '1:17: expected "," or ")", found "max"',
   'nat: nat': "1:1: `nat` is a reserved word: it can't be used as a name",
   '1: nat': '1:1: expected a bind name, found "1"',
 }

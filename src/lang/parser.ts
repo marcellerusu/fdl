@@ -159,7 +159,7 @@ function parser(src: string) {
     const out: T[] = []
     while (!is(close)) {
       out.push(item())
-      if (!maybe(',')) break
+      if (!maybe(',') && !is(close)) err(`expected "," or ${JSON.stringify(close)}, found ${show(peek())}`)
     }
     eat(close)
     return out
@@ -268,7 +268,7 @@ function parser(src: string) {
   function byName(): Expr {
     const t = toks[i++]
     const name = t.v as string
-    return maybe('(') ? { kind: 'call', name, args: list(')', arg), line: t.line } : { kind: 'id', id: name, line: t.line }
+    return maybe('(') ? { kind: 'call', name, args: args('pattern'), line: t.line } : { kind: 'id', id: name, line: t.line }
   }
 
   function conds(one = () => cond()): Cond[] {
@@ -421,7 +421,7 @@ function parser(src: string) {
     }
     if (t.t === 'ident' && !KEYWORDS.has(t.v) && is('(', 1)) {
       i += 2
-      return { kind: 'call', name: t.v as string, args: list(')', arg), line }
+      return { kind: 'call', name: t.v as string, args: args('behaviour'), line }
     }
     return err(`expected a statement, found ${show(t)}`)
   }
@@ -431,6 +431,15 @@ function parser(src: string) {
     const t = toks[i++]
     return t.t === 'str' ? { kind: 'str', v: t.v, line: t.line } : { kind: 'id', id: t.v as string, line: t.line }
   }
+
+  // what's between the brackets of a call, up to the last one. Each starts with a name, its label or a variable: compile.ts
+  // has the message for other values
+  const args = (of: 'pattern' | 'behaviour') =>
+    list(')', () => {
+      const t = peek()
+      if (t.t === 'eof' || (t.t === 'punct' && !['(', '-', '<', '|', '&'].includes(t.v))) err(`unfinished ${of} call: expected a name or ")", found ${show(t)}`)
+      return arg()
+    })
 
   function arg(): Arg {
     const line = peek().line
@@ -560,7 +569,7 @@ function parser(src: string) {
       const name = t.v as string
       if (name === 'true' || name === 'false') return { kind: 'bool', v: name === 'true', line }
       if (KEYWORDS.has(name)) err(`expected a value, found the reserved word \`${name}\``, t)
-      if (maybe('(')) return comprehension({ kind: 'call', name, args: list(')', arg), line }, t)
+      if (maybe('(')) return comprehension({ kind: 'call', name, args: args('pattern'), line }, t)
       return comprehension({ kind: 'id', id: name, line }, t)
     }
     return err(`expected a value, found ${show(t)}`)

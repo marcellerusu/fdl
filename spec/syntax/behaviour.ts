@@ -132,8 +132,8 @@ export const statementMistakes = {
   'r := all(1)': '1:10: expected a pattern, found "1"',
   'r = all(a)': '1:1: expected a statement, found "r"',
   'all := all(a)': "1:1: `all` is a reserved word: it can't be used as a name",
-  'open(': '1:6: expected a value, found end of file',
-  'open(x y)': '1:8: expected ")", found "y"',
+  'open(': '1:6: unfinished behaviour call: expected a name or ")", found end of file',
+  'open(x y)': '1:8: expected "," or ")", found "y"',
   'is()': '1:1: expected a statement, found "is"',
 }
 
