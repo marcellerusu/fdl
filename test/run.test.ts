@@ -1055,6 +1055,9 @@ describe('within', () => {
 
   test('acts on an element inside another, and not on the same one elsewhere', async () => {
     await expect(/matching <i \/>, found 3/, page, b('click <i />'))
+    // what can be anything is shown as its pattern
+    await expect(/matching <i data-n=\{nat\} \/>, found 0/, page, `pattern item(n: nat) is <i data-n={n} /> ${b('click item()')}`)
+    await expect(/matching <i data-n=\{nat\(max: 3\)\} \/>, found 0/, page, b('click <i data-n={nat(max: 3)} />'))
     await expect('pass', page, b(`within <any id="b" /> { click <i /> assert some(<i data-hit />) }
       assert some(<any id="b"><i data-hit /></any>) and len(<any data-hit />) == 1`))
     await expect('pass', `<form><input></form><input>`, b(`within <form /> { type "x" <input /> assert some(<input>x</input>) } assert len(<input>x</input>) == 1`))

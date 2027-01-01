@@ -473,7 +473,7 @@ export function debug(src: string, file: string, html: string, seed: number, ste
   /**
    * The form for `b`'s values. A value chosen from a list has a dropdown of those it can run with, given the others
    * and what's typed. Values from the page are grouped, with the elements that give each one under it. A `text` or
-   * `nat` is typed; left empty, it's `_`, which the runner will make up.
+   * `nat` is typed; left empty, the runner will make it up.
    *
    * A pattern's form is the same, but nothing is run: a dropdown has the values that give an element, and the footer
    * says how many elements match. They're outlined over the app while the form is open, except while a value or an
@@ -516,7 +516,7 @@ export function debug(src: string, file: string, html: string, seed: number, ste
       for (const q of fromPage) if (!(q.name in f.chosen) && left.length && left.every((c) => c.values[q.name] === left[0].values[q.name])) f.chosen[q.name] = left[0].values[q.name]
       draw()
     }
-    const show = (name: string, v: unknown) => (v === undefined ? '_' : b.describe(name, v))
+    const show = (name: string, v: unknown) => (v === undefined ? 'any' : b.describe(name, v))
 
     for (const p of b.params) {
       const line = el('div', '', 'display: flex; align-items: center; gap: 8px; flex-wrap: wrap')
@@ -525,12 +525,12 @@ export function debug(src: string, file: string, html: string, seed: number, ste
       if (isTyped(p.kind)) {
         const input = el('input', '', `font: inherit; width: 180px; padding: 2px 6px; border: 1px solid ${notNat.has(p.name) ? '#c0271c; background: #fdecea' : '#999'}; border-radius: 4px`)
         input.value = f.typed[p.name] ?? ''
-        input.placeholder = '_'
-        input.title = pattern ? `required: type a ${p.kind}` : `leave it _ and the runner makes up a ${p.kind}`
+        input.placeholder = pattern ? '' : 'any'
+        input.title = pattern ? `required: type a ${p.kind}` : `leave it empty and the runner makes up a ${p.kind}`
         input.dataset.key = `typed ${p.name}`
         input.setAttribute('aria-label', p.name)
         input.oninput = () => ((f.typed[p.name] = input.value), draw())
-        // in a nat, the arrows step it by 1, as in DevTools: from _ to 0, and not below 0. Not what isn't a whole number
+        // in a nat, the arrows step it by 1, as in DevTools: from nothing to 0, and not below 0. Not what isn't a whole number
         if (p.kind === 'nat')
           input.onkeydown = (e) => {
             if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return
@@ -566,7 +566,8 @@ export function debug(src: string, file: string, html: string, seed: number, ste
     }
 
     // the step, as it would be written, and whether it can run with these values
-    const shown = b.params.map((p) => `${p.name}: ${isTyped(p.kind) ? (p.name in typed ? b.describe(p.name, typed[p.name]) : '_') : show(p.name, f.chosen[p.name])}`)
+    const values = { ...f.chosen, ...typed }
+    const shown = b.params.filter((p) => values[p.name] !== undefined).map((p) => `${p.name}: ${b.describe(p.name, values[p.name])}`)
     box.append(el('div', `${b.name.slice(0, b.name.indexOf('('))}(${shown.join(', ')})`, 'color: #2357c6; white-space: pre-wrap; padding-top: 4px; border-top: 1px solid #eee'))
     if (pattern) {
       // how many elements it matches with these values, or why none can yet
@@ -586,10 +587,10 @@ export function debug(src: string, file: string, html: string, seed: number, ste
     const can = !notNat.size && !red.size && found.some((c) => fits(c))
     const why = notNat.size ? `can't run: a nat is a whole number, 0 or more` : red.size ? `can't run: a value in red is ruled out by what's typed` : can ? 'can run' : `can't run: its \`where\` doesn't hold with these values`
     const foot = el('div', '', 'display: flex; align-items: center; gap: 10px')
-    // a value left _ is picked or made up now, fresh each time, and stored with the step
+    // a value left out is picked or made up now, fresh each time, and stored with the step
     const run = button('run', () => {
       const step = b.make(f.chosen, typed)
-      if (!step) return ((f.error = { for: now, text: `can't run: no value could be made up for a _ with which its \`where\` holds` }), draw())
+      if (!step) return ((f.error = { for: now, text: `can't run: no value could be made up with which its \`where\` holds` }), draw())
       add(step)
     }, 'font: inherit; padding: 2px 14px; cursor: pointer')
     // (not while detached: the app may not be as the step left it)
@@ -603,7 +604,7 @@ export function debug(src: string, file: string, html: string, seed: number, ste
   }
 
   /**
-   * The values `name` can have, from `options`: `_` first. From the page, each value has the elements that give it
+   * The values `name` can have, from `options`: `any` first. From the page, each value has the elements that give it
    * folded under it, one value open at a time, 5 elements at a time: choosing an element fills in every value it gives.
    * Hovering one outlines its elements in the app.
    */
@@ -627,7 +628,7 @@ export function debug(src: string, file: string, html: string, seed: number, ste
       o.onmouseleave = () => light(matched)
       return o
     }
-    list.append(option('_', () => {
+    list.append(option('any', () => {
       delete form!.chosen[name]
       form!.open = undefined
       draw()

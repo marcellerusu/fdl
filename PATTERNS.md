@@ -327,9 +327,9 @@ after each one.
    `(1 | 2)(value: x)`, and calling in steps, `P(a)(b)`.
    - [x] on a pattern that matches elements
    - [x] on a pattern about values, and listing `value` to mention it there
-9. [ ] **`match` with patterns, and `else`.**
+9. [x] **`match` with patterns, and `else`.**
    - [x] patterns as arms, tried in order
-   - [ ] `_` goes
+   - [x] `_` goes
 10. [ ] **Unions of strings replace enums**, and `keypress "space"`. All the examples but sudoku change.
 11. [ ] **`all(Digit)`**, and `for` through it.
 12. [ ] **Generating:** listed values as their own behaviours, and trying values until the `where` passes.

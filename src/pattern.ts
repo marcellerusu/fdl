@@ -22,7 +22,7 @@ export type Kind = 'nat' | 'bool' | 'text' | 'enum'
 export type Var = { $var: string; kind: Kind; pattern: ValuePattern; enum?: string; open?: true; calc?: Calc }
 /** `lo..hi`, or `lo..=hi` when it's inclusive. */
 export type Range = { $range: { lo: number; hi: number; inclusive: boolean } }
-/** `_`: any value of the type, which must be present and valid, and isn't read back. */
+/** What a call leaves out, or a pattern like `nat`: any value that fits, which must be present and valid, and isn't read back. */
 export type Any = { $any: Kind; pattern: ValuePattern }
 /** The attribute is there, whatever its value. */
 export type Present = { $present: true }
@@ -78,7 +78,7 @@ export const readsOf = (p: Pattern): string[] => {
 const fmt = (v: Exclude<Value, Present>): string =>
   typeof v === 'string' ? (numberIn(v) === undefined ? JSON.stringify(v) : `{${v}}`)
   : isVar(v) ? `{${v.$var}}`
-  : '$any' in v ? '{_}'
+  : '$any' in v ? `{${v.pattern.src}}`
   : `{${v.$range.lo}${v.$range.inclusive ? '..=' : '..'}${v.$range.hi}}`
 
 export const display = (p: Pattern): string => p.map(shape).join(' | ') || 'nothing'

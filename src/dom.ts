@@ -65,7 +65,7 @@ function shapeOf(node: PNode) {
 
 // The first pass. CSS finds the tags and which attributes are there, because it's fast. The exact values
 // are looked up in an index of what CSS found, by those values: one
-// search of the page answers every `cell(x, y, _, _)`, whatever `x` and `y` are, until the page changes.
+// search of the page answers every `cell(x, y)`, whatever `x` and `y` are, until the page changes.
 function candidates(root: ParentNode, node: PNode): Element[] {
   const { shape, exact, id, wanted } = shapeOf(node)
   if (!exact.length) return [...root.querySelectorAll(shape)]

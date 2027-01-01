@@ -370,11 +370,11 @@ cell(x: x1, y: y1, mine: true)
   - labelled with its parameter's name: `state: .open`, `x: x1`,
   - a variable with the same name as the parameter (`x` for `x`), like JS's `{ x }`.
 
-  So `cell(a, b, .open)` and `cell(x, y, _, _)` are errors. The correct forms are
+  So `cell(a, b, .open)` and `cell(x, y, .open, true)` are errors. The correct forms are
   `cell(x: a, y: b, state: .open)` and `cell(x, y)`.
 - **A parameter with no argument is any value.** `cell(x, y)` is any cell at `x, y`,
-  and `cell()` is any cell. Like `_` used to, it still needs the attribute to be
-  there with a valid value. `state: _` says the same thing out loud. See [below](#what-a-call-leaves-out).
+  and `cell()` is any cell. The attribute still has to be
+  there, with a valid value. There's no `_`. See [below](#what-a-call-leaves-out).
 - **`cell` is the same as `cell()`.**
 - A label that isn't a parameter, or a parameter given twice, is an error.
 - There's no variant syntax (`cell/open`). Pass a labelled argument instead.
@@ -391,7 +391,7 @@ cell(x: x1, y: y1, mine: true)
     Each is checked against the parameter's type, and `.open` gets its enum from it.
   - With several such arguments, it's every combination: `cell(x: 0 | 1, y: 0 | 1)` is four cells.
   - It needs a label: `cell(x | y)` is an error.
-  - `_` can't be one of them (it's already any value), and neither can a range.
+  - A range can't be one of them.
   - It's only for a pattern's arguments. A behaviour's argument, a name after `for` and an
     attribute in a literal (`data-x={1 | 2}`) are one value each.
 
@@ -550,7 +550,7 @@ a behaviour's values come from, and the names in a `for`.
   - It's an error if they can never be the same: `n == "a"`, or `few == 3` when `few` is `1 | 2`. With `!=`, that's only an
     error for another kind of value: `few != 3` is always true, which may be what you mean, but `n != "a"` isn't.
   - `.open` gets its enum from the other side: `state != .open`.
-  - Only values can be compared, not patterns, ranges or `_`.
+  - Only values can be compared, not patterns or ranges.
   - It's about the values a step already has. It doesn't read the page again, so after
     an action, `checked` is still what it was when it was read.
   - **Tuples** compare several values at once: `(x1, y1) != (x, y)` says "another cell".
@@ -710,7 +710,7 @@ page, and `input` is an input.
 `toggle_flag(x, y, state, input)` runs a behaviour with the caller's values.
 
 - The arguments follow the same rules as a pattern's, except that every parameter
-  needs a value, and `_` isn't one: `toggle_flag(x: x1, y: y1, state, input: .mouse)`.
+  needs a value: `toggle_flag(x: x1, y: y1, state, input: .mouse)`.
 - The called behaviour's `where` is checked against them. If it doesn't hold:
   - **before any action in the step**, the step can't happen, including every
     parent: the values were just a bad pick. The walk tries another.
@@ -1013,7 +1013,7 @@ until the window is closed. `DEBUGGER.md` describes it in full.
 - Choosing a step shows the app after it, replayed from a fresh copy. The app is paused
   there: clicking it lets it be used freely.
 - **Exploring**: from any step, the panel lists the behaviours that can run, and a form
-  chooses one's values (from the page, an enum, typed, or `_` for the runner to pick).
+  chooses one's values (from the page, an enum, typed, or left for the runner to pick).
   Running it adds the step to the exploration, after which more can be added, also after
   a failure.
 

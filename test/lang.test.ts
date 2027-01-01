@@ -23,7 +23,6 @@ describe('compile errors', () => {
     fails(`behaviour b(a: nat, y: nat) where some(cell(a, y)) {}`, /`a` isn't a parameter of cell\(x, y, state, mine\): label it/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, .open)) {}`, /this argument needs a label/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, 1 + 1)) {}`, /this argument needs a label/)
-    fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, _, _)) {}`, /leave out `_`/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, colour: .open)) {}`, /has no parameter `colour`/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, x: 1)) {}`, /`x` is given twice/)
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(a: nat, y: nat) where some(cell(x: a, y, state: .open)) {}`))
@@ -32,7 +31,7 @@ describe('compile errors', () => {
   test('order does not matter, and a parameter with no argument is any value', () => {
     const m = compile(HEADER + `
       behaviour b(x: nat, y: nat) where some(cell(state: .open, y, x)) {}
-      behaviour c(x: nat, y: nat) where some(cell(x, y, state: _, mine: _)) {}`)
+      behaviour c(x: nat, y: nat) where some(cell(y, x)) {}`)
     // as JSON: a pattern in it is its source
     const same = (a: unknown, b: unknown) => assert.equal(JSON.stringify(a), JSON.stringify(b))
     same(m.b.node, compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y, state: .open)) {}`).b.node)
@@ -42,7 +41,6 @@ describe('compile errors', () => {
   test('a call to a behaviour gives every parameter a value', () => {
     const B = `behaviour open(x: nat, y: nat) where some(cell(x, y)) {}`
     fails(`${B} behaviour b() { open(x: 1) }`, /open\(x, y\) needs a value for `y`/)
-    fails(`${B} behaviour b() { open(x: 1, y: _) }`, /a behaviour argument can't be _/)
     assert.doesNotThrow(() => compile(HEADER + `${B} behaviour b() { open(y: 2, x: 1) }`))
   })
 
@@ -222,11 +220,10 @@ describe('compile errors', () => {
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y, state: .init | .flagged)) {}`))
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat) where some(cell(x, y: x | x + 1 | 3)) {}`))
     fails(`behaviour b() where some(cell(state: .init | 3)) {}`, /`state` is a State, got 3/)
-    fails(`behaviour b() where some(cell(state: .init | _)) {}`, /`_` is already any value/)
     fails(`behaviour b() where some(cell(x: 1..3 | 5)) {}`, /`x` is a nat, got a range/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x | y)) {}`, /this argument needs a label/)
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y)) { click cell(x: (x | y)) }`))
-    fails(`behaviour b() { assert some(for cell(x: a | c) in all(cell())) }`, /each argument is a new name or _/)
+    fails(`behaviour b() { assert some(for cell(x: a | c) in all(cell())) }`, /each argument is a new name \(filter in all\(\.\.\.\) instead\)/)
     fails(`behaviour c(x: nat) {} behaviour b() { c(x: 1 | 2) }`, /a behaviour argument is one value, not several/)
     // read only when every alternative reads it, as with p | q
     assert.deepEqual(compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x: x | y)) {}`).b.generated.map(written), ['x: nat', 'y: nat'])
@@ -398,7 +395,6 @@ describe('compile errors', () => {
     mistake('State.open == Other.open', /can't compare different types: State and Other/)
     mistake('State.open == .closed', /`State` has no case `closed`/)
     mistake('.open == .open', /needs a known enum type/)
-    mistake('1 == _', /`_` can only be a pattern argument/)
     mistake('cell() == cell()', /only values can be compared, got a pattern/)
     mistake('z == 1', /unknown name `z`/)
     mistake('cell()', /`cell` matches elements\. To ask if there is one on the page, use `some\(cell\(\.\.\.\)\)`/)
@@ -442,7 +438,7 @@ describe('compile errors', () => {
   test('mistakes in for, in a condition', () => {
     const where = `(x: nat, y: nat) where some(cell(x, y))`
     fails(`behaviour b${where} and none(for cell(x) in all(cell())) {}`, /`x` is already defined/)
-    fails(`behaviour b${where} and none(for cell(x: 1) in all(cell())) {}`, /each argument is a new name or _/)
+    fails(`behaviour b${where} and none(for cell(x: 1) in all(cell())) {}`, /each argument is a new name \(filter in all\(\.\.\.\) instead\)/)
     fails(`behaviour b${where} and none(for around(x: a) in all(cell())) {}`, /`around` computes with its parameters/)
     fails(`behaviour b${where} and none(for cell(x: a) in all(cell()) where a == z) {}`, /unknown name `z`/)
     fails(`behaviour b${where} { assert len(for cell(x: a) in all(cell()) where a == "a") == 1 }`, /these are never the same: `a`, which is nat, and "a"/)

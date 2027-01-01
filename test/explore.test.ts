@@ -41,15 +41,15 @@ const option = (list: string, name: string | RegExp) => page.getByRole('listbox'
 const call = (text: string) => page.getByText(text, { exact: true })
 const lit = () => page.locator('.lit > div').count()
 
-test('choosing a behaviour opens its form, with each value _', async () => {
+test('choosing a behaviour opens its form, with no value chosen', async () => {
   await page.getByRole('button', { name: 'cell(x, y)' }).click()
-  await call('cell(x: _, y: _)').waitFor()
+  await call('cell()').waitFor()
   assert.equal(await page.getByText('can run', { exact: true }).isVisible(), true)
 })
 
 test('values from the page are grouped, with the elements that give them folded, and hovering outlines them in the app', async () => {
   await field('x').click()
-  // _, 0 and 1, with their elements folded, even 1's one element
+  // any, 0 and 1, with their elements folded, even 1's one element
   assert.equal(await page.getByRole('listbox', { name: 'x' }).getByRole('option').count(), 3)
   assert.equal(await page.locator('.el').count(), 0)
   await option('x', /^0\s+2 elements$/).hover()
@@ -67,7 +67,7 @@ test('choosing a value narrows the others, and fills them in once one element is
   await option('x', /^1\s+1 element$/).click()
   await call('cell(x: 1, y: 0)').waitFor()
   await field('x').click()
-  await option('x', '_').click()
+  await option('x', 'any').click()
   await field('y').click()
   // y: 0 is now from 2 elements again
   await option('y', /^1\s+1 element$/).click()
@@ -76,9 +76,9 @@ test('choosing a value narrows the others, and fills them in once one element is
 
 test('choosing an element fills in every value it gives', async () => {
   await field('x').click()
-  await option('x', '_').click()
+  await option('x', 'any').click()
   await field('y').click()
-  await option('y', '_').click()
+  await option('y', 'any').click()
   await field('x').click()
   await page.getByRole('button', { name: 'unfold the elements of 0' }).click()
   await page.getByRole('listbox', { name: 'x' }).locator('.el').nth(1).click() // the second element under 0
@@ -105,10 +105,10 @@ test('a typed value turns the chosen values it rules out red, and a nat has to b
 test('enum and bool values are dropdowns of those the where allows', async () => {
   await page.getByRole('button', { name: 'mode(m, on)' }).click()
   await field('m').click()
-  assert.deepEqual(await page.getByRole('listbox', { name: 'm' }).getByRole('option').allInnerTexts(), ['_', 'Mode.fast', 'Mode.slow'])
+  assert.deepEqual(await page.getByRole('listbox', { name: 'm' }).getByRole('option').allInnerTexts(), ['any', 'Mode.fast', 'Mode.slow'])
   await option('m', 'Mode.slow').click()
   await field('on').click()
-  assert.deepEqual(await page.getByRole('listbox', { name: 'on' }).getByRole('option').allInnerTexts(), ['_', 'true'])
+  assert.deepEqual(await page.getByRole('listbox', { name: 'on' }).getByRole('option').allInnerTexts(), ['any', 'true'])
 })
 
 test('an unfolded value shows 5 elements at a time', async () => {
@@ -151,7 +151,7 @@ test(`the fold control is wide, and "…" can be clicked across the whole row`, 
 const step = (k: number) => page.locator('li.step').filter({ hasText: new RegExp(`^${k}\\s`) })
 const run = () => page.getByRole('button', { name: 'run', exact: true }).click()
 
-test('running a step adds it to the exploration, with the values left _ picked, and closes the form', async () => {
+test('running a step adds it to the exploration, with the values left out picked, and closes the form', async () => {
   await page.getByRole('button', { name: 'cell(x, y)' }).click()
   await field('x').click()
   await option('x', /^1\s+1 element$/).click()
@@ -196,14 +196,14 @@ test('adding a step in the middle of the exploration asks to throw away the rest
 test('choosing a pattern opens its form: a dropdown has the values that give an element, and the footer counts the matches', async () => {
   await page.getByRole('tab', { name: 'patterns', exact: true }).click()
   await page.getByRole('button', { name: 'at(x, y)' }).click()
-  await call('at(x: _, y: _)').waitFor()
+  await call('at()').waitFor()
   assert.equal(await page.getByText('3 elements', { exact: true }).isVisible(), true)
   assert.equal(await lit(), 3) // outlined while the form is open
   assert.equal(await page.getByRole('button', { name: 'run', exact: true }).count(), 0)
   await field('x').click()
-  assert.equal(await page.getByRole('listbox', { name: 'x' }).getByRole('option').count(), 3) // _, 0 and 1
+  assert.equal(await page.getByRole('listbox', { name: 'x' }).getByRole('option').count(), 3) // any, 0 and 1
   await option('x', /^0\s+2 elements$/).click()
-  await call('at(x: 0, y: _)').waitFor()
+  await call('at(x: 0)').waitFor()
   assert.equal(await page.getByText('2 elements', { exact: true }).isVisible(), true)
   assert.equal(await lit(), 2)
   // hovering a value outlines its elements instead, until the mouse leaves
@@ -219,7 +219,7 @@ test('choosing a pattern opens its form: a dropdown has the values that give an 
 
 test(`a pattern's typed value is required: until it's typed, the dropdowns are disabled and nothing matches`, async () => {
   await page.getByRole('button', { name: 'near(n, y)' }).click()
-  await call('near(n: _, y: _)').waitFor()
+  await call('near()').waitFor()
   assert.equal(await page.getByText('type n to see what it matches').isVisible(), true)
   assert.equal(await field('y').isDisabled(), true)
   assert.equal(await lit(), 0)
@@ -235,16 +235,16 @@ test(`a pattern's typed value is required: until it's typed, the dropdowns are d
   assert.equal(await lit(), 0)
 })
 
-test('in a nat, arrow up and down step it by 1, from _ to 0, and not below 0', async () => {
+test('in a nat, arrow up and down step it by 1, from nothing to 0, and not below 0', async () => {
   const n = page.getByRole('textbox', { name: 'n' })
   await n.fill('')
   await n.press('ArrowUp')
   assert.equal(await n.inputValue(), '0')
   await n.press('ArrowUp')
   await n.press('ArrowUp')
-  await call('near(n: 2, y: _)').waitFor()
+  await call('near(n: 2)').waitFor()
   await page.keyboard.type('7') // the caret is at the end
-  await call('near(n: 27, y: _)').waitFor()
+  await call('near(n: 27)').waitFor()
   await n.fill('1')
   for (let i = 0; i < 3; i++) await n.press('ArrowDown')
   assert.equal(await n.inputValue(), '0')

@@ -44,9 +44,9 @@ describe('enum definitions', () => {
 })
 
 describe('values', () => {
-  const { id, whole, decimal, string, escapes, yes, no, any, enumCase, enumCaseShort } = values
+  const { id, whole, decimal, string, escapes, yes, no, enumCase, enumCaseShort } = values
   const { plus, minus, times, negative, pair, triple, parens, parensInside } = values
-  parses('value', { id, whole, decimal, string, escapes, yes, no, any, enumCase, enumCaseShort })
+  parses('value', { id, whole, decimal, string, escapes, yes, no, enumCase, enumCaseShort })
   parses('value', { plus, minus, times, negative, pair, triple, parens, parensInside })
   for (const [name, pair] of Object.entries(values.order)) test(`${name}: ${pair.in}`, () => same('value', pair))
   fails('value', values.mistakes)
@@ -130,7 +130,6 @@ const KINDS: Record<Kind, 'has a case' | 'no case'> = {
   num: 'has a case',
   str: 'has a case',
   bool: 'has a case',
-  any: 'has a case',
   case: 'has a case',
   binary: 'has a case',
   neg: 'has a case',

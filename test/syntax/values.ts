@@ -42,11 +42,6 @@ export const no = syntax({}, () => ({
   out: { kind: 'bool', v: false },
 }))
 
-export const any = syntax({}, () => ({
-  in: '_',
-  out: { kind: 'any' },
-}))
-
 export const enumCase = syntax({ type: word, name: word }, ({ type, name }) => ({
   in: p`${type}.${name}`,
   out: { kind: 'case', type, name },
@@ -58,7 +53,7 @@ export const enumCaseShort = syntax({ name: word }, ({ name }) => ({
   out: { kind: 'case', type: null, name },
 }))
 
-const one = fc.oneof(id, whole, decimal, string, escapes, yes, no, any, enumCase, enumCaseShort)
+const one = fc.oneof(id, whole, decimal, string, escapes, yes, no, enumCase, enumCaseShort)
 
 // ---- several ----------------------------------------------------------------
 
@@ -130,6 +125,9 @@ export const order = {
 export const mistakes = {
   '': '1:1: expected a value, found end of file',
   'where': '1:1: expected a value, found the reserved word `where`',
+  '_': "1:1: `_` isn't a value: to allow any, leave it out",
+  'a + _': "1:5: `_` isn't a value: to allow any, leave it out",
+  '(a, _)': "1:5: `_` isn't a value: to allow any, leave it out",
   'a +': '1:4: expected a value, found end of file',
   '+ a': '1:1: expected a value, found "+"',
   'a b': '1:3: expected nothing more, found "b"',

@@ -569,7 +569,7 @@ class Compiler {
     if (v instanceof StandIn) return v.name === null ? v.pattern.src : `\`${v.name}\`, which is ${v.pattern.src}`
     if (isOpen(v)) return `\`${writtenCalc(calcOf(v), bindOf)}\`, which is ${v.pattern.src}`
     if (isVar(v)) return `a value read from the page`
-    if (isAny(v)) return '_'
+    if (isAny(v)) return v.pattern.src
     if (isPat(v)) return 'a pattern'
     if (v instanceof NamedVal) return 'a pattern'
     if (v instanceof Snapshot) return `the snapshot \`${v.name}\``
@@ -638,9 +638,6 @@ class Compiler {
         return String(e.v)
       case 'str':
         return e.v
-      case 'any':
-        if (!expected) throw new FdlError(`\`_\` can only be a pattern argument`, e.line)
-        return { $any: this.holds(expected).kind, pattern: this.holds(expected).pattern }
       case 'id': {
         const v = vars.get(e.id)
         if (v !== undefined) return v
@@ -744,14 +741,15 @@ class Compiler {
   }
 
   // matches arguments to parameters by name. Each one is labelled, or is a variable with its parameter's name. There
-  // are no positions: a parameter with no argument is `_`, any value, unless `all` says every one needs a value
-  args(what: string, params: Bind[], args: Arg[], line: number, all = false): { p: Bind; a: Arg }[] {
+  // are no positions: a parameter with no argument is any value, unless `all` says every one needs a value
+  args(what: string, params: Bind[], args: Arg[], line: number, all: true): { p: Bind; a: Arg }[]
+  args(what: string, params: Bind[], args: Arg[], line: number): { p: Bind; a?: Arg }[]
+  args(what: string, params: Bind[], args: Arg[], line: number, all = false): { p: Bind; a?: Arg }[] {
     const given = matchArgs(what, params.map((p) => p.id), args)
     return params.map((p) => {
       const a = given.get(p.id)
-      if (a) return { p, a }
-      if (all) throw new FdlError(`${what}(${params.map((p) => p.id).join(', ')}) needs a value for \`${p.id}\``, line)
-      return { p, a: { label: p.id, value: { kind: 'any', line }, line } }
+      if (!a && all) throw new FdlError(`${what}(${params.map((p) => p.id).join(', ')}) needs a value for \`${p.id}\``, line)
+      return { p, a }
     })
   }
 
@@ -763,8 +761,7 @@ class Compiler {
     // `state: .init | .closed` is the pattern with each value in turn, as its alternatives: with several, every combination
     let ways = [new Map<string, Val>()]
     for (const { p, a } of this.args(name, d.binds, args, line)) {
-      if (a.value.kind === 'or' && a.value.parts.some((part) => part.kind === 'any')) throw new FdlError(`\`_\` is already any value, so it can't be one of several`, a.value.line)
-      const values = this.argument(a.value, p, vars, name)
+      const values = a ? this.argument(a.value, p, vars, name) : [{ $any: this.holds(p).kind, pattern: this.holds(p).pattern }]
       ways = ways.flatMap((inner) => values.map((v) => new Map(inner).set(p.id, v)))
     }
     const body = (inner: Scope) => this.bodyOf(d, inner, line)
@@ -1425,7 +1422,6 @@ class Compiler {
         if (!d || !b) throw new FdlError(this.patterns.has(st.name) ? `\`${st.name}\` is a pattern: use it in click, some(...) or none(...)` : `unknown behaviour \`${st.name}\``, st.line)
         const c: Record<string, unknown> = {}
         for (const { p, a } of this.args(st.name, d.binds, st.args, st.line, true)) {
-          if (a.value.kind === 'any') throw new FdlError(`a behaviour argument can't be _: pass a value`, a.line)
           if (isPattern(a.value) || a.value.kind === 'and') throw new FdlError(`a behaviour argument is one value, not a pattern`, a.line)
           if (a.value.kind === 'or') throw new FdlError(`a behaviour argument is one value, not several (a | b)`, a.line)
           const { v, fits } = this.give(this.expr(a.value, s, p), p, a.value, st.name)
@@ -1513,19 +1509,19 @@ class Compiler {
     return [fits, { kind: 'forAll', node, from: Array.isArray(list) ? undefined : list, body, where, show }]
   }
 
-  // `d` in `for d in all(p)`, a pattern call with only new names and _: what it reads, `p` and `d` together as one
+  // `d` in `for d in all(p)`, a pattern call with only new names: what it reads, `p` and `d` together as one
   // element, the new names, and a copy of the scope with them filled in
   reading(r: Expr, list: Pattern | Snapshot | Query, s: Scope) {
-    if (r.kind !== 'call') throw new FdlError(`expected a pattern call after \`for\`, e.g. for cell(x: x1, y: y1, _, _) in ...`, r.line)
+    if (r.kind !== 'call') throw new FdlError(`expected a pattern call after \`for\`, e.g. for cell(x: x1, y: y1) in ...`, r.line)
     const d = this.patterns.get(r.name)
     if (!d) throw new FdlError(`unknown pattern \`${r.name}\``, r.line)
     const binders: Bind[] = []
     const labels: string[] = [] // the parameter each one reads
-    const args = this.args(r.name, d.binds, r.args, r.line).map(({ p, a }) => {
-      if (a.value.kind === 'any') return a
+    const args = this.args(r.name, d.binds, r.args, r.line).flatMap(({ p, a }) => {
+      if (!a) return []
       if (a.value.kind === 'id') this.notTaken(a.value.id, a.line)
       if (a.value.kind !== 'id' || isPattern(a.value))
-        throw new FdlError(`after \`for\`, each argument is a new name or _ (filter in all(...) instead)`, a.line)
+        throw new FdlError(`after \`for\`, each argument is a new name (filter in all(...) instead)`, a.line)
       const name = a.value.id
       if (s.has(name) || binders.some((b) => b.id === name))
         throw new FdlError(`\`${name}\` is already defined: reusing a name isn't allowed, choose a new one`, a.line)

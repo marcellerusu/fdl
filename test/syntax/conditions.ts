@@ -185,6 +185,8 @@ export const mistakes = {
   'not some(p)': `1:1: ${EXPECTED}, found "not"`,
   'x = y': `1:1: ${EXPECTED}, found "x"`,
   'x < y': `1:1: ${EXPECTED}, found "x"`,
+  'x == _': "1:6: `_` isn't a value: to allow any, leave it out",
+  'some(for c(a: _) in p)': "1:15: `_` isn't a value: to allow any, leave it out",
   'x ==': '1:5: expected a value, found end of file',
   'x == y == z': '1:8: expected nothing more, found "=="',
   'x == len(p)': '1:6: expected a value, found the reserved word `len`',

@@ -66,7 +66,7 @@ skill, which tells an agent not to run it itself: it waits for the window to be 
     - A dropdown offers the values that give an element, given the others chosen and what's typed.
     - A typed `text` or `nat` is **required**: empty, it says "required", and means "not typed yet", not "make one
       up". Until each is typed (and a `nat` is a whole number), nothing matches and every dropdown is disabled.
-    - The footer has the call as it would be written (`near(n: 0, y: _)`), then how many elements match ("3
+    - The footer has the call as it would be written (`near(n: 0)`), then how many elements match ("3
       elements"), or why none do: "type n to see what it matches", a `nat` that isn't one, a value in red, or
       "matches nothing". There's no **run**.
     - **Its matches are outlined over the app the whole time the form is open**, and change as values are chosen or
@@ -79,7 +79,7 @@ skill, which tells an agent not to run it itself: it waits for the window to be 
     calling another behaviour needs that one's `where` to hold too, except when the behaviour has a `text` or `nat`
     input: building the body needs its value. A `where` that fails the run (a computed `nat` was negative) doesn't pass.
 - **The form.** Choosing a behaviour in the list opens a form for its values, under the list; choosing it again closes
-  it. Each value starts as `_`.
+  it. Each value starts as `any`.
   - A value from the page has a dropdown of the values it can have, each saying how many elements give it. Its
     elements are folded under it, even when there's only one: "▸ 16" opens them, 5 at a time, with "…" for 5 more.
     One value is open at a time.
@@ -88,17 +88,17 @@ skill, which tells an agent not to run it itself: it waits for the window to be 
   - Choosing a value narrows the other values to those that go with it. Once the values from the page all come from
     one element, they fill in. Choosing an element fills in every value from the page it gives.
   - An enum, a range or a `bool` has a dropdown of its values, as the spec writes them (`Mode.fast`, `3`, `true`).
-  - Every dropdown starts with `_`, which sets the value back to `_`.
+  - Every dropdown starts with `any`, which clears the value.
   - A dropdown only offers values with which the `where` can hold, given the other values chosen and what's typed.
-  - A `text` or `nat` is a text field: empty is `_`, and hovering it says the runner will make one up. What's typed
+  - A `text` or `nat` is a text field: empty is `any`, and hovering it says the runner will make one up. What's typed
     is trimmed at both ends. A `nat` that isn't a whole number is shown in red, with why.
-  - In a `nat`, arrow up and arrow down step it by 1, as in Chrome's DevTools: `_` becomes `0`, and it doesn't go
+  - In a `nat`, arrow up and arrow down step it by 1, as in Chrome's DevTools: empty becomes `0`, and it doesn't go
     below `0`. They leave what isn't a whole number as it is. Only by 1 for now: no Shift, Alt or Cmd steps.
   - Once something is typed, a value chosen before that it rules out turns red: one with which, given what's typed,
     the `where` can't hold whatever the other values are. A red value doesn't narrow the others.
-  - Under the values: the step as it would be written (`cell(x: 0, y: _)`), and whether it can run with them, or why
+  - Under the values: the step as it would be written (`cell(x: 0)`, without what isn't chosen), and whether it can run with them, or why
     not: a red value, a `nat` that isn't one, or a `where` that doesn't hold with these values together.
-- **Running the step.** **run** adds the step after the one shown, and the form closes. A value left `_` is picked
+- **Running the step.** **run** adds the step after the one shown, and the form closes. A value left `any` is picked
   now, at random and fresh each time: a value from a list among those that go with the others, and a `text` or
   `nat` made up as a walk makes one up (if the `where` rules it out, it tries again, up to 20 times). The step keeps
   the values, so it replays exactly. Run can't be pressed while the app is detached, since it may not be as the step
@@ -119,7 +119,7 @@ skill, which tells an agent not to run it itself: it waits for the window to be 
 | `src/browser.ts` | `openDebugger`: a visible browser, 1720×840. It waits for the window to close. `load` is exported for tests. |
 | `src/cli.ts` | The `--debug` flag. |
 | `src/lang/compile.ts` | A behaviour's `guard(values, unknown)` leaves out the parts of `where` that read a parameter in `unknown`. It has `params`, its parameters' names, and `describe(param, v)`, a value as the spec writes it. |
-| `src/run.ts` | `Run.canRun(b)`: whether `b` can run now, as above. `Run.choices(b, typed)`: every choice of the values from a list that `b` can run with, given what's typed, each with the elements that give its page values. `Run.make(b, chosen, typed)`: a step with the values left `_` picked or made up. `paramsOf(b)`: where each parameter's value comes from. `debugWalk(...).at(k, plan)` replays the first `k` steps of a plan (the seed's, or an exploration's), going on after a failure; its stop has `failed`, the steps that failed, and `behaviours()`: every behaviour, whether it can run there, its `choices` and `make`. |
+| `src/run.ts` | `Run.canRun(b)`: whether `b` can run now, as above. `Run.choices(b, typed)`: every choice of the values from a list that `b` can run with, given what's typed, each with the elements that give its page values. `Run.make(b, chosen, typed)`: a step with the values left out picked or made up. `paramsOf(b)`: where each parameter's value comes from. `debugWalk(...).at(k, plan)` replays the first `k` steps of a plan (the seed's, or an exploration's), going on after a failure; its stop has `failed`, the steps that failed, and `behaviours()`: every behaviour, whether it can run there, its `choices` and `make`. |
 
 Tests: `test/run.test.ts` checks that the debugger loads exactly the steps the report prints, and that only the last
 one fails. `test/debug.test.ts` drives the panel with Playwright's keyboard and mouse, which send trusted events
@@ -130,7 +130,7 @@ checks which behaviours can run on a page, with a `where` part that reads a stri
 `test/explore.test.ts` drives the form: grouped values and their elements, outlining them in the app, narrowing and
 filling in, choosing an element, a typed value turning another red, a `nat` that isn't one, enum and `bool`
 dropdowns, elements folded 5 at a time, a long dropdown keeping its scroll when it's drawn again, running steps (with
-`_` picked), a failing step and the steps after it, and adding in the middle. `test/run.test.ts`
+values left out picked), a failing step and the steps after it, and adding in the middle. `test/run.test.ts`
 checks that a replay goes on after a failure, and that `make` keeps typed values.
 
 Normal runs are unchanged: with the same seeds, every example prints the same report as before.
@@ -164,9 +164,9 @@ Decided, and not built yet unless it's under Implemented:
   - An element is shown as its real tag with all its attributes, cut short with `…` when there are many, and whole on
     hover.
   - An enum, a range: a dropdown of its values. A `bool`: a dropdown with `true` and `false`.
-  - A `text` or `nat`: `_` until clicked, then typed. Hovering `_` says the runner will make one up. A string is
+  - A `text` or `nat`: `any` until clicked, then typed. Hovering it says the runner will make one up. A string is
     trimmed at both ends, nothing else. A `nat` has to be a whole number.
-  - A value left `_` is filled in by the runner when the step runs, and stored with it.
+  - A value left `any` is filled in by the runner when the step runs, and stored with it.
 - **Values that can't be used.** The dropdowns only offer values with which `where` can hold. A part of `where` that
   reads a typed value is left out until it's typed. Then the other values it rules out turn red: never the one just
   typed. A behaviour whose `where` fails with the typed value can't run. A step with a red value can't be run.
@@ -199,7 +199,7 @@ patterns match: nothing is run or added to the exploration.
   - **Its matches are outlined over the app the whole time the form is open**, and change as values are chosen or
     typed. With nothing chosen, that's every element the pattern matches. Hovering a value or an element outlines
     only its elements, until the mouse leaves.
-  - The footer has the call as it would be written (`around(x: 3, y: 4, state: _, mine: _)`), then how many elements
+  - The footer has the call as it would be written (`around(x: 3, y: 4)`), then how many elements
     match, or why none can yet ("type x and y"). No **run** button. The count is what tells "matches nothing" from
     "matches only elements that can't be seen" (`display: none`, scrolled away).
   - Detached, the outlines go, as the hover outlines do: they're on the overlay, and they describe the step shown.
@@ -219,7 +219,7 @@ patterns match: nothing is run or added to the exploration.
   - What does `none(...)` show, or a `some(...)` that matches nothing? Near misses?
   - `for d in all(p) where ...`, `len(...) == n`, patterns inside `within`.
 - **Which of a pattern's dropdowns wait for its typed values.** For now every one is disabled until each `text` and
-  `nat` is typed: with one missing nothing matches, so a dropdown would only offer `_`. An enum's or a `bool`'s
+  `nat` is typed: with one missing nothing matches, so a dropdown would only offer `any`. An enum's or a `bool`'s
   could stay open instead, as only those read off the page were meant to wait. No example has a pattern with both
   yet. Settled on what's built for now; may be revised.
 - **Invariants per step.** Show which held after each step, not only the failure?

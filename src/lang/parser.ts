@@ -10,7 +10,6 @@ export type Expr = Pos &
     | { kind: 'num'; v: number }
     | { kind: 'str'; v: string }
     | { kind: 'bool'; v: boolean }
-    | { kind: 'any' } // _
     | { kind: 'id'; id: string } // a variable, or a pattern with no parameters: compile.ts finds out which
     | { kind: 'case'; type: string | null; name: string } // State.open, or .open with null
     | { kind: 'binary'; op: '+' | '-' | '*'; l: Expr; r: Expr }
@@ -616,7 +615,7 @@ function parser(src: string) {
     if (t.t === 'ident') {
       i++
       const name = t.v as string
-      if (name === '_') return { kind: 'any', line }
+      if (name === '_') err("`_` isn't a value: to allow any, leave it out", t)
       if (name === 'true' || name === 'false') return { kind: 'bool', v: name === 'true', line }
       if (KEYWORDS.has(name)) err(`expected a value, found the reserved word \`${name}\``, t)
       if (maybe('(')) return comprehension({ kind: 'call', name, args: list(')', arg), line }, t)

@@ -532,7 +532,7 @@ export type Listed = {
   /** see `Run.choices` */
   choices(typed: Values): { values: Values; elements: Element[] }[]
   /**
-   * A step calling it with the values `chosen` and `typed`, and the others (`_`) picked or made up at random, fresh
+   * A step calling it with the values `chosen` and `typed`, and the others picked or made up at random, fresh
    * each time: one with which it can run. Undefined if there's none.
    */
   make(chosen: Values, typed: Values): DebugStep | undefined
