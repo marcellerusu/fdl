@@ -301,10 +301,10 @@ after each one.
 
 1. [x] **Types become patterns.** `test/patterns/` and `src/patterns/` start here, with `nat`, `bool`, `text` and `rawstring`
    as they are, and values with `|` after a colon in a definition: `age: 1 | 2`.
-2. **`nat(min, max)`:**
+2. [x] **`nat(min, max)`:**
    - [x] written-out limits in a definition: `age: nat(min: 1, max: 120)`
    - [x] in a call, where they can be computed: `cell(x: nat(min: x - 1, max: x + 1))`
-   - [ ] settled by another bind: `current: nat(min: 1, max: total), total: nat`
+   - [x] settled by another bind: `current: nat(min: 1, max: total), total: nat`
 3. [ ] **`text(length)` and `rawstring(length)`.**
 4. [ ] **Values are text while a spec runs.** Patterns already match text, but a value is then kept as a number, a bool or a
    text. So `7` and `"7"` are still different, `nat | "99+"` is kept as a text, and `data-x={3}` still matches `3.0`.

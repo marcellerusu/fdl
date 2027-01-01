@@ -431,10 +431,33 @@ describe('inputs and match', () => {
   test('mistakes in limits say where they are', () => {
     fails(`pattern p(a: nat(min: 5, max: 3)) is <any data-a={a} />`, /<spec>:9: `nat\(min: 5, max: 3\)` can never match/)
     fails(`behaviour b(a: nat(size: 3)) {}`, /`nat` has no `size`/)
-    fails(`behaviour b(a: nat(max: total), total: nat) {}`, /`max` is a whole number, got `total`/)
     fails(`behaviour b(a: bool(max: 3)) {}`, /`bool` has no `max`/)
     fails(`behaviour b(a: Age(max: 3)) {}`, /unknown pattern `Age`/)
     fails(`pattern p(a: nat(max: 9)) is <any data-a={a} /> behaviour b() { click p(a: "x") }`, /`a` is nat\(max: 9\), got "x"/)
+  })
+
+  test('mistakes in limits that come from another bind', () => {
+    const body = `is <any data-a={a} data-b={b} />`
+    assert.doesNotThrow(() => compile(`pattern p(a: nat(min: 1, max: b - 1), b: nat) ${body} behaviour c() { assert none(p(a: 3)) }`))
+    // each is the other's limit, which says they're equal. Both are read, so it's settled
+    assert.doesNotThrow(() => compile(`pattern p(a: nat(max: b), b: nat(max: a)) ${body} behaviour c() { assert none(p()) }`))
+    fails(`pattern p(a: nat(max: c), b: nat) ${body}`, /unknown name `c`/)
+    fails(`pattern p(a: nat(max: a), b: nat) ${body}`, /`a` can't be its own limit/)
+    fails(`pattern p(a: nat(max: b), b: text) ${body}`, /`nat`: `max` is a whole number, got `b`, which is text/)
+
+    const P = `pattern p(a: nat(max: m), m: nat) is <any data-a={a} />`
+    assert.doesNotThrow(() => compile(`${P} behaviour c() { assert none(p(a: 3, m: 5)) }`))
+    fails(`${P} behaviour c() { assert none(p(a: 3)) }`, /nothing says what `m` is, and it's a limit of `a`: give it a value, p\(m: \.\.\.\)/)
+    const Q = `pattern n(x: nat) is <any data-x={x} /> pattern q(a: nat(max: m), m: nat) is <any data-a={a} data-m={m} /> for n(x: y) in all(n())`
+    assert.doesNotThrow(() => compile(`${Q} behaviour c() { assert none(q(m: 3)) }`))
+    fails(`${Q} behaviour c() { assert none(q()) }`, /`q` is a comprehension, so `m` can't be read back through it to check a limit: give a value/)
+    fails(`behaviour c(a: nat(max: b - 1), b: text) {}`, /arithmetic needs numbers, got `b`, which is text/)
+    fails(`behaviour c(a: nat(max: b), b: nat(max: d), d: nat(max: a)) {}`, /`a`, `b` and `d` are each other's limits, so none of them can be made up first/)
+    // m isn't on the element, so it's not read from the page: both are made up
+    assert.deepEqual(compile(`${P} behaviour c(x: nat, y: nat) where some(p(a: x, m: y)) {}`).c.generated.map(written), ['x: nat', 'y: nat'])
+    // in the debugger, both are read off the page
+    assert.deepEqual(compile(`pattern p(a: nat(min: 1, max: b), b: nat) ${body}`).p.params, [{ name: 'a', kind: 'page' }, { name: 'b', kind: 'page' }])
+    fails(`behaviour c(a: nat(max: b), b: nat(max: a)) {}`, /`a` and `b` are each other's limits, so neither can be made up first/)
   })
 
   test('mistakes in a pattern given to a bind', () => {

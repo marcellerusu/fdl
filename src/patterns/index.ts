@@ -33,7 +33,7 @@ export function arithmetic(e: Expr & { kind: 'neg' | 'binary' }, number: (e: Exp
   return e.op === '+' ? l + r : e.op === '-' ? l - r : l * r
 }
 
-const usesNames = (e: Expr): boolean => e.kind === 'id' || (e.kind === 'neg' && usesNames(e.e)) || (e.kind === 'binary' && (usesNames(e.l) || usesNames(e.r)))
+export const usesNames = (e: Expr): boolean => e.kind === 'id' || (e.kind === 'neg' && usesNames(e.e)) || (e.kind === 'binary' && (usesNames(e.l) || usesNames(e.r)))
 
 /** What's given to a built-in pattern, by name: whole numbers, each for one of its `binds`. */
 function given({ name, args }: Call, binds: string[], { value, describe }: Around): Record<string, number> {

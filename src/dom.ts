@@ -1,7 +1,7 @@
 // Reads the page: which elements match a pattern, and with which values.
 
 import type { Values } from './commands.ts'
-import { isWhole, readsOf, valueOf, type Pattern, type PNode, type Value } from './pattern.ts'
+import { isWhole, readsOf, valueOf, type Limits, type Pattern, type PNode, type Value } from './pattern.ts'
 
 const asItIs = (s: string) => s
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -116,10 +116,18 @@ function match(el: Element, node: PNode, known: Values): Values[] {
   for (const text of node.texts)
     if (isWhole(text) ? !readsText(el, text.$text, values) : typeof text === 'string' ? !hasText(el, text, squash) : !hasText(el, text.$exact, asItIs)) return []
   // a child can be any descendant, and each one that matches is another way
-  return node.children.reduce<Values[]>(
+  const ways = node.children.reduce<Values[]>(
     (ways, child) => ways.flatMap((way) => candidates(el, child).flatMap((inner) => match(inner, child, way))),
     [values],
   )
+  return node.limits ? ways.filter((way) => node.limits!.every((limits) => within(el, limits, way))) : ways
+}
+
+// whether `el`, read as `way`, can be within `limits`
+function within(el: Element, { node, own, hold }: Limits, way: Values): boolean {
+  // a call to the same pattern further out has its own values for the same names
+  const known = Object.fromEntries(Object.entries(way).filter(([name]) => !own.includes(name)))
+  return match(el, node, known).some(hold)
 }
 
 // whether the whole text of `el` is what `value` says. No text is nothing to read, except in a field, which can be empty

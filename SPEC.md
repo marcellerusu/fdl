@@ -96,9 +96,16 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
   - A number computed in the spec is checked **when the spec runs**:
     `cell(x: x - 1, y)` is fine until `x` is 0, and then the walk fails
     with a type error. In a `where`, that happens if any candidate gets there.
-  - **Limits, both included:** `nat(min: 1, max: 9)`, `nat(min: 1)`, `nat(max: 9)`. In a definition they're
-    written-out whole numbers. Anything outside them doesn't match. As an [input](#inputs) with at most 100 values, the
+  - **Limits, both included:** `nat(min: 1, max: 9)`, `nat(min: 1)`, `nat(max: 9)`. They're whole numbers.
+    Anything outside them doesn't match. As an [input](#inputs) with at most 100 values, the
     runner tries every one. With more, each step gets one at random.
+  - **A limit can be another parameter**, or be computed from some: `current: nat(min: 1, max: total), total: nat`, in any
+    order. It's checked once all of an element has been read.
+    - It counts even if a call leaves it out: `pager(current: 13)` doesn't match a pager with 12 pages.
+    - A pattern has to know its limits. If `total` isn't on the element, a call has to give it a value: leaving it out is
+      an error. Through a comprehension, it always has to be given.
+    - An input is made up after its limits. Two inputs can't be each other's limits. In a pattern two parameters can, and
+      then they're equal.
   - Only arguments are checked. `x - 1` in an attribute (as in `around`) can
     be negative, and just doesn't match.
 - `bool`: the page value must be exactly `"true"` or `"false"`. A missing or

@@ -94,12 +94,23 @@ export const isKey = (name: string): name is Key => Object.hasOwn(KEYS, name)
 
 // ---- behaviours -------------------------------------------------------------
 
-/** An input that gets a random value from its pattern. `kind`: what the value is kept as. */
-export type Generated = { name: string; kind: Kind; pattern: ValuePattern }
+/**
+ * An input that gets a random value from its pattern. `kind`: what the value is kept as. `within`: its pattern once the
+ * other values are known, if they're its limits.
+ */
+export type Generated = { name: string; kind: Kind; pattern: ValuePattern; within?: (known: Values) => ValuePattern }
 
-/** Random values for `binds`, from `random`, so a seed repeats them. */
-export const generate = (binds: Generated[], random: () => number): Values =>
-  Object.fromEntries(binds.map(({ name, kind, pattern }) => [name, valueOf(pattern.generate(Math.floor(random() * 2 ** 32) | 0), kind)]))
+/** Random values for `binds`, from `random`, so a seed repeats them. `known`: the other values. */
+export function generate(binds: Generated[], random: () => number, known: Values): Values {
+  const made: Values = {}
+  for (const { name, kind, pattern, within } of binds) {
+    const p = within?.({ ...known, ...made }) ?? pattern
+    const seed = Math.floor(random() * 2 ** 32) | 0
+    // when the limits leave nothing, any value will do: the behaviour's guard turns it down
+    made[name] = valueOf(p.every.size ? p.generate(seed) : '', kind)
+  }
+  return made
+}
 
 export type Behaviour = {
   kind: 'behaviour'
@@ -114,7 +125,7 @@ export type Behaviour = {
   node: Pattern
   /** every combination of its enum inputs (one empty combination if it has none) */
   cases: Record<string, string>[]
-  /** its other inputs: each run gets a random value for them */
+  /** its other inputs: each run gets a random value for them, in this order (an input comes after its limits) */
   generated: Generated[]
   /** its inputs with few values, `1 | 2` or `nat(max: 9)`: each value is a candidate, crossed with those from the page */
   enumerated: { name: string; values: unknown[] }[]

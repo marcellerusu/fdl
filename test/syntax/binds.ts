@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { p, syntax, word } from './syntax.ts'
-import { enumCase, no, string, whole, yes } from './values.ts'
+import { enumCase, no, string, value as anyValue, whole, yes } from './values.ts'
 
 // ---- a bind in a definition: a name, and the pattern its value matches --------
 
@@ -58,12 +58,18 @@ export const limitNegative = syntax({ name: word, min: whole }, ({ name, min }) 
   out: { id: name, pattern: { kind: 'call', name: 'nat', args: [{ label: 'min', value: { kind: 'neg', e: min.out } }] } },
 }))
 
+// by another bind, or computed from it
+export const limitComputed = syntax({ name: word, max: anyValue }, ({ name, max }) => ({
+  in: p`${name}: nat(max: ${max})`,
+  out: { id: name, pattern: { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] } },
+}))
+
 export const orLimits = syntax({ name: word, max: whole, value }, ({ name, max, value }) => ({
   in: p`${name}: nat(max: ${max}) | ${value}`,
   out: { id: name, pattern: { kind: 'or', parts: [{ kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }, value.out] } },
 }))
 
-export const bind = fc.oneof(builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, orLimits)
+export const bind = fc.oneof(builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, orLimits)
 
 // ---- mistakes ---------------------------------------------------------------
 

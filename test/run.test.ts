@@ -444,6 +444,60 @@ describe('behaviours', () => {
     await expect('pass', page, `${P} behaviour b(n: nat) where some(num(n)) and n != 0 and n != 1 and n != 2 { assert none(num(n: nat(min: n, max: 2))) }`)
   })
 
+  test('a limit that is another bind: both are read, then checked', async () => {
+    const nav = (current: number, total: number) => `<nav data-page="${current}" data-total="${total}"></nav>`
+    const page = [nav(0, 12), nav(3, 12), nav(12, 12), nav(13, 12), nav(7, 9)].join('')
+    const P = `
+      pattern pager(current: nat(min: 1, max: total), total: nat) is <nav data-page={current} data-total={total} />
+      pattern last(n: nat) is pager(current: n, total: n)
+      pattern inside(current: nat(max: total - 1), total: nat) is <nav data-page={current} data-total={total} />`
+    const yes = (cond: string) => expect('pass', page, `${P} behaviour b() { assert ${cond} }`)
+    await yes(`len(pager()) == 3 and len(pager(total: 12)) == 2 and len(inside()) == 3`)
+    await yes(`some(pager(current: 3)) and none(pager(current: 13)) and none(pager(current: 0))`) // total isn't given, but still counts
+    await yes(`len(pager(current: nat(max: 5))) == 1 and some(last(n: 12)) and none(last(n: 3))`)
+    await expect('pass', page, `${P} behaviour b() { for pager(current: c, total: t) in all(pager()) { assert (c, t) != (13, 12) and (c, t) != (0, 12) } }`)
+    assert.deepEqual(await reads(page, 'c: nat(min: 1, max: t), t: nat', '<nav data-page={c} data-total={t} />'), [{ c: 12, t: 12 }, { c: 3, t: 12 }, { c: 7, t: 9 }])
+  })
+
+  test('a limit that is another bind: each element is checked against its own', async () => {
+    const nav = (current: number, total: number) => `<nav data-page="${current}"><i data-total="${total}"></i></nav>`
+    const P = `
+      pattern pager(current: nat(max: total), total: nat) is <nav data-page={current}><i data-total={total} /></nav>
+      pattern two() is <div>{pager()}{pager(current: nat(min: 5))}</div>
+      pattern either(a: nat(max: b), b: nat) is <nav data-page={a}><i data-total={b} /></nav> | <u data-a={a} data-b={b} />`
+    const yes = (page: string, cond: string) => expect('pass', page, `${P} behaviour b() { assert ${cond} }`)
+    // two calls in one pattern have different totals
+    await yes(`<div>${nav(1, 2)}${nav(8, 9)}</div>`, `some(two())`)
+    await yes(`<div>${nav(1, 2)}${nav(8, 7)}</div>`, `none(two())`)
+    // the total is one of two: any that fits will do, and both have to be read to know
+    await yes(`<nav data-page="5"><i data-total="3"></i><i data-total="7"></i></nav>`, `len(pager()) == 1 and none(pager(total: 3)) and some(pager(total: 7))`)
+    await yes(nav(3, 4) + nav(5, 4), `len(pager() & pager(current: nat(min: 1))) == 1 and len(pager() | <i />) == 3`)
+    await yes(nav(3, 4) + nav(5, 4) + `<u data-a="1" data-b="1"></u><u data-a="2" data-b="1"></u>`, `len(either()) == 2`)
+    await yes(nav(3, 4) + nav(5, 4), `len(for pager(current: c, total: t) in all(pager()) where c == 3 and t == 4) == 1`)
+  })
+
+  test('a limit that is another bind: an invariant is only about what fits', async () => {
+    const page = `<b data-a="1" data-t="2"></b><b data-a="3" data-t="2"></b>`
+    const inv = (type: string) => `invariant i(a: ${type}, t: nat) where some(<b data-a={a} data-t={t} />) { assert a != 3 } behaviour b() { assert some(<b />) }`
+    const all = await run(page, inv('nat(max: t)'), 5)
+    assert.ok(all.every((r) => r.passed > 0 && !r.failures.length))
+    await failsOnLoad(page, inv('nat'))
+  })
+
+  test('a limit that is another bind: an input is made up within it', async () => {
+    const page = '<nav data-total="3"></nav>'
+    // t is read from the page, and n is an input: 1, 2 or 3
+    const values = async (spec: string) => {
+      const [r] = await run(page, `${spec} { assert 1 == 2 }`, 60)
+      return [...new Set(r.failures.map((f) => JSON.stringify(f.steps[0].values)))].sort().map((s) => JSON.parse(s))
+    }
+    assert.deepEqual(await values(`behaviour b(n: nat(min: 1, max: t), t: nat) where some(<nav data-total={t} />)`), [{ t: 3, n: 1 }, { t: 3, n: 2 }, { t: 3, n: 3 }])
+    // both are made up, the limit first
+    for (const { lo, hi } of await values(`behaviour b(hi: nat(min: lo), lo: nat)`)) assert.ok(hi >= lo, `${lo} to ${hi}`)
+    for (const { n } of await values(`behaviour b(n: 7 | nat(min: 5, max: t), t: nat) where some(<nav data-total={t} />)`)) assert.equal(n, 7)
+    await expect('never', page, `behaviour b(n: nat(min: 5, max: t), t: nat) where some(<nav data-total={t} />) {}`)
+  })
+
   test('values listed after a colon are tried as an input, and a call with another is a step that cannot happen', async () => {
     const page = `<p data-v="1"></p>`
     await expect('pass', page, `behaviour b(d: 1 | 2) where none(<p data-v={d} />) { assert d == 2 }`)

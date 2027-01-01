@@ -6,7 +6,9 @@ export const only = (text: string, src: string) => new ValuePattern(src, (other)
 
 /** `p | q`: what fits any of them. */
 export function or(parts: ValuePattern[]): ValuePattern {
-  return new ValuePattern(parts.map((p) => p.src).join(' | '), (text) => parts.some((p) => p.matches(text)), fc.oneof(...parts.map((p) => p.some)), {
+  const fit = parts.filter((p) => p.every.size) // computed limits can leave nothing
+  const some = fit.length ? fit : parts
+  return new ValuePattern(parts.map((p) => p.src).join(' | '), (text) => parts.some((p) => p.matches(text)), fc.oneof(...some.map((p) => p.some)), {
     size: parts.reduce((sum, p) => sum + p.every.size, 0),
     all: () => [...new Set(parts.flatMap((p) => p.every.all()))],
   })

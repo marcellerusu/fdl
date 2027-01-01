@@ -26,7 +26,12 @@ export type Value = string | number | Var | Range | Any | Present
 export type Text = { $text: Exclude<Value, Range | Present> }
 /** A string in braces, `{" a  b"}`: the page's text is exactly this. */
 export type Exact = { $exact: string }
-export type PNode = { tags: string[]; attrs: [string, Value][]; texts: (string | Exact | Text)[]; children: PNode[] }
+export type PNode = { tags: string[]; attrs: [string, Value][]; texts: (string | Exact | Text)[]; children: PNode[]; limits?: Limits[] }
+/**
+ * Limits that are other binds, `current: nat(max: total)`: checked once an element has been read whole. `node` is the
+ * same element, which also reads the binds that weren't given (`own`). They're only for the check: nothing else sees them.
+ */
+export type Limits = { node: PNode; own: string[]; hold(values: Record<string, unknown>): boolean }
 /** `p | q`: the alternatives. An element matches if it matches any of them. Most patterns have one. */
 export type Pattern = PNode[]
 
@@ -43,6 +48,17 @@ export const varsOf = (node: PNode): Var[] => [
   ...node.texts.map((t) => (isWhole(t) ? t.$text : t)).filter(isVar),
   ...node.children.flatMap(varsOf),
 ]
+
+/** `node`, with any value for each variable in `names`. */
+export function withAny(node: PNode, names: string[]): PNode {
+  const any = <T>(v: T): T | Any => (isVar(v) && names.includes(v.$var) ? { $any: v.kind, pattern: v.pattern } : v)
+  return {
+    ...node,
+    attrs: node.attrs.map(([k, v]) => [k, any(v)]),
+    texts: node.texts.map((t) => (isWhole(t) ? { $text: any(t.$text) } : t)),
+    children: node.children.map((child) => withAny(child, names)),
+  }
+}
 
 /** The names every alternative of `p` reads: only those have a value whichever one an element matched. */
 export const readsOf = (p: Pattern): string[] => {

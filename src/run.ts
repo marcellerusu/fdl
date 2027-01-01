@@ -58,7 +58,8 @@ class Run {
     const candidates = findAll(this.app.doc, s.b.node).flatMap((found) => ranges.map((r) => ({ ...found, ...r })))
     for (const found of shuffle(candidates, this.random)) {
       // first: if checking its `where` fails (a computed nat was negative), the step has the values that did it
-      s.values = { ...found, ...inputs, ...generate(s.b.generated, this.random) }
+      const known = { ...found, ...inputs }
+      s.values = { ...known, ...generate(s.b.generated, this.random, known) }
       if (this.allows(s.b, s.values)) return this.step(s)
     }
     return 'disabled'
@@ -169,7 +170,8 @@ class Run {
     for (const v of choices)
       // a made-up value can be one the `where` rules out: try a few
       for (let tries = 0; tries < (making.length ? 20 : 1); tries++) {
-        const values = { ...v, ...typed, ...generate(making, Math.random) }
+        const known = { ...v, ...typed }
+        const values = { ...known, ...generate(making, Math.random, known) }
         if (this.passes(b, values, new Set())) return { b, name: nameOf(b, values), values }
       }
   }
