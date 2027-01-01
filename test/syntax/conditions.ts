@@ -62,15 +62,15 @@ const one = fc.oneof(equal, different, some, none, len, lens, matches, matchesBu
 
 // ---- for --------------------------------------------------------------------
 
-// no pattern before it: the elements themselves
+// no pattern before it: the elements themselves. It has no block, which a `for` statement does
 export const someFor = syntax({ read: call, all: pattern }, ({ read, all }) => ({
   in: p`some(for ${read} in all(${all}))`,
-  out: { kind: 'some', pattern: { kind: 'for', read: read.out, in: { kind: 'all', pattern: all.out }, where: [] } },
+  out: { kind: 'some', pattern: { kind: 'for', read: read.out, in: { kind: 'all', pattern: all.out }, where: [], body: null } },
 }))
 
 export const noneFor = syntax({ read: call, name: word, where: one }, ({ read, name, where }) => ({
   in: p`none(for ${read} in ${name} where ${where})`,
-  out: { kind: 'none', pattern: { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [where.out] } },
+  out: { kind: 'none', pattern: { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [where.out], body: null } },
 }))
 
 export const lenFor = syntax({ read: call, name: word, a: one, b: one, c: one, n: id }, ({ read, name, a, b, c, n }) => ({
@@ -78,7 +78,7 @@ export const lenFor = syntax({ read: call, name: word, a: one, b: one, c: one, n
   out: {
     kind: 'compare',
     op: '==',
-    l: { kind: 'len', pattern: { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [a.out, b.out, c.out] } },
+    l: { kind: 'len', pattern: { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [a.out, b.out, c.out], body: null } },
     r: n.out,
   },
 }))
@@ -95,7 +95,7 @@ export const someWhere = syntax({ result: fc.oneof(html, call), read: call, all:
 // through values, which take a name
 export const someValues = syntax({ n: word, all: allValues, a: one, b: one }, ({ n, all, a, b }) => ({
   in: p`some(for ${n} in all(${all}) where ${a} and ${b})`,
-  out: { kind: 'some', pattern: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [a.out, b.out] } },
+  out: { kind: 'some', pattern: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [a.out, b.out], body: null } },
 }))
 
 export const lenValues = syntax({ n: word, all: allValues, r: id }, ({ n, all, r }) => ({
@@ -103,7 +103,7 @@ export const lenValues = syntax({ n: word, all: allValues, r: id }, ({ n, all, r
   out: {
     kind: 'compare',
     op: '==',
-    l: { kind: 'len', pattern: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [] } },
+    l: { kind: 'len', pattern: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [], body: null } },
     r: r.out,
   },
 }))
@@ -207,7 +207,7 @@ export const mistakes = {
   'x == y == z': '1:8: expected nothing more, found "=="',
   'x == len(p)': '1:6: expected a value, found the reserved word `len`',
   'some p': '1:6: expected "(", found "p"',
-  'some()': '1:6: expected a value, found ")"',
+  'some()': '1:6: expected a pattern, found ")"',
   'some(1)': '1:6: expected a pattern, found "1"',
   'some(p': '1:7: expected ")", found end of file',
   'some(p, q)': '1:7: expected ")", found ","',
@@ -217,11 +217,11 @@ export const mistakes = {
   'len(1) == 1': '1:5: expected a pattern, found "1"',
   'len == 1': `1:1: ${EXPECTED}, found "len"`,
   'some(for)': '1:9: expected a value, found ")"',
-  'some(for n in all())': '1:19: expected a value, found ")"',
+  'some(for n in all())': '1:19: expected a pattern, found ")"',
   'some(for n in all(1 |))': '1:22: expected a pattern, found ")"',
   'some(for n in all(1, 2))': '1:20: expected ")", found ","',
   'some(for n in all(1 | <b />))': '1:23: `|` and `&` join patterns about values, or patterns that match elements, not one of each',
-  'some(all(1 | 2))': '1:6: expected a value, found the reserved word `all`',
+  'some(all(1 | 2))': '1:6: expected a pattern, found the reserved word `all`',
   'some(1 | 2)': '1:6: expected a pattern before |',
   'some(for c() in p where)': `1:24: ${EXPECTED}, found ")"`,
   'some(for c() in p where x == 1 and)': `1:35: ${EXPECTED}, found ")"`,

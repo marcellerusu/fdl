@@ -66,7 +66,7 @@ export type ListedValue = Pos & { id: 'value'; pattern: null }
  */
 export type Matches =
   | Expr
-  | (Pos & { kind: 'for'; read: Expr; in: Source; where: Cond[] })
+  | (Pos & { kind: 'for'; read: Expr; in: Source; where: Cond[]; body: null }) // no block, which the statement has
 
 export type Len = Pos & { kind: 'len'; pattern: Matches }
 
@@ -211,7 +211,10 @@ function parser(src: string) {
     const first = part()
     if (!is(sign)) return first
     const parts = [first]
-    while (maybe(sign)) parts.push(part())
+    while (maybe(sign)) {
+      if (!startsPattern() && !isBuiltin(peek())) noPattern()
+      parts.push(part())
+    }
     return { kind, parts, line: first.line }
   }
 
@@ -258,7 +261,7 @@ function parser(src: string) {
     const isName = t.t === 'ident' && (!KEYWORDS.has(t.v) || BUILTINS.includes(t.v))
     if (isName) return byName()
     if (t.t === 'num' || t.t === 'str' || is('true') || is('false')) return primary()
-    return err(`expected a pattern, found ${t.t === 'ident' ? `the reserved word \`${t.v}\`` : show(t)}`)
+    return noPattern()
   }
 
   // `nat`, or `nat(max: 18)`
@@ -309,7 +312,7 @@ function parser(src: string) {
   function matches(): Matches {
     const line = peek().line
     if (!maybe('for')) return patternOnly(expr)
-    return { kind: 'for', ...forHead(), line }
+    return { kind: 'for', ...forHead(), body: null, line }
   }
 
   // `d in all(p) where cond`, after `for`: `d` is a name when it goes through values, `n in all(Digit)`
@@ -337,6 +340,11 @@ function parser(src: string) {
     i++
     return { kind: 'id', id: t.v as string, line: t.line }
   }
+
+  const isBuiltin = (t: Token) => t.t === 'ident' && BUILTINS.includes(t.v)
+  // (a value too: whoever needs a pattern has its own message for those)
+  const startsPattern = () => startsValue(peek()) || is('<')
+  const noPattern = () => err(`expected a pattern, found ${peek().t === 'ident' ? `the reserved word \`${peek().v}\`` : show(peek())}`)
 
   const startsValue = (t: Token) =>
     t.t === 'num' || t.t === 'str' ||
@@ -508,6 +516,7 @@ function parser(src: string) {
   const isPatternLike = (e: Expr) => e.kind === 'html_pattern' || e.kind === 'call' || e.kind === 'id' || e.kind === 'and' || e.kind === 'or' || e.kind === 'comp'
   function patternOnly(parse: () => Expr): Expr {
     const t = peek()
+    if (!startsPattern()) noPattern()
     const e = parse()
     if (!isPatternLike(e)) err(`expected a pattern, found ${show(t)}`, t)
     return e

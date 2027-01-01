@@ -27,7 +27,7 @@ export const plus = syntax({ l: one, r: one }, ({ l, r }) => ({
 - Every case is listed in `test/syntax.test.ts`, so it runs on its own as well as inside others.
 - A hole for something that could group differently has brackets around it in the source. What goes first
   (`a & b | c`) is a fixed case, in `order`.
-- A mistake has its exact message and position. Only the parser's: the compiler's are in `test/lang.test.ts`.
+- A mistake has its exact message and position. Only the parser's: the compiler's are in `test/mistakes/`.
 
 ### What patterns mean: `test/patterns/`
 
@@ -35,9 +35,31 @@ export const plus = syntax({ l: one, r: one }, ({ l, r }) => ({
 that don't. They're examples, so put the traps in `doesNotMatch`. `test/patterns.test.ts` also has laws, which hold for any
 pattern. The implementation is in `src/patterns/`, and the order of work is the same: cases first, and see them fail.
 
-Only patterns about values are described there. Which elements a pattern finds is tested in `test/run.test.ts`, in a browser: as
-cases it'd need a DOM in Node, and jsdom works with `src/dom.ts` as it is. Eventually, the cases and laws should be the source of
-what the language is.
+Only patterns about values are described there. Which elements a pattern finds needs a page, so it's in `test/engine/elements.ts`.
+Eventually, the cases and laws should be the source of what the language is.
+
+### Mistakes in what a spec says: `test/mistakes/`
+
+`test/mistakes/` is the same for what parses and still makes no sense: a name that nothing made, or a value its parameter never has.
+Each case has a spec, the exact message, and the line it's on. `fine` is for specs that look wrong and aren't, so a rule doesn't
+catch too much. The order of work is the same: cases first, and see them fail.
+
+### What a spec does on a page: `test/engine/`
+
+`test/engine/` is the same for elements, conditions, behaviours and invariants: each case has a spec, the page it runs on, and what
+happens to the last behaviour or invariant in it. It `passes`, it can `never` happen, or it fails with an exact message, on a line,
+in the middle of something. The order of work is the same: cases first, and see them fail.
+
+- Specs and pages are written as in a file: a statement per line, and the `where` and the block on their own.
+- `in` says what it was in the middle of, outermost first, with the values it had.
+- `test/engine.test.ts` also has laws, which hold for any walk or page: what a seed repeats, how far a failure is shrunk, and what
+  leaving a bind out means.
+
+### What the command prints: `test/report/`
+
+`test/report/` is the same for the report: each case has a spec, the page it runs on, and the whole report as it's printed. It's
+always two walks from seed 1, unless the case says otherwise, so the counts are always the same. What the command is given, and its
+exit codes, are in `test/report.test.ts`, which runs the real command.
 
 ### The AST
 

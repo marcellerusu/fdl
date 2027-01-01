@@ -56,7 +56,7 @@ const bindsIn = (c: CondAst, d: PatternDecl) => d.binds.map((p) => p.id).filter(
 const calcOf = (v: Var): Calc => v.calc ?? { var: v.$var, fits: v.pattern }
 const bindOf = (name: string) => nameOf(name).bind
 const TEXT = builtins.get('text')!
-const isPat = (v: unknown): v is PatVal => isObj(v) && 'pattern' in v && !isVar(v) && !isAny(v)
+const isPat = (v: unknown): v is PatVal => isObj(v) && 'pattern' in v && !isVar(v) && !isAny(v) && !(v instanceof StandIn)
 
 
 /** What a bind can hold: its pattern, and what's known from it. */
@@ -183,7 +183,7 @@ class Compiler {
   where = (line: number): Where => ({ file: this.file, line, code: this.lines[line - 1]?.trim() ?? '' })
 
   // what the report calls a block: the line it starts on
-  label = (where: Where) => where.code.replace(/\s*\{$/, '')
+  label = (where: Where) => where.code.replace(/\s*\{\s*\}?$/, '')
 
   run(): Module {
     for (const d of this.ast) {

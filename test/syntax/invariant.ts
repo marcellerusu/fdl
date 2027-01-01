@@ -177,7 +177,7 @@ export const statementMistakes = {
   'for c() in p': '1:13: expected "{", found end of file',
   'for c() in p where {}': `1:20: ${CONDITION}, found "{"`,
   'for c() in p { assert x == 1': '1:29: expected a statement, found end of file',
-  'within {}': '1:8: expected a value, found "{"',
+  'within {}': '1:8: expected a pattern, found "{"',
   'within 3 {}': '1:8: expected a pattern, found "3"',
   'within p': '1:9: expected "{", found end of file',
   'match {}': '1:7: expected the name of a value, found "{"',

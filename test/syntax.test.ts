@@ -11,7 +11,7 @@ import * as binds from './syntax/binds.ts'
 import * as conditions from './syntax/conditions.ts'
 import * as invariant from './syntax/invariant.ts'
 import * as patterns from './syntax/patterns.ts'
-import type { Case, Pair } from './syntax/syntax.ts'
+import { RESERVED, type Case, type Pair } from './syntax/syntax.ts'
 import * as values from './syntax/values.ts'
 
 type What = Parameters<typeof parseAs>[0]
@@ -180,6 +180,15 @@ const breakIt = (src: string, how: 'delete' | 'double' | 'swap' | 'cut', at: num
   else pieces.length = i
   return pieces.join('')
 }
+
+describe('reserved words', () => {
+  for (const word of RESERVED)
+    test(word, () => {
+      const message = `\`${word}\` is a reserved word: it can't be used as a name`
+      assert.throws(() => parseAs('definition', `pattern ${word} is <any />`), { message: `1:9: ${message}` })
+      assert.throws(() => parseAs('definition', `behaviour b(${word}: nat) {}`), { message: `1:13: ${message}` })
+    })
+})
 
 describe('over everything', () => {
   test('each kind of node has a case', () => {

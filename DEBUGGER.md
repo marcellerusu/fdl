@@ -121,16 +121,16 @@ skill, which tells an agent not to run it itself: it waits for the window to be 
 | `src/lang/compile.ts` | A behaviour's `guard(values, unknown)` leaves out the parts of `where` that read a parameter in `unknown`. It has `params`, its parameters' names, and `describe(param, v)`, a value as the spec writes it. |
 | `src/run.ts` | `Run.canRun(b)`: whether `b` can run now, as above. `Run.choices(b, typed)`: every choice of the values from a list that `b` can run with, given what's typed, each with the elements that give its page values. `Run.make(b, chosen, typed)`: a step with the values left out picked or made up. `paramsOf(b)`: where each parameter's value comes from. `debugWalk(...).at(k, plan)` replays the first `k` steps of a plan (the seed's, or an exploration's), going on after a failure; its stop has `failed`, the steps that failed, and `behaviours()`: every behaviour, whether it can run there, its `choices` and `make`. |
 
-Tests: `test/run.test.ts` checks that the debugger loads exactly the steps the report prints, and that only the last
+Tests: `test/debug.test.ts` checks that the debugger loads exactly the steps the report prints, and that only the last
 one fails. `test/debug.test.ts` drives the panel with Playwright's keyboard and mouse, which send trusted events
 like a real user's: typing while paused does nothing, even to a listener the app adds on `window` first, and it
 covers detaching, going back to the step, and choosing another step. It also opens an exploration from a step,
-checks its list and the folded "can't run", asks before exploring from another step, and closes it. `test/run.test.ts`
+checks its list and the folded "can't run", asks before exploring from another step, and closes it. `test/debug.test.ts`
 checks which behaviours can run on a page, with a `where` part that reads a string left out, and bools and small limits tried.
 `test/explore.test.ts` drives the form: grouped values and their elements, outlining them in the app, narrowing and
 filling in, choosing an element, a typed value turning another red, a `nat` that isn't one, listed and `bool`
 dropdowns, elements folded 5 at a time, a long dropdown keeping its scroll when it's drawn again, running steps (with
-values left out picked), a failing step and the steps after it, and adding in the middle. `test/run.test.ts`
+values left out picked), a failing step and the steps after it, and adding in the middle. `test/debug.test.ts`
 checks that a replay goes on after a failure, and that `make` keeps typed values.
 
 Normal runs are unchanged: with the same seeds, every example prints the same report as before.

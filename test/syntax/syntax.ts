@@ -1,7 +1,6 @@
 // What the syntax cases are written with (see CLAUDE.md).
 
 import fc from 'fast-check'
-import { KEYWORDS } from '../../src/lang/parser.ts'
 
 /** A piece of syntax: its source, and the AST the parser makes of it. */
 export type Pair<Out = unknown> = { in: string; out: Out }
@@ -19,8 +18,13 @@ const source = (hole: Hole): string => (Array.isArray(hole) ? hole.map(source).j
 /** Source with holes: a string goes in as it is, a pair as its source, a list with commas between. */
 export const p = (text: TemplateStringsArray, ...holes: Hole[]) => String.raw({ raw: text }, ...holes.map(source))
 
-/** A name a spec can make up. */
-export const word = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_]{0,7}$/).filter((name) => !KEYWORDS.has(name))
+/** The words of the language, which nothing in a spec can be named after. */
+export const RESERVED = [
+  ...['pattern', 'behaviour', 'invariant', 'is', 'where'],
+  ...['click', 'right', 'hover', 'drag', 'type', 'keypress', 'assert', 'for', 'match', 'else', 'within'],
+  ...['and', 'in', 'all', 'some', 'none', 'len'],
+  ...['true', 'false', 'nat', 'bool', 'text', 'rawstring', '_'],
+]
 
-/** A word of the language, which nothing in a spec can be named after. */
-export const reservedWord = fc.constantFrom(...KEYWORDS)
+/** A name a spec can make up. */
+export const word = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_]{0,7}$/).filter((name) => !RESERVED.includes(name))

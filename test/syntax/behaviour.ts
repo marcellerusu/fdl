@@ -106,7 +106,7 @@ export const behaviourEmpty = syntax({ name: word }, ({ name }) => ({
 const TEXT = 'expected the text to type (a string or a variable), e.g. type "hello" <input />'
 
 export const statementMistakes = {
-  'click': '1:6: expected a value, found end of file',
+  'click': '1:6: expected a pattern, found end of file',
   'click 3': '1:7: expected a pattern, found "3"',
   'click "Save"': '1:7: expected a pattern, found "Save"',
   'click a, b': '1:8: expected nothing more, found ","',
@@ -115,13 +115,13 @@ export const statementMistakes = {
   'hover 3': '1:7: expected a pattern, found "3"',
   'drag a': '1:7: expected "to", found end of file',
   'drag a b': '1:8: expected "to", found "b"',
-  'drag a to': '1:10: expected a value, found end of file',
+  'drag a to': '1:10: expected a pattern, found end of file',
   'drag 3 to a': '1:6: expected a pattern, found "3"',
   'drag a to 3': '1:11: expected a pattern, found "3"',
   'type': `1:5: ${TEXT}, found end of file`,
   'type <p />': `1:6: ${TEXT}, found "<"`,
   'type 3 a': `1:6: ${TEXT}, found "3"`,
-  'type "hi"': '1:10: expected a value, found end of file',
+  'type "hi"': '1:10: expected a pattern, found end of file',
   'type "a" "b"': '1:10: expected a pattern, found "b"',
   'keypress': '1:9: expected a key, e.g. "space", found end of file',
   'keypress enter': '1:10: expected a key, e.g. "space", found "enter"',
@@ -129,7 +129,7 @@ export const statementMistakes = {
   'keypress .enter': '1:10: expected a key, e.g. "space", found "."',
   'keypress "enter" a': '1:18: expected nothing more, found "a"',
   'r := a': '1:6: expected "all", found "a"',
-  'r := all()': '1:10: expected a value, found ")"',
+  'r := all()': '1:10: expected a pattern, found ")"',
   'r := all(1)': '1:10: expected a pattern, found "1"',
   'r = all(a)': '1:1: expected a statement, found "r"',
   'all := all(a)': "1:1: `all` is a reserved word: it can't be used as a name",
