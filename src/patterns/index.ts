@@ -2,7 +2,7 @@
 
 import { parse, parseAs, type Bind, type Expr } from '../lang/parser.ts'
 import { bool } from './bool.ts'
-import { Definitions, type Definition } from './definitions.ts'
+import { definitionOf, Definitions, isMany, type Definition } from './definitions.ts'
 import { and, only, or } from './join.ts'
 import { isNamed, noteUses, sameUse } from './named.ts'
 import { nat, natWithin, numberIn } from './nat.ts'
@@ -10,7 +10,7 @@ import { ValuePattern } from './pattern.ts'
 import { rawstring, text, withLength } from './text.ts'
 
 export { and, or, only, overlap } from './join.ts'
-export { Definitions, isInner, isMany, nameOf, ruleOf, type Definition } from './definitions.ts'
+export { definitionOf, Definitions, isInner, isMany, nameOf, ruleOf, type Definition } from './definitions.ts'
 export { isNamed, namedBy, noteUses } from './named.ts'
 export { nat, natWithin, number, numberIn } from './nat.ts'
 export { text, withLength } from './text.ts'
@@ -65,6 +65,13 @@ export const withoutLimits = (e: Expr): Expr =>
 export const valueIn = (e: Call) => e.args.find((a) => a.label === 'value' || (a.label === null && a.value.kind === 'id' && a.value.id === 'value'))?.value
 /** The same call without it. */
 export const withoutValue = (e: Call) => sameUse(e, { ...e, args: e.args.filter((a) => a.value !== valueIn(e)) }) as Call
+/** The one value that `e`, a pattern about values used as a condition, is asked about. */
+export function valueAsked(e: Call): Expr {
+  const value = valueIn(e)
+  if (!value) throw new Error(`\`${e.name}\` is about a value, so say which: ${e.name}(value: ...)`)
+  if (isMany(value)) throw new Error(`${e.name}: \`value\` is one value here, not a pattern`)
+  return value
+}
 export const beforeTheColon = (name: string) => `${name}: \`value\` is what's before the colon, so it can't be given`
 
 /** What's given to a built-in pattern, by name, each for one of its `binds`. */
@@ -163,7 +170,7 @@ function built(e: Expr, around: Around): ValuePattern {
  * definitions of the patterns it uses by name.
  */
 export function valuePattern(src: string, values: Record<string, unknown> = {}, define = ''): ValuePattern {
-  const defined = new Map(parse(define).flatMap((d): [string, Definition][] => (d.kind === 'pattern_definition' ? [[d.id, d]] : [])))
+  const defined = new Map(parse(define).flatMap((d): [string, Definition][] => (d.kind === 'pattern_definition' ? [[d.id, definitionOf(d)]] : [])))
   const { pattern } = parseAs('bind', `x: ${src}`) as Bind
   noteUses([pattern, ...defined.values()], defined)
   const value = (e: Expr): unknown => (e.kind === 'num' ? e.v : e.kind === 'str' ? (numberIn(e.v) ?? e.v) : e.kind === 'neg' || e.kind === 'binary' ? arithmetic(e, value as (e: Expr) => number) : e.kind === 'id' ? values[e.id] : undefined)

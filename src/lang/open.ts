@@ -48,10 +48,25 @@ export type Unsettled = { names: string[]; calc: Calc; is?: '==' | '!='; than?: 
 export function unsettled(facts: Fact[], isKnown: (name: string) => boolean): Unsettled | undefined {
   const settled = new Set<string>()
   const unknown = (c: Calc) => varsOfCalc(c).filter((name) => (isInner(name) || !isKnown(name)) && !settled.has(name))
-  const exact = facts.flatMap(({ value, rule }) => ((rule.kind === 'exactly' || rule.kind === 'same') && (typeof value === 'string' || !unknown(value).length) ? [exactOf(rule)] : []))
+  // what has to be exactly a value that's known. (One side of a `|` doesn't have to be)
+  const exactIn = (rule: Rule, isKnown: boolean): Calc[] => {
+    if (rule.kind === 'and') return rule.rules.flatMap((r) => exactIn(r, isKnown))
+    if (rule.kind === 'named') return exactIn(rule.rule, isKnown)
+    if (rule.kind === 'where') return exactIn(rule.rule, !unknown(rule.value).length)
+    return isKnown && (rule.kind === 'exactly' || rule.kind === 'same') ? [exactOf(rule)] : []
+  }
+  // the names that rules have for a value that's known
+  const nameIn = (rule: Rule, isKnown: boolean): string[] =>
+    'rules' in rule ? rule.rules.flatMap((r) => nameIn(r, isKnown))
+    : rule.kind === 'named' ? [...(isKnown ? [rule.as.var] : []), ...nameIn(rule.rule, isKnown)]
+    : rule.kind === 'where' ? nameIn(rule.rule, !unknown(rule.value).length)
+    : rule.kind === 'length' ? nameIn(rule.rule, isKnown)
+    : []
+  const isGiven = (value: Fact['value']) => typeof value === 'string' || !unknown(value).length
   for (let before = -1; before !== settled.size; ) {
     before = settled.size
-    for (const c of exact) {
+    for (const { value, rule } of facts) for (const name of nameIn(rule, isGiven(value))) settled.add(name)
+    for (const c of facts.flatMap(({ value, rule }) => exactIn(rule, isGiven(value)))) {
       const names = unknown(c)
       if (names.length === 1 && power(c, names[0]) === 1) settled.add(names[0])
     }

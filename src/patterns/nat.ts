@@ -38,8 +38,8 @@ export function natPart(span: Span, digits = ANY): Part[] {
 export const nat = new ValuePattern('nat', natPart({ lo: 0, hi: Infinity }))
 
 /** Any number, also below 0 or with a decimal point: what a calculation gives. A spec can't write it. */
-export const numberPart = (length: Span): Part[] =>
-  length.hi < 1 || isEmpty(length) ? [] : [{ kind: 'number', length, fits: (text) => numberIn(text) !== undefined && text.length >= length.lo && text.length <= length.hi, some: () => natPart(ANY, length)[0].some(), ...endless }]
+export const numberPart = (length: Span, except: string[] = []): Part[] =>
+  length.hi < 1 || isEmpty(length) ? [] : [{ kind: 'number', length, except, fits: (text) => numberIn(text) !== undefined && text.length >= length.lo && text.length <= length.hi && !except.includes(text), some: () => natPart(ANY, length)[0].some(), ...endless }]
 export const number = new ValuePattern('a number', numberPart(ANY))
 
 /** `nat(min: 1, max: 9)`, both included. With nothing between them it's a mistake, unless they're `computed`: then nothing fits. */

@@ -122,6 +122,23 @@ export const patternWhereTuple = syntax({ name: word, a: value, b: value, c: val
   },
 }))
 
+// `value` is listed to be mentioned, and has no pattern of its own: that's what goes after `is`
+export const patternWhereValue = syntax({ name: word, bind, r: value, max: value }, ({ name, bind, r, max }) => ({
+  in: p`pattern ${name}(${bind}, value) where value == ${r} is nat(max: ${max})`,
+  out: {
+    kind: 'pattern_definition',
+    id: name,
+    binds: [bind.out, { id: 'value', pattern: null }],
+    where: [{ kind: 'compare', op: '==', l: { kind: 'id', id: 'value' }, r: r.out }],
+    body: { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] },
+  },
+}))
+
+export const patternValueFirst = syntax({ name: word, bind }, ({ name, bind }) => ({
+  in: p`pattern ${name}(value, ${bind},) is text`,
+  out: { kind: 'pattern_definition', id: name, binds: [{ id: 'value', pattern: null }, bind.out], where: [], body: { kind: 'id', id: 'text' } },
+}))
+
 // a comprehension has a `where` of its own
 export const patternWhereTwice = syntax({ name: word, mine: aboutBinds, result: html, read: call, list: word, its: one }, ({ name, mine, result, read, list, its }) => ({
   in: p`pattern ${name} where ${mine} is ${result} for ${read} in ${list} where ${its}`,
@@ -146,6 +163,10 @@ export const patternWhereMistakes = {
   'pattern p(x: nat) where some(<b />) is <b />': `1:25: ${ONE_ELEMENT}`,
   'pattern p(x: nat) where x == 1 and none(<b />) is <b />': `1:36: ${ONE_ELEMENT}`,
   'pattern p(x: nat) where len(<b />) == x is <b />': `1:25: ${ONE_ELEMENT}`,
+  'pattern p(value: nat) is nat': "1:16: `value` is what the pattern matches: what it fits goes after `is`",
+  'pattern p(x) is nat': '1:12: expected ":", found ")"',
+  'behaviour b(value) {}': '1:18: expected ":", found ")"',
+  'invariant i(value) {}': '1:18: expected ":", found ")"',
   'pattern p(x: nat) is <b /> where x == 1': "1:28: a pattern's `where` goes before its `is`",
   'pattern p(x: nat) is nat where x == 1': "1:26: a pattern's `where` goes before its `is`",
 }

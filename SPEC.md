@@ -180,6 +180,17 @@ pattern user(age: HumanAge) is <any data-age={age} />
     5 and up.
   - It's an error when that leaves gaps with no end to them. With `pattern Start(k: nat) is nat(min: 10 * k, max: 10 * k + 1)`,
     `Start` would be 0, 1, 10, 11, 20, 21 and so on. `Start(k: nat(max: 2))` is fine.
+- **It can have a [`where`](#where-on-a-pattern)**, before `is`. List `value`, the thing it matches, to mention it there:
+
+  ```
+  pattern Double(half: nat, value) where value == half * 2 is nat
+  pattern Name(value) where value != "" and value != "none" is text
+  ```
+
+  - `value` has no pattern of its own: what it fits goes after `is`.
+  - After a colon, every value that fits has to be known, and that can't be worked out when `value` is on both sides of a `==`, or is
+    multiplied by itself: `value == 4 - value` and `value * value == 9` are errors there. On an element or in a condition there's
+    one value to check, and they're fine.
 
 ### Enums
 
@@ -403,7 +414,7 @@ pattern other(x: nat, y: nat, x1: nat, y1: nat)
 - **It's checked once the element has been read**, so it doesn't matter which binds are given and which are read.
 - What a call leaves out has [some value](#what-a-call-leaves-out) that passes: with `where next == x + 1`, leaving out `next` is fine.
   A `!=` can't say what that is, so it's an error that asks for a value: `other(x1: 3)` needs `x` and `y`.
-- It can't be on a pattern about values yet.
+- It can be on a [pattern about values](#your-own-patterns-about-values) too, and then it can also say something about `value`.
 
 ### Combining patterns: `&`
 
@@ -553,7 +564,7 @@ a behaviour's values come from, and the names in a `for`.
     `Start(value: 11)` is true, though `x: Start` is an [error](#your-own-patterns-about-values).
   - After a colon, `value` is what's before it, so it can't be given. For a pattern that matches elements it's the element, which
     only the page can give.
-  - So no parameter of a pattern can be called `value`. A behaviour's can.
+  - So no other parameter of a pattern can be called `value`. A behaviour's can.
 - `cond and cond`.
 
 ### `for` in a condition

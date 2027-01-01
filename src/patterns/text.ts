@@ -30,16 +30,17 @@ function made(length: Span, raw: boolean): fc.Arbitrary<string> {
   return some.map(keepingLength)
 }
 
-/** The texts with a length in `length`: none, if it's empty. */
-export function textPart(length: Span, raw: boolean): Part[] {
-  if (isEmpty(length)) return []
+/** The texts with a length in `length`, without those in `except`: none, if it's empty. */
+export function textPart(length: Span, raw: boolean, except: string[] = []): Part[] {
+  if (isEmpty(length) || (length.hi === 0 && except.includes(''))) return []
   return [
     {
       kind: 'text',
       length,
       raw,
-      fits: (text) => text.length >= length.lo && text.length <= length.hi,
-      some: () => made(length, raw),
+      except,
+      fits: (text) => text.length >= length.lo && text.length <= length.hi && !except.includes(text),
+      some: () => (except.length ? made(length, raw).filter((s) => !except.includes(s)) : made(length, raw)),
       ...(length.hi === 0 ? { size: 1, all: () => [''] } : endless),
     },
   ]

@@ -10,6 +10,7 @@ import * as named from './patterns/named.ts'
 import type { Case, Meaning } from './patterns/pattern.ts'
 import * as primitives from './patterns/primitives.ts'
 import * as values from './patterns/values.ts'
+import * as where from './patterns/where.ts'
 
 const check = ({ define, src, given, matches, doesNotMatch }: Meaning) => {
   const p = valuePattern(src, given, define)
@@ -46,6 +47,12 @@ describe('named', () => {
 
 describe('called', () => {
   const { mistakes, ...cases } = calls
+  means(cases)
+  for (const [define, src, message] of mistakes) test(`mistake: ${define}: ${src}`, () => assert.throws(() => valuePattern(src, {}, define), { message }))
+})
+
+describe('where', () => {
+  const { mistakes, ...cases } = where
   means(cases)
   for (const [define, src, message] of mistakes) test(`mistake: ${define}: ${src}`, () => assert.throws(() => valuePattern(src, {}, define), { message }))
 })
@@ -95,6 +102,38 @@ describe('laws', () => {
     const some = Array.from({ length: 40 }, (_, a) => a).filter((a) => valuePattern(allowed).matches(`${a}`)).some((a) => withValues(body, { a }).matches(text))
     assert.equal(valuePattern('P', {}, define).matches(text), some)
     assert.equal(valuePattern(`Q(a: ${allowed})`, {}, define).matches(text), some)
+  }))
+
+  // `value` and `a` are numbers in all of these
+  const conds = fc.constantFrom<[string, (value: number, a: number) => boolean]>(
+    ['value == a', (v, a) => v === a],
+    ['value != a', (v, a) => v !== a],
+    ['a + 1 == value', (v, a) => v === a + 1],
+    ['value * 2 == a', (v, a) => v * 2 === a],
+    ['2 * value != a', (v, a) => 2 * v !== a],
+    ['value - 3 == a', (v, a) => v - 3 === a],
+    ['nat(max: a, value)', (v, a) => v <= a],
+    ['nat(min: a, value: 10 - value)', (v, a) => 10 - v >= a],
+    ['a != 4', (_, a) => a !== 4],
+    ['(value, a) != (3, 2)', (v, a) => v !== 3 || a !== 2],
+  )
+  const numbers = fc.constantFrom('nat', 'nat(max: 7)', '1 | 4 | nat(min: 6)')
+  law('a `where` keeps the values that pass', fc.property(fc.array(conds, { minLength: 1, maxLength: 3 }), numbers, fc.nat(9), fc.nat(15), (conds, body, a, value) => {
+    const p = valuePattern('P(a: x)', { x: a }, `pattern P(a: nat, value) where ${conds.map(([src]) => src).join(' and ')} is ${body}`)
+    assert.equal(p.matches(`${value}`), valuePattern(body).matches(`${value}`) && conds.every(([, passes]) => passes(value, a)))
+  }))
+
+  law('with a `where`, leaving a bind out is the same as trying every value too', fc.property(fc.array(conds, { minLength: 1, maxLength: 2 }), numbers, fc.nat(15), (conds, body, value) => {
+    const define = `pattern P(a: nat(max: 9), value) where ${conds.map(([src]) => src).join(' and ')} is ${body}`
+    const some = Array.from({ length: 10 }, (_, a) => a).some((a) => conds.every(([, passes]) => passes(value, a)))
+    const fits = valuePattern(body).matches(`${value}`) && some
+    try {
+      assert.equal(valuePattern('P', {}, define).matches(`${value}`), fits)
+    } catch (e) {
+      // a mistake only if nothing fits
+      if ((e as Error).message !== '`P` can never match') throw e
+      assert.equal(fits, false)
+    }
   }))
 
   law('| matches when any part does', fc.property(parts, text, (parts, text) =>

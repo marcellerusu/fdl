@@ -322,10 +322,10 @@ after each one.
    - [x] `value`, and patterns about values as conditions: `assert HumanAge(value: x)`. Renames in the sudoku and tickets examples
 7. [x] **An attribute's braces take a pattern.** The same attribute on both sides of `&` with nothing that fits both is an
    error (question 6).
-8. [ ] **`where` on a pattern.** Left out until something needs them (question 14): calling a pattern that's written out,
+8. [x] **`where` on a pattern.** Left out until something needs them (question 14): calling a pattern that's written out,
    `(1 | 2)(value: x)`, and calling in steps, `P(a)(b)`.
    - [x] on a pattern that matches elements
-   - [ ] on a pattern about values, and listing `value` to mention it there
+   - [x] on a pattern about values, and listing `value` to mention it there
 9. [ ] **`match` with patterns, and `else`.** `_` goes.
 10. [ ] **Unions of strings replace enums**, and `keypress "space"`. All the examples but sudoku change.
 11. [ ] **`all(Digit)`**, and `for` through it.

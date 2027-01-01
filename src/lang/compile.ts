@@ -7,9 +7,9 @@
 
 import { display, isVar, isWhole, limitsOf, readsOf, varsOf, withAny, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
 import { isKey, isQuery, KEYS, Snapshot, type Behaviour, type DeclaredPattern, type Query, type Values, type Generated, type Invariant, type Command, type Cond, type Matches, type Where } from '../commands.ts'
-import { and, arithmetic, build, builtins, Definitions, isMany, nameOf, limitsIn, ruleOf, withoutLimits, isBuiltin, isNamed, isPattern, namedBy, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, valueIn, ValuePattern, withoutValue, type Around } from '../patterns/index.ts'
+import { and, arithmetic, build, builtins, definitionOf, Definitions, isMany, nameOf, limitsIn, ruleOf, withoutLimits, isBuiltin, isNamed, isPattern, namedBy, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, valueIn, ValuePattern, withoutValue, valueAsked, type Around, type Definition } from '../patterns/index.ts'
 import { FdlSyntaxError } from './lexer.ts'
-import { Endless, varsOfCalc, writtenCalc, type Calc, type Rule } from '../patterns/rules.ts'
+import { Endless, equalTo, varsOfCalc, writtenCalc, type Calc, type Rule } from '../patterns/rules.ts'
 import { ArgsError, matchArgs } from './args.ts'
 import { equals, settle, unsettled, varsOfFacts, type Fact, type Unsettled } from './open.ts'
 import { aboutOf, ONE_OF_EACH, parse, type About, type Arg, type Bind, type Cond as CondAst, type Decl, type Expr, type HtmlPattern, type Matches as MatchesAst, type Source, type Stmt } from './parser.ts'
@@ -137,7 +137,7 @@ const idOf = (ast: object) => ids.get(ast) ?? (ids.set(ast, ++lastId), lastId)
 const keyOf = (ast: object, vars: Map<string, Val>) => `${idOf(ast)} ${JSON.stringify(namesOf(ast).map((n) => vars.get(n) ?? null))}`
 
 type EnumDecl = Decl & { kind: 'enum_definition' }
-type PatternDecl = Decl & { kind: 'pattern_definition' }
+type PatternDecl = Definition
 type BehaviourDecl = Decl & { kind: 'behaviour_definition' | 'invariant_definition' }
 
 /**
@@ -197,7 +197,11 @@ class Compiler {
       if (d.kind === 'enum_definition') {
         if (new Set(d.cases).size !== d.cases.length) throw new FdlError(`enum \`${d.id}\` repeats a case`, d.line)
         this.enums.set(d.id, d)
-      } else if (d.kind === 'pattern_definition') this.patterns.set(d.id, d)
+      } else if (d.kind === 'pattern_definition') {
+        const listed = d.binds.filter((b) => b.pattern === null)
+        if (listed.length > 1) throw new FdlError(`parameter \`value\` is declared twice`, listed[1].line)
+        this.patterns.set(d.id, definitionOf(d))
+      }
       else this.decls.set(d.id, d)
     }
     this.sortPatterns()
@@ -205,16 +209,15 @@ class Compiler {
       const seen = new Set<string>()
       for (const p of d.binds) {
         if (seen.has(p.id)) throw new FdlError(`parameter \`${p.id}\` is declared twice`, p.line)
-        if (p.range && d.kind === 'pattern_definition')
+        if (p.range && !('kind' in d))
           throw new FdlError(`\`${p.id}\`: a pattern's parameter can't be a range. Narrow it where it's used, e.g. p & <any data-x={1..=9} />`, p.line)
-        if (p.id === 'value' && d.kind === 'pattern_definition') throw new FdlError(`\`value\` is what a pattern matches, so a parameter can't have its name`, p.line)
         this.notTaken(p.id, p.line)
         seen.add(p.id)
         this.holds(p)
       }
       for (const p of d.binds) this.checkLimits(p, d.binds)
     }
-    for (const d of this.values.values()) if (d.where.length) throw new FdlError(`a pattern about values can't have a \`where\` yet`, d.line)
+    for (const d of [...this.patterns.values(), ...this.values.values()]) this.checkMentions(d)
     for (const name of this.values.keys()) this.definitions.check(name)
     this.checkRecursion()
     for (const d of this.decls.values())
@@ -266,7 +269,7 @@ class Compiler {
     if (this.values.has(variable) || this.patterns.has(variable)) throw new FdlError(`\`${variable}\` is a pattern, so a variable can't have its name`, line)
   }
 
-  definitions = new Definitions(this.values, this.around(() => undefined), (e, d) => (e instanceof FdlError ? e : new FdlError(e.message, this.values.get(d.id)!.line)))
+  definitions = new Definitions(this.values, this.around(() => undefined), (e, line) => (e instanceof FdlError ? e : new FdlError(e.message, line)))
 
   // ---- recursion ------------------------------------------------------------
 
@@ -425,10 +428,17 @@ class Compiler {
   // the mistakes in a pattern's `where`, also when nothing uses it. What's in it are binds of the same definition
   checkWhere(d: PatternDecl) {
     const vars = new Map(Object.entries(this.standIns(d.binds)).map(([id, v]) => [id, this.fromPage(d.binds.find((p) => p.id === id)!, v)]))
+    for (const c of d.where) this.condOf(c, vars)
+  }
+
+  // a `where` is only about values, and `value` is only one in a pattern about values
+  checkMentions(d: PatternDecl) {
+    const isElement = this.patterns.has(d.id)
     for (const c of d.where) {
       if (c.kind === 'call' && this.patterns.has(c.name)) throw new FdlError(`\`${c.name}\` matches elements, and a pattern's \`where\` is only about values`, c.line)
-      this.condOf(c, vars)
+      if (isElement && namesOf(c).includes('value')) throw new FdlError(`\`value\` is the element here, and a pattern's \`where\` is only about values`, c.line)
     }
+    if (isElement && d.listsValue) throw new FdlError(`\`value\` is the element here, so it can't be listed`, d.line)
   }
 
   // the value of a limit: a number, or something else, which is a mistake. What it's computed from has to be a nat
@@ -881,8 +891,6 @@ class Compiler {
     const side = (e: Expr, v?: Val) => (isCalculated(e) ? this.calc(e, vars, true) : value(v ?? this.expr(e, vars)))
     // (a calculation that has to fit something is worked backwards, which is what `where` is for)
     const fact = (v: string | Calc, rule: Rule): Fact => (typeof v === 'string' || (typeof v === 'object' && 'var' in v) ? { value: v, rule } : { value: '', rule: { kind: 'where', value: v, rule } })
-    const exactly = (v: string | Calc): Rule =>
-      typeof v === 'string' ? { kind: 'pattern', pattern: only(v, '') } : typeof v === 'object' && 'var' in v ? { kind: 'same', as: v } : { kind: 'exactly', calc: v }
     if (c.kind === 'call') return [fact(side(valueIn(c)!), this.rule(withoutValue(c), line, vars))]
     if (c.kind !== 'compare' || c.l.kind === 'len' || c.r.kind === 'len') throw new Error("the parser keeps what's about the page out of a pattern's `where`")
     const [ls, rs] = [c.l, c.r].map((e) => (e.kind === 'tuple' ? e.items : [e as Expr]))
@@ -891,7 +899,7 @@ class Compiler {
       return [side(l, lv), side(rs[i], rv)]
     })
     if (c.op === '!=') return [{ value: '', rule: { kind: 'or', rules: pairs.map(([l, r]) => ({ kind: 'differ', l, r })) } }]
-    return pairs.map(([l, r]) => (typeof l === 'object' && 'op' in l ? fact(r, exactly(l)) : fact(l, exactly(r))))
+    return pairs.map(([l, r]) => (typeof l === 'object' && 'op' in l ? fact(r, equalTo(l)) : fact(l, equalTo(r))))
   }
 
   // what `e`, a pattern about values, asks of a value, when its limits aren't all known
@@ -1274,9 +1282,7 @@ class Compiler {
     const { name, line } = c
     if (this.patterns.has(name)) throw new FdlError(`\`${name}\` matches elements. To ask if there is one on the page, use \`some(${name}(...))\``, line)
     if (!isPattern(c)) return !this.call(name, c.args, vars, line) // (it isn't a pattern at all, and that says so)
-    const e = valueIn(c)
-    if (!e) throw new FdlError(`\`${name}\` is about a value, so say which: ${name}(value: ...)`, line)
-    if (isMany(e)) throw new FdlError(`${name}: \`value\` is one value here, not a pattern`, line)
+    const e = this.at(line, () => valueAsked(c))
     const v = this.expr(e, vars)
     if (typeof v === 'object' && !(v instanceof EnumVal || v instanceof StandIn)) throw new FdlError(`${name}: \`value\` is one value here, not ${this.describe(v)}`, line)
     const rest = withoutValue(c)

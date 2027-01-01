@@ -117,6 +117,14 @@ export const openTwice = pattern({}, () => ({
   doesNotMatch: ['3'],
 }))
 
+// a bind that's one of the values, in a length
+export const openInLength = pattern({}, () => ({
+  define: 'pattern OrSix(n: nat(max: 2)) is n | 6',
+  src: 'text(length: OrSix)',
+  matches: ['', 'a', 'ab', 'abcdef'],
+  doesNotMatch: ['abc', 'abcdefg'],
+}))
+
 export const openWithGaps = pattern({}, () => ({
   define: 'pattern Start(k: nat) is nat(min: 10 * k, max: 10 * k + 1)',
   src: 'Start(k: nat(max: 2))',

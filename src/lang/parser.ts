@@ -61,6 +61,9 @@ const BUILTINS = ['nat', 'bool', 'text', 'rawstring']
  */
 export type Bind = Pos & { id: string; pattern: Expr; range?: { lo: number; hi: number } }
 
+/** `value` among the binds of a pattern, to mention it in its `where`. What it fits goes after `is`. */
+export type ListedValue = Pos & { id: 'value'; pattern: null }
+
 /**
  * What `some`, `none` and `len` look at: a pattern, `for d in all(p) where cond` (the elements of `p` whose values
  * pass), or `for n in lo..=hi where cond` (the numbers that pass).
@@ -99,7 +102,7 @@ export type Decl = Pos &
   (
     | { kind: 'enum_definition'; id: string; cases: string[] }
     // `where` is about the binds: it can't ask about the page
-    | { kind: 'pattern_definition'; id: string; binds: Bind[]; where: Cond[]; body: Expr }
+    | { kind: 'pattern_definition'; id: string; binds: (Bind | ListedValue)[]; where: Cond[]; body: Expr }
     | { kind: 'behaviour_definition' | 'invariant_definition'; id: string; binds: Bind[]; where: Cond[]; body: Stmt[] }
   )
 
@@ -179,7 +182,7 @@ function parser(src: string) {
     }
     if (maybe('pattern')) {
       const name = newName('a pattern name')
-      const ps = maybe('(') ? list(')', bind) : []
+      const ps = maybe('(') ? list(')', () => listedValue() ?? bind()) : []
       const where = maybe('where') ? conds(bindCond) : []
       eat('is')
       const body = definitionBody()
@@ -195,6 +198,14 @@ function parser(src: string) {
       return { kind, id: name, binds: ps, where, body: block(), line }
     }
     return err(`expected enum, pattern, behaviour or invariant, found ${show(t)}`)
+  }
+
+  function listedValue(): ListedValue | undefined {
+    const { line } = peek()
+    if (!is('value')) return undefined
+    i++
+    if (is(':')) err('`value` is what the pattern matches: what it fits goes after `is`')
+    return { id: 'value', pattern: null, line }
   }
 
   function bind(): Bind {

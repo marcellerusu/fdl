@@ -219,6 +219,13 @@ describe("an attribute's braces take a pattern about values", () => {
     pattern Start(k: nat) is nat(min: 10 * k, max: 10 * k + 1)
     pattern up_to(top: nat) is <b data-n={AtMost(n: top)} />
     pattern pair(n: nat) is <b data-n={n | n + 2} />
+    pattern Odd(half: nat, value) where value == half * 2 + 1 is nat
+    pattern Other(than: nat, value) where value != than is nat
+    pattern num(n: nat) is <b data-n={n} />
+    pattern Square(of: nat, value) where value * value == of is nat
+    pattern Middle(value) where value == 6 - value is nat
+    pattern odd(half: nat) is <b data-n={Odd(half)} />
+    pattern other(than: nat) is <b data-n={Other(than)} />
     pattern short(n: nat) is <b data-n={n + 1 & text(length: 1)} />
   `
 
@@ -235,6 +242,18 @@ describe("an attribute's braces take a pattern about values", () => {
           'len(<b data-n={text} />) == 8',
           'len(<b data-n={""} />) == 1',
           'len(<b data-n={Start} />) == 3', // 0, 1 and 10
+          'len(<b data-n={Odd} />) == 3', // 1, 3 and 9: some `half` fits
+          'len(<b data-n={Odd(half: 1)} />) == 1',
+          'len(<b data-n={Other(than: 3)} />) == 4',
+          'len(odd) == 3',
+          'len(odd(half: 4)) == 1',
+          'len(other(than: 9)) == 4',
+          'Odd(value: 7)',
+          'Square(of: 9, value: 3)',
+          'len(<b data-n={Square(of: 9)} />) == 1',
+          'len(<b data-n={Middle} />) == 1',
+          'Odd(value: 7, half: 3)',
+          'len(for num(n) in all(num) where Odd(value: n)) == 3',
           'len(up_to(top: 3)) == 3',
           'len(short) == 3', // some `n + 1` with one digit: 1, 3 and 9
           'len(up_to) == 5', // some `top` is big enough
@@ -245,6 +264,12 @@ describe("an attribute's braces take a pattern about values", () => {
       },
       P,
     ))
+
+  test('an input gets values that pass its `where`', async () => {
+    const r = await run('<p></p>', `${P} behaviour b(top: nat(max: 9), x: Other(than: 2) & nat(max: 3), y: nat(max: 4) & Odd(half: nat(max: 9))) { assert some(<u />) }`, 60)
+    const got = (name: string) => [...new Set(r[0].failures.map((f) => f.steps[0].values[name] as string))].sort()
+    assert.deepEqual([got('x'), got('y')], [['0', '1', '3'], ['1', '3']])
+  })
 
   test('a variable in it is that value, and can be read', async () => {
     const values = async (v: string) => (await run(page, `${P} behaviour b(x: nat) where some(<b data-n={${v}} />) { assert 1 == 2 }`, 60))[0].failures.map((f) => f.steps[0].values.x as string)

@@ -192,7 +192,6 @@ describe('compile errors', () => {
     fails(p('x == "a"'), /these are never the same/)
     fails(p('nat(value: "a")'), /this can never be true: "a" never fits nat/)
     fails(p('cell(x)'), /`cell` matches elements/)
-    fails('pattern P(n: nat) where n != 3 is nat(max: n)', /a pattern about values can't have a `where` yet/)
     // it only says that two values differ, so neither says what the other is
     const other = 'pattern other(x: nat, x1: nat) where x1 != x is <b data-x={x1} />'
     assert.doesNotThrow(() => compile(`${other} behaviour b() { assert none(other(x: 1)) }`))
@@ -657,9 +656,18 @@ describe('inputs and match', () => {
     fails(`pattern Small is nat(max: 3) behaviour b(x: Small(value: 3)) {}`, given('Small'))
     fails(`behaviour b() { assert some(cell(x: nat(value: 3))) }`, given('nat'))
     // so nothing else in a pattern can have its name
-    const taken = /`value` is what a pattern matches, so a parameter can't have its name/
+    const taken = /`value` is what the pattern matches: what it fits goes after `is`/
     fails(`pattern key(value: nat) is <button data-key={value} />`, taken)
     fails(`pattern AtMost(value: nat) is nat(max: value)`, taken)
+    // it's listed to be mentioned in a `where`. On an element there's nothing to say about it
+    fails(`pattern key(digit: nat, value) is <button data-key={digit} />`, /`value` is the element here, so it can't be listed/)
+    fails(`pattern key(digit: nat) where value == 3 is <button data-key={digit} />`, /`value` is the element here, and a pattern's `where` is only about values/)
+    fails(`pattern P(value, value) is nat`, /`value` is declared twice/)
+    // mistakes in a definition are found where it is, also if nothing uses it
+    fails(`pattern Even(half: nat, value) where value == hlf * 2 is nat`, /<spec>:9: unknown name `hlf`/)
+    fails(`pattern P(value) where some(<b />) is nat`, /can't ask about the page/)
+    fails(`pattern key is <b /> pattern P(value) where key(value) is nat`, /`key` matches elements, and a pattern's `where` is only about values/)
+    fails(`pattern Even(half: nat, value) where value == half * 2 is nat behaviour b(x: Even) {}`, /can't be worked out for every `half`: give it a value, Even\(half: \.\.\.\)/)
     // a behaviour doesn't match anything
     assert.doesNotThrow(() => compile(`behaviour b(value: nat) { assert nat(value) }`))
   })

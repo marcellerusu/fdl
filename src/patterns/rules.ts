@@ -2,7 +2,7 @@
 // Two things are asked of a rule: what the unknowns can be for one value to fit (`waysFor`), and every value that fits for
 // some value of each unknown (`patternOf`).
 
-import { and, only } from './join.ts'
+import { and, except, natsIn, only } from './join.ts'
 import { nat, natPart, natWithin, numberIn } from './nat.ts'
 import { ANY, ValuePattern, type Part, type Span } from './pattern.ts'
 import { text, withLength } from './text.ts'
@@ -24,7 +24,13 @@ export type Rule =
   | { kind: 'same'; as: Variable }
   | { kind: 'where'; value: Calc; rule: Rule }
   | Differ
+  // what `rule` asks, where the value it's about has a name
+  | { kind: 'named'; as: Variable; rule: Rule }
 export type Differ = { kind: 'differ'; l: string | Calc; r: string | Calc }
+
+/** A rule for a value that's the same as `v`. */
+export const equalTo = (v: string | Calc): Rule =>
+  typeof v === 'string' ? { kind: 'pattern', pattern: only(v, '') } : typeof v === 'object' && 'var' in v ? { kind: 'same', as: v } : { kind: 'exactly', calc: v }
 
 export type Values = Record<string, unknown>
 
@@ -89,10 +95,10 @@ function fitting(c: Calc, p: ValuePattern, values: Values): Ways {
   if (name === undefined) return truth(p.matches(textOf(c, values)))
   if (typeof c === 'object' && 'var' in c) return [new Map([[name, p]])]
   return p.parts.flatMap((part) => {
-    if (part.kind === 'number' && part.length.lo <= 1 && part.length.hi === Infinity) return TRUE
+    if (part.kind === 'number' && part.length.lo <= 1 && part.length.hi === Infinity && !part.except.length) return TRUE
     if (part.kind === 'one') return compare(c, '==', numberIn(part.text) ?? NaN, values)
-    const [whole] = part.kind === 'nat' ? [part] : (natPart(ANY, part.length) as (Part & { kind: 'nat' })[])
-    return whole ? both(compare(c, '>=', whole.span.lo, values), whole.span.hi === Infinity ? TRUE : compare(c, '<=', whole.span.hi, values)) : FALSE
+    const nats = part.kind === 'nat' ? [part] : natsIn(part)
+    return nats.flatMap(({ span }) => both(compare(c, '>=', span.lo, values), span.hi === Infinity ? TRUE : compare(c, '<=', span.hi, values)))
   })
 }
 
@@ -117,6 +123,8 @@ export function waysFor(rule: Rule, value: string, values: Values): Ways {
     case 'where':
       if (!unknownIn(rule.value, values).length) return waysFor(rule.rule, textOf(rule.value, values), values)
       return varsOfRule(rule.rule).some((v) => values[v.var] === undefined) ? TRUE : fitting(rule.value, patternOf(rule.rule, values), values)
+    case 'named':
+      return waysFor(rule.rule, value, { ...values, [rule.as.var]: value })
     case 'differ': {
       const [l, r] = [rule.l, rule.r].map((v) => (typeof v === 'string' ? v : unknownIn(v, values).length ? undefined : textOf(v, values)))
       return l === undefined || r === undefined ? TRUE : truth(l !== r) // (not known yet: a pattern further out finds out)
@@ -134,6 +142,7 @@ export const calcsIn = (rule: Rule): Calc[] =>
   'rules' in rule ? rule.rules.flatMap(calcsIn)
   : rule.kind === 'length' ? calcsIn(rule.rule)
   : rule.kind === 'where' ? [rule.value, ...calcsIn(rule.rule)]
+  : rule.kind === 'named' ? [rule.as, ...calcsIn(rule.rule)]
   : rule.kind === 'differ' ? [rule.l, rule.r].filter((v) => typeof v !== 'string')
   : rule.kind === 'same' ? [rule.as]
   : rule.kind === 'exactly' ? [rule.calc]
@@ -141,10 +150,10 @@ export const calcsIn = (rule: Rule): Calc[] =>
   : []
 /** Every `where` in `rule`. */
 export const wheresIn = (rule: Rule): (Rule & { kind: 'where' })[] =>
-  'rules' in rule ? rule.rules.flatMap(wheresIn) : rule.kind === 'length' ? wheresIn(rule.rule) : rule.kind === 'where' ? [rule, ...wheresIn(rule.rule)] : []
+  'rules' in rule ? rule.rules.flatMap(wheresIn) : rule.kind === 'length' || rule.kind === 'named' ? wheresIn(rule.rule) : rule.kind === 'where' ? [rule, ...wheresIn(rule.rule)] : []
 
 /** Every `differ` in `rule`. */
-export const differsIn = (rule: Rule): Differ[] => ('rules' in rule ? rule.rules.flatMap(differsIn) : rule.kind === 'differ' ? [rule] : [])
+export const differsIn = (rule: Rule): Differ[] => ('rules' in rule ? rule.rules.flatMap(differsIn) : rule.kind === 'named' || rule.kind === 'where' ? differsIn(rule.rule) : rule.kind === 'differ' ? [rule] : [])
 
 /** Every variable in some calculations, each time it's there. */
 export const variablesIn = (c: Calc): Variable[] => (typeof c === 'number' ? [] : 'var' in c ? [c] : [...variablesIn(c.l), ...variablesIn(c.r)])
@@ -181,11 +190,26 @@ export function patternOf(rule: Rule, values: Values = {}, tries = TRIED): Value
   }
 }
 
+// what the unknown `name` is when `l` and `r` are the same. Or whether they are, when it doesn't matter
+function whenSame(l: string | Calc, r: string | Calc, name: string | undefined, values: Values): string | boolean {
+  const isIt = (v: string | Calc) => typeof v === 'object' && 'var' in v && v.var === name
+  const textIn = (v: string | Calc) => (typeof v === 'string' ? v : unknownIn(v, values).length ? undefined : textOf(v, values))
+  const [a, b] = [textIn(l), textIn(r)]
+  if (a !== undefined && b !== undefined) return a === b
+  if (isIt(l) && b !== undefined) return b
+  if (isIt(r) && a !== undefined) return a
+  // worked backwards, which takes numbers
+  const [c, d] = [l, r].map((v) => (typeof v === 'string' ? numberIn(v) : v))
+  if (c === undefined || d === undefined) return false
+  const { times, plus } = line({ op: '-', l: c, r: d }, name!, values)
+  return times === 0 ? plus === 0 : String(-plus / times + 0)
+}
+
 // a limit of the value, or of its length
 type Bound = { of: 'value' | 'length'; side: 'min' | 'max'; calc: Calc }
 // one side of every `|`: all of these have to be true
-type Alternative = { fits: ValuePattern[]; lengths: ValuePattern[]; bounds: Bound[]; same: Variable[]; wheres: (Rule & { kind: 'where' })[] }
-const NOTHING: Alternative = { fits: [], lengths: [], bounds: [], same: [], wheres: [] }
+type Alternative = { fits: ValuePattern[]; lengths: ValuePattern[]; bounds: Bound[]; same: Variable[]; wheres: (Rule & { kind: 'where' })[]; differs: Differ[] }
+const NOTHING: Alternative = { fits: [], lengths: [], bounds: [], same: [], wheres: [], differs: [] }
 
 function alternatives(rule: Rule, values: Values, of: Bound['of'] = 'value'): Alternative[] {
   const fits = (p: ValuePattern) => (of === 'value' ? { fits: [p] } : { lengths: [p] })
@@ -194,7 +218,7 @@ function alternatives(rule: Rule, values: Values, of: Bound['of'] = 'value'): Al
       return rule.rules.flatMap((r) => alternatives(r, values, of))
     case 'and':
       return rule.rules.map((r) => alternatives(r, values, of)).reduce(
-        (as, bs) => as.flatMap((a) => bs.map((b) => ({ fits: [...a.fits, ...b.fits], lengths: [...a.lengths, ...b.lengths], bounds: [...a.bounds, ...b.bounds], same: [...a.same, ...b.same], wheres: [...a.wheres, ...b.wheres] }))),
+        (as, bs) => as.flatMap((a) => bs.map((b) => ({ fits: [...a.fits, ...b.fits], lengths: [...a.lengths, ...b.lengths], bounds: [...a.bounds, ...b.bounds], same: [...a.same, ...b.same], wheres: [...a.wheres, ...b.wheres], differs: [...a.differs, ...b.differs] }))),
         [NOTHING],
       )
     case 'pattern':
@@ -208,25 +232,38 @@ function alternatives(rule: Rule, values: Values, of: Bound['of'] = 'value'): Al
       return [{ ...NOTHING, ...fits(nat), bounds: [{ of, side: 'min', calc: rule.calc }, { of, side: 'max', calc: rule.calc }] }]
     }
     case 'same':
+      if (of === 'length') return alternatives({ kind: 'exactly', calc: rule.as }, values, of)
       return values[rule.as.var] !== undefined ? [{ ...NOTHING, ...fits(only(values[rule.as.var] as string, '')) }] : [{ ...NOTHING, same: [rule.as] }]
     case 'where':
       return [{ ...NOTHING, wheres: [rule] }]
     case 'differ':
-      throw new Error('only what is asked of an element can say that values differ')
+      return [{ ...NOTHING, differs: [rule] }]
+    case 'named':
+      return alternatives({ kind: 'and', rules: [{ kind: 'same', as: rule.as }, rule.rule] }, values, of)
   }
 }
 
-function partsOf({ fits, lengths, bounds, same, wheres }: Alternative, values: Values): Part[] {
+// the unknown to ask about: not the value itself, if there's another
+const toGive = (names: string[]) => names.find((name) => !name.endsWith('.value')) ?? names[0]
+
+function partsOf({ fits, lengths, bounds, same, wheres, differs }: Alternative, values: Values): Part[] {
   // what each unknown can be, once every `where` is counted
-  const start = fitsOf([...bounds.flatMap((b) => variablesIn(b.calc)), ...same, ...wheres.flatMap(varsOfRule)].filter((v) => values[v.var] === undefined))
+  const start = fitsOf([...bounds.flatMap((b) => variablesIn(b.calc)), ...same, ...[...wheres, ...differs].flatMap(varsOfRule)].filter((v) => values[v.var] === undefined))
   let ways: Ways = [start]
   if ([...start.values()].some((p) => !p.parts.length)) return []
   for (const { value, rule } of wheres) {
     const inRule = varsOfRule(rule).map((v) => v.var).filter((name) => values[name] === undefined)
     const unknown = unknownIn(value, values)
     if (rule.kind === 'pattern' && unknown.length && always(value, rule.pattern, start, values)) continue
-    if (unknown.length > 1 || (unknown.length && inRule.length) || new Set(inRule).size > 1) throw new Endless((unknown[0] ?? inRule[0])!)
+    if (unknown.length > 1 || (unknown.length && inRule.length) || new Set(inRule).size > 1 || (unknown.length && power(value, unknown[0]) > 1)) throw new Endless(toGive([...unknown, ...inRule]))
     ways = both(ways, unknown.length ? fitting(value, patternOf(rule, values), values) : waysFor(rule, textOf(value, values), values))
+  }
+  for (const { l, r } of differs) {
+    const unknown = [...new Set([l, r].flatMap((v) => (typeof v === 'string' ? [] : unknownIn(v, values))))]
+    if (unknown.length > 1 || (unknown.length && [l, r].some((v) => typeof v !== 'string' && power(v, unknown[0]) > 1))) throw new Endless(toGive(unknown))
+    const same = whenSame(l, r, unknown[0], values)
+    if (same === true) return []
+    if (same !== false) ways = ways.map((way) => new Map(way).set(unknown[0], except(way.get(unknown[0])!, same))).filter((way) => way.get(unknown[0])!.parts.length)
   }
   return ways.flatMap((way) => {
     const all = [...fits]

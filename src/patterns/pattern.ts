@@ -20,8 +20,9 @@ export type Part = {
 } & (
   | { kind: 'one'; text: string }
   | { kind: 'nat'; span: Span; digits: Span }
-  | { kind: 'text'; length: Span; raw: boolean }
-  | { kind: 'number'; length: Span }
+  // `except`: these don't fit
+  | { kind: 'text'; length: Span; raw: boolean; except: string[] }
+  | { kind: 'number'; length: Span; except: string[] }
 )
 
 export const endless = {
