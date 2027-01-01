@@ -71,7 +71,8 @@ exit codes, are in `spec/report.test.ts`, which runs the real command.
 
 ### The reference: `spec/reference.ts`
 
-`npx tsx spec/reference.ts` makes the reference from the cases: a page for each folder in `spec/`, in `reference/` (not checked in).
+`npx tsx spec/reference.ts` makes the reference from the cases: a page for each file in `spec/`'s folders, and one for each folder that
+lists them, in `reference/` (not checked in).
 Each folder's `reference.ts` makes its page. The same cases always give the same pages, and
 nothing is written by hand: what's wrong on a page is fixed in its case.
 

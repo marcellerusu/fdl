@@ -22,6 +22,15 @@ const all = (html: string, what: RegExp) => [...html.matchAll(what)].map(([, it]
 describe('pages', () => {
   test('the same cases give the same pages', () => assert.deepEqual(build(), build()))
 
+  test('each file has its own page, and the page of a folder has no cases', () => {
+    const pages = build()
+    for (const page of [syntax(), patterns(), mistakes(), engine(), report()]) {
+      assert.deepEqual(all(pages[`${page.name}.html`], /data-case="([^"]*)"/g), [])
+      for (const { name, sections } of page.files)
+        assert.deepEqual(all(pages[`${page.name}-${name}.html`], /data-case="([^"]*)"/g), sections.flatMap(({ cases }) => cases.map(({ id }) => id)))
+    }
+  })
+
   test('each link goes to one thing', () => {
     const pages = build()
     for (const [from, html] of Object.entries(pages))
@@ -70,7 +79,7 @@ describe('comments', () => {
   })
 
   test('a page is told when the file changes', { timeout: 10_000 }, async () => {
-    const stream = (await fetch(`${at}/changes?page=engine.html`)).body!.pipeThrough(new TextDecoderStream())
+    const stream = (await fetch(`${at}/changes?page=engine-elements.html`)).body!.pipeThrough(new TextDecoderStream())
     let told = ''
     let changed = false
     for await (const text of stream) {

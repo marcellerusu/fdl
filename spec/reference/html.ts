@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs'
 
-/** The page of a folder in `spec/`: its files, in sections. */
+/** A folder in `spec/`: its files, in sections. It has a page that lists them, and each of them has its own. */
 export type Page = { name: string; files: { name: string; sections: Section[] }[] }
 export type Section = { title: string; cases: Case[] }
 /** `id` says where it is, `syntax/behaviour/click`: it's what links go to, and what comments are about. `uses` has the ids of others. */
@@ -33,7 +33,14 @@ export const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.ch
 
 export const code = (text: string) => `<code>${escape(text)}</code>`
 
-export const link = (id: string, text = id.split('/').at(-1)!) => `<a href="${id.split('/')[0]}.html#${encodeURIComponent(id)}">${escape(text)}</a>`
+/** The page a file is on. They're all in one folder, so the same links work from each. */
+const fileOf = (page: string, file: string) => `${page}-${file}.html`
+
+/** To a case, or a section: both start with the folder and the file. */
+export const link = (id: string, text = id.split('/').at(-1)!) => {
+  const [, page, file] = id.match(/^([^/]+)\/([^/:]+)/)!
+  return `<a href="${fileOf(page, file)}#${encodeURIComponent(id)}">${escape(text)}</a>`
+}
 
 /** Things next to each other, each with its name on top. They're HTML already. */
 export const sides = (of: Record<string, string>) =>
@@ -54,7 +61,8 @@ ${[body, ...(uses.length ? [`<p class="uses">uses ${uses.map((id) => link(id)).j
 
 const sectionId = (page: string, file: string, title: string) => `${page}/${file}: ${title}`
 
-const shell = (title: string, nav: string, main: string) => `<!doctype html>
+/** `of` is where the ids of its cases start, so that comments on ones that are gone are still shown. */
+const shell = (title: string, nav: string, main: string, of = '') => `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
@@ -64,7 +72,7 @@ ${readFileSync(new URL('./style.css', import.meta.url), 'utf8')}</style>
 <nav>
 ${nav}
 </nav>
-<main>
+<main data-of="${escape(of)}">
 ${main}
 </main>
 <script>
@@ -72,27 +80,41 @@ ${readFileSync(new URL('./comments.js', import.meta.url), 'utf8')}</script>
 </html>
 `
 
-const contents = ({ name, files }: Page) =>
-  files
-    .map((file) => `<h2>${escape(file.name)}</h2>\n<ul>\n${file.sections.map(({ title }) => `<li>${link(sectionId(name, file.name, title), title)}</li>`).join('\n')}\n</ul>`)
+type File = Page['files'][number]
+
+const sectionsOf = (page: Page, file: File) => `<ul>\n${file.sections.map(({ title }) => `<li>${link(sectionId(page.name, file.name, title), title)}</li>`).join('\n')}\n</ul>`
+
+/** The files of a folder, with the sections of those that are `open`. */
+const contents = (page: Page, open: (file: File) => boolean, at?: File) =>
+  page.files
+    .map((file) => {
+      const name = `<h2><a href="${fileOf(page.name, file.name)}" data-file="${page.name}/${file.name}/"${file === at ? ' aria-current="page"' : ''}>${escape(file.name)}</a></h2>`
+      return open(file) ? `${name}\n${sectionsOf(page, file)}` : name
+    })
     .join('\n')
 
-const body = ({ name, files }: Page, usedBy: Map<string, string[]>) =>
-  files
-    .map((file) => {
-      const sections = file.sections.map(({ title, cases }) => `<h3 id="${escape(sectionId(name, file.name, title))}">${escape(title)}</h3>\n${cases.map((it) => article(it, usedBy.get(it.id) ?? [])).join('\n')}`)
-      return `<h2>${escape(file.name)}</h2>\n${sections.join('\n')}`
-    })
+const body = (page: Page, file: File, usedBy: Map<string, string[]>) =>
+  file.sections
+    .map(({ title, cases }) => `<h3 id="${escape(sectionId(page.name, file.name, title))}">${escape(title)}</h3>\n${cases.map((it) => article(it, usedBy.get(it.id) ?? [])).join('\n')}`)
     .join('\n')
 
 /** The reference: what's in each of its files. */
 export const reference = (pages: Page[]): Record<string, string> => {
-  const links = (at?: Page) => ['<a href="index.html">fdl</a>', ...pages.map((page) => `<a href="${page.name}.html"${page === at ? ' aria-current="page"' : ''}>${page.name}</a>`)].join('\n')
+  const links = (at?: Page) => ['<a href="index.html">fdl</a>', ...pages.map((page) => `<a href="${page.name}.html"${page === at ? ' aria-current="true"' : ''}>${page.name}</a>`)].join('\n')
   const usedBy = new Map<string, string[]>()
   for (const { id, uses = [] } of pages.flatMap(({ files }) => files.flatMap(({ sections }) => sections.flatMap(({ cases }) => cases))))
     for (const it of uses) usedBy.set(it, [...(usedBy.get(it) ?? []), id])
+  const all = () => true
   return {
-    'index.html': shell('fdl', links(), pages.map((page) => `<h1><a href="${page.name}.html">${page.name}</a></h1>\n${contents(page)}`).join('\n')),
-    ...Object.fromEntries(pages.map((page) => [`${page.name}.html`, shell(`${page.name} · fdl`, `${links(page)}\n${contents(page)}`, `<h1>${page.name}</h1>\n${body(page, usedBy)}`)])),
+    'index.html': shell('fdl', links(), pages.map((page) => `<h1><a href="${page.name}.html">${page.name}</a></h1>\n${contents(page, all)}`).join('\n')),
+    ...Object.fromEntries(
+      pages.flatMap((page) => [
+        [`${page.name}.html`, shell(`${page.name} · fdl`, `${links(page)}\n${contents(page, () => false)}`, `<h1>${page.name}</h1>\n${contents(page, all)}`, `${page.name}/`)],
+        ...page.files.map((file) => [
+          fileOf(page.name, file.name),
+          shell(`${page.name}/${file.name} · fdl`, `${links(page)}\n${contents(page, (it) => it === file, file)}`, `<h1>${page.name}/${escape(file.name)}</h1>\n${body(page, file, usedBy)}`, `${page.name}/${file.name}/`),
+        ]),
+      ]),
+    ),
   }
 }

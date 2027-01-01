@@ -49,13 +49,14 @@
     threads.set(id, { thread, focus: () => text.focus(), add: () => (el.querySelector('h4').append(open), el.append(thread, form)) })
   }
 
-  // on a case that was renamed or removed: still shown, on top of the page it was on
+  // on a case that was renamed or removed: still shown, on top of the page it was on, or of its folder's when that's gone too
   const gone = make('section', { className: 'gone' })
-  const page = document.querySelector('nav [aria-current]')?.textContent
+  const { of } = document.querySelector('main').dataset
+  const elsewhere = [...document.querySelectorAll('main [data-file]')].map((el) => el.dataset.file)
 
   const show = (comments) => {
     for (const [id, { thread }] of threads) thread.replaceChildren(...(comments[id] ?? []).map((c) => comment(id, c)))
-    const lost = Object.entries(comments).filter(([id]) => page && id.startsWith(`${page}/`) && !threads.has(id))
+    const lost = Object.entries(comments).filter(([id]) => of && id.startsWith(of) && !threads.has(id) && !elsewhere.some((file) => id.startsWith(file)))
     gone.replaceChildren(...lost.flatMap(([id, its]) => [make('h4', { textContent: `${id} (gone)` }), ...its.map((c) => comment(id, c))]))
   }
 
