@@ -13,13 +13,13 @@ import { numberIn, type ValuePattern } from './patterns/index.ts'
 import type { Calc } from './patterns/rules.ts'
 
 /** What a bind's values are, to choose how one is shown and entered. Which values it can have is its pattern's to say. */
-export type Kind = 'nat' | 'bool' | 'text' | 'enum'
+export type Kind = 'nat' | 'bool' | 'text'
 
 /**
- * `enum`: the one its values are cases of. `open`: it's a bind that a call left out, so it has some value, and nobody asks
+ * `open`: it's a bind that a call left out, so it has some value, and nobody asks
  * which. `calc`: what its value is calculated from, if it is.
  */
-export type Var = { $var: string; kind: Kind; pattern: ValuePattern; enum?: string; open?: true; calc?: Calc }
+export type Var = { $var: string; kind: Kind; pattern: ValuePattern; open?: true; calc?: Calc }
 /** `lo..hi`, or `lo..=hi` when it's inclusive. */
 export type Range = { $range: { lo: number; hi: number; inclusive: boolean } }
 /** What a call leaves out, or a pattern like `nat`: any value that fits, which must be present and valid, and isn't read back. */

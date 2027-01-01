@@ -400,7 +400,7 @@ export const literalMistakes = {
 export const joinMistakes = {
   '1': '1:1: expected a pattern, found "1"',
   '"hi"': '1:1: expected a pattern, found "hi"',
-  '.open': '1:1: expected a pattern, found "."',
+  '.open': '1:1: expected a value, found "."',
   'a &': '1:4: expected a value, found end of file',
   'a |': '1:4: expected a value, found end of file',
   '& a': '1:1: expected a value, found "&"',

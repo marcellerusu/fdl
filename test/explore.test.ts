@@ -12,7 +12,7 @@ const HTML = `<!doctype html><body><ul>
   <li data-x="1" data-y="0">c</li>
 </ul>${'<i data-y="0">.</i>'.repeat(7)}${Array.from({ length: 20 }, (_, n) => `<b data-n="${n}">.</b>`.repeat(2)).join('')}</body>`
 // `name`'s second condition reads `s`, from the page, and `n`, typed
-const SPEC = `enum Mode { fast, slow }
+const SPEC = `pattern Mode is "fast" | "slow"
 behaviour cell(x: nat, y: nat) where some(<li data-x={x} data-y={y} />) {}
 behaviour name(s: text, n: nat) where some(<li>{s}</li>) and none(<li data-x={n}>{s}</li>) {}
 behaviour mode(m: Mode, on: bool) where on == true {}
@@ -102,11 +102,11 @@ test('a typed value turns the chosen values it rules out red, and a nat has to b
   await page.getByText('a nat is a whole number, 0 or more', { exact: true }).waitFor()
 })
 
-test('enum and bool values are dropdowns of those the where allows', async () => {
+test('listed and bool values are dropdowns of those the where allows', async () => {
   await page.getByRole('button', { name: 'mode(m, on)' }).click()
   await field('m').click()
-  assert.deepEqual(await page.getByRole('listbox', { name: 'm' }).getByRole('option').allInnerTexts(), ['any', 'Mode.fast', 'Mode.slow'])
-  await option('m', 'Mode.slow').click()
+  assert.deepEqual(await page.getByRole('listbox', { name: 'm' }).getByRole('option').allInnerTexts(), ['any', '"fast"', '"slow"'])
+  await option('m', '"slow"').click()
   await field('on').click()
   assert.deepEqual(await page.getByRole('listbox', { name: 'on' }).getByRole('option').allInnerTexts(), ['any', 'true'])
 })

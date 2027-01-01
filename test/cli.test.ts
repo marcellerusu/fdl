@@ -51,14 +51,14 @@ test('1: something was never checked', async () => {
   assert.deepEqual([code, out], [1, 'invariants\n  ? i ×0\n\nbehaviours\n  ? b ×0\n\nnever checked\n  ? i\n  ? b\n\n2 walks, 0 steps, seed 1\n'])
 })
 
-test('a behaviour with enum inputs is one line', async () => {
-  const { code, out } = await cli(`enum E { x, y } behaviour b(e: E, f: E) {}`, '<p>')
+test('a behaviour with listed inputs is one line', async () => {
+  const { code, out } = await cli(`pattern E is "x" | "y" behaviour b(e: E, f: E) {}`, '<p>')
   assert.deepEqual([code, out], [0, 'behaviours\n  ✓ b ×40\n\n2 walks, 40 steps, seed 1\n'])
 })
 
-test('1: only one enum case was never checked', async () => {
-  const { code, out } = await cli(`enum E { x, y } behaviour b(e: E) where e == .x {}`, '<p>')
-  assert.deepEqual([code, out], [1, 'behaviours\n  ? b ×40\n\nnever checked\n  ? b(e: .y)\n\n2 walks, 40 steps, seed 1\n'])
+test('1: only one of the listed values was never checked', async () => {
+  const { code, out } = await cli(`pattern E is "x" | "y" behaviour b(e: E) where e == "x" {}`, '<p>')
+  assert.deepEqual([code, out], [1, 'behaviours\n  ? b ×40\n\nnever checked\n  ? b(e: "y")\n\n2 walks, 40 steps, seed 1\n'])
 })
 
 test('1: a broken invariant fails, and so does the behaviour that broke it', async () => {

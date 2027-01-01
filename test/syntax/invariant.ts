@@ -3,7 +3,7 @@ import { condition } from './conditions.ts'
 import { alone, call, pattern } from './patterns.ts'
 import { bind } from './binds.ts'
 import { p, syntax, word } from './syntax.ts'
-import { enumCase, enumCaseShort, string, value, whole, yes } from './values.ts'
+import { string, value, whole, yes } from './values.ts'
 
 // ---- statements that only check ---------------------------------------------
 
@@ -45,7 +45,7 @@ export const withinEmpty = syntax({ pattern: alone }, ({ pattern }) => ({
 }))
 
 // an arm's pattern is what can go after a colon
-const one = fc.oneof(whole, string, yes, enumCase, enumCaseShort)
+const one = fc.oneof(whole, string, yes)
 
 export const match = syntax({ name: word, a: one, b: one, body: asserts }, ({ name, a, b, body }) => ({
   in: p`match ${name} { ${a} { ${body} } ${b} {} }`,
@@ -102,9 +102,9 @@ export const matchEmpty = syntax({ name: word }, ({ name }) => ({
 const blocks = fc.oneof(forEach, forWhere, forEmpty, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty)
 
 // a for right after an assert is the next statement
-export const nested = syntax({ name: word, arm: word, pattern: alone, a: asserts, b: blocks, c: blocks }, ({ name, arm, pattern, a, b, c }) => ({
+export const nested = syntax({ name: word, arm: one, pattern: alone, a: asserts, b: blocks, c: blocks }, ({ name, arm, pattern, a, b, c }) => ({
   in: p`match ${name} {
-    .${arm} {
+    ${arm} {
       within ${pattern} {
         ${a}
         ${b}
@@ -115,7 +115,7 @@ export const nested = syntax({ name: word, arm: word, pattern: alone, a: asserts
   out: {
     kind: 'match',
     value: { kind: 'id', id: name },
-    arms: [{ pattern: { kind: 'case', type: null, name: arm }, body: [{ kind: 'within', pattern: pattern.out, body: [a.out, b.out] }, c.out] }],
+    arms: [{ pattern: arm.out, body: [{ kind: 'within', pattern: pattern.out, body: [a.out, b.out] }, c.out] }],
     else: null,
   },
 }))
@@ -185,9 +185,9 @@ export const statementMistakes = {
   'match x { else {} else {} }': '1:19: `else` goes last: nothing after it can run',
   'match x { else }': '1:16: expected "{", found "}"',
   'match x { _ {} }': '1:11: for anything else, use `else`',
-  'match x { . {} }': '1:13: expected an enum case, found "{"',
-  'match x { .open }': '1:17: expected "{", found "}"',
-  'match x { .open {}': '1:19: expected a pattern or `else`, found end of file',
+  'match x { .open {} }': '1:11: expected a pattern or `else`, found "."',
+  'match x { "open" }': '1:18: expected "{", found "}"',
+  'match x { "open" {}': '1:20: expected a pattern or `else`, found end of file',
   'else {}': '1:1: expected a statement, found "else"',
 }
 
@@ -202,5 +202,5 @@ export const mistakes = {
   'invariant i() assert x == 1': '1:15: expected "{", found "assert"',
   'invariant i() { assert x == 1': '1:30: expected a statement, found end of file',
   'invariant i() {}}': '1:17: expected nothing more, found "}"',
-  'invariants i() {}': '1:1: expected enum, pattern, behaviour or invariant, found "invariants"',
+  'invariants i() {}': '1:1: expected pattern, behaviour or invariant, found "invariants"',
 }

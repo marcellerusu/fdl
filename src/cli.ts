@@ -58,7 +58,7 @@ function rerun(seed: number) {
 type Mark = '✓' | '✗' | '?'
 const mark = (r: Result): Mark => (r.failures.length ? '✗' : r.passed ? '✓' : '?')
 
-/** One line for each declaration: the worst of its results, when its enum inputs gave it several, and how often it held or got to its end, so a rare one stands out. */
+/** One line for each declaration: the worst of its results, when its listed inputs gave it several, and how often it held or got to its end, so a rare one stands out. */
 function list(title: string, kind: Result['kind']) {
   const marks = new Map<string, Mark[]>()
   for (const r of results) if (r.kind === kind) marks.set(r.decl, [...(marks.get(r.decl) ?? []), mark(r)])

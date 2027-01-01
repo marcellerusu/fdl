@@ -4,7 +4,7 @@ import type { Generated } from '../src/commands.ts'
 import { compile } from '../src/lang/compile.ts'
 
 const HEADER = `
-enum State { init, open, flagged }
+pattern State is "init" | "open" | "flagged"
 
 pattern cell(x: nat, y: nat, state: State, mine: bool) is
   <any data-x={x} data-y={y} data-state={state} data-is-mine={mine} />
@@ -21,20 +21,20 @@ const written = ({ name, pattern }: Generated) => `${name}: ${pattern.src}`
 describe('compile errors', () => {
   test('arguments have no positions: each is labelled, or a variable named after its parameter', () => {
     fails(`behaviour b(a: nat, y: nat) where some(cell(a, y)) {}`, /`a` isn't a parameter of cell\(x, y, state, mine\): label it/)
-    fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, .open)) {}`, /this argument needs a label/)
+    fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, "open")) {}`, /this argument needs a label/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, 1 + 1)) {}`, /this argument needs a label/)
-    fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, colour: .open)) {}`, /has no parameter `colour`/)
+    fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, colour: "open")) {}`, /has no parameter `colour`/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, x: 1)) {}`, /`x` is given twice/)
-    assert.doesNotThrow(() => compile(HEADER + `behaviour b(a: nat, y: nat) where some(cell(x: a, y, state: .open)) {}`))
+    assert.doesNotThrow(() => compile(HEADER + `behaviour b(a: nat, y: nat) where some(cell(x: a, y, state: "open")) {}`))
   })
 
   test('order does not matter, and a parameter with no argument is any value', () => {
     const m = compile(HEADER + `
-      behaviour b(x: nat, y: nat) where some(cell(state: .open, y, x)) {}
+      behaviour b(x: nat, y: nat) where some(cell(state: "open", y, x)) {}
       behaviour c(x: nat, y: nat) where some(cell(y, x)) {}`)
     // as JSON: a pattern in it is its source
     const same = (a: unknown, b: unknown) => assert.equal(JSON.stringify(a), JSON.stringify(b))
-    same(m.b.node, compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y, state: .open)) {}`).b.node)
+    same(m.b.node, compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y, state: "open")) {}`).b.node)
     same(m.c.node, compile(HEADER + `behaviour c(x: nat, y: nat) where some(cell(x, y)) {}`).c.node)
   })
 
@@ -47,7 +47,7 @@ describe('compile errors', () => {
   test('reusing a name is an error', () =>
     fails(
       `behaviour b(x: nat, y: nat) where some(cell(x, y)) {
-        for cell(x, y) in all(cell(state: .open)) {}
+        for cell(x, y) in all(cell(state: "open")) {}
       }`,
       /`x` is already defined/,
     ))
@@ -58,13 +58,17 @@ describe('compile errors', () => {
     fails(`behaviour b(x: num) where some(cell(x, x)) {}`, /unknown pattern `num`/)
   })
 
-  test('.case needs a known enum type', () => {
-    fails(`behaviour b() where some(<any data-state={.open} />) {}`, /`\.open` needs a known enum type/)
-    assert.doesNotThrow(() => compile(HEADER + `behaviour b() where some(<any data-state={State.open} />) {}`))
+  test('a text that a union never has is a mistake, like a typo', () => {
+    const b = (cond: string) => `behaviour b(x: nat, y: nat, s: State) where some(cell(x, y, state: s)) and ${cond} {}`
+    fails(b('some(cell(state: "opne"))'), /`state` is a State, got "opne"/)
+    fails(b('some(cell(state: "init" | "opne"))'), /`state` is a State, got "opne"/) // also as one of several
+    fails(b('some(cell(x: 1 | "a"))'), /`x` is a nat, got "a"/)
+    fails(b('s == "opne"'), /these are never the same: `s`, which is State, and "opne"/)
+    fails(b('(x, s) == (y, "opne")'), /these are never the same: `s`, which is State, and "opne"/)
+    fails(`behaviour b(s: State) { match s { "opne" {} else {} } }`, /this arm never runs: `s`, which is State, never fits "opne"/)
+    // a union is a name for its texts: another one can have the same
+    assert.doesNotThrow(() => compile(HEADER + `pattern Door is "open" | "closed" behaviour b(s: State, d: Door) where s == d { assert none(cell(state: d)) }`))
   })
-
-  test('enum cases are checked', () =>
-    fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, state: .closed)) {}`, /`State` has no case `closed`/))
 
   test('types are checked at calls', () =>
     fails(`behaviour b(x: nat, y: nat) where some(cell(x, y, mine: 1)) {}`, /`mine` is a bool, got 1/))
@@ -81,7 +85,6 @@ describe('compile errors', () => {
     fails(`behaviour b() { click cell(x: "01") }`, /`x` is a nat, got "01"/)
     fails(`behaviour b() { click cell(mine: "yes") }`, /`mine` is a bool, got "yes"/)
     fails(`behaviour b(x: nat) { click cell(mine: x) }`, /`mine` is a bool, got `x`, which is nat/)
-    fails(`${P} behaviour b() { click item(id: State.open) }`, /`id` is a text, got State\.open/)
     fails(`pattern text is <any />`, /`text` is a reserved word/)
   })
 
@@ -117,8 +120,6 @@ describe('compile errors', () => {
     for (const word of ['len', 'click', 'hover', 'drag', 'type', 'keypress', 'within', 'all', 'in', 'true', 'nat', 'rawstring', '_']) {
       const reserved = new RegExp(`\`${word}\` is a reserved word`)
       fails(`pattern ${word} is <any />`, reserved)
-      fails(`enum ${word} { a }`, reserved)
-      fails(`enum E { ${word} }`, reserved)
       fails(`behaviour ${word}() {}`, reserved)
       fails(`behaviour b(${word}: nat) where some(<any data-x={1} />) {}`, reserved)
     }
@@ -207,9 +208,9 @@ describe('compile errors', () => {
     fails(b('tile & <i data-x="a" />'), both('nat', '"a"'))
     fails(b('<b data-x={x} /> & <b data-x={on} />'), both('nat', 'bool'))
     fails(b('<p>{<b data-x={1} /> & <b data-x={2} />}</p>'), both('1', '2'))
-    fails(`behaviour b() { assert none(cell(state: .open) & <any data-state="init" />) }`, /`data-state` can't be both "open" and "init"/)
-    // limits and enums that aren't known yet could be anything
-    assert.doesNotThrow(() => compile(HEADER + `behaviour b(s: State) { assert none(cell(state: s) & cell(state: .open)) }`))
+    fails(`behaviour b() { assert none(cell(state: "open") & <any data-state="init" />) }`, /`data-state` can't be both "open" and "init"/)
+    // limits and unions that aren't known yet could be anything
+    assert.doesNotThrow(() => compile(HEADER + `behaviour b(s: State) { assert none(cell(state: s) & cell(state: "open")) }`))
     assert.doesNotThrow(() => compile(`pattern few(n: nat(max: top), top: nat) is <i data-x={n} data-top={top} /> behaviour b(x: nat) { assert none(few(top: x) & <i data-x={5} />) and none(<i data-x={nat(max: x)} /> & <i data-x={5} />) and none(<i data-x={(x | 1) & nat(min: 1)} /> & <i data-x={2} />) }`))
     // one side of a | is enough, and values that aren't known may be the same
     for (const ok of ['(tile(x: 1) | tile(x: 2)) & tile(x: 2)', 'tile(x) & tile(x: y)', 'tile(x) & tile(x: 3)', 'tile(x: 1) & tile', 'tile(x: 1) & <i data-y={2} />', '<b data-x /> & <b data-x={2} />', '<b data-x={t} /> & <b data-x={nat} />'])
@@ -217,9 +218,9 @@ describe('compile errors', () => {
   })
 
   test('several values for a pattern argument, a | b', () => {
-    assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y, state: .init | .flagged)) {}`))
+    assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y, state: "init" | "flagged")) {}`))
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat) where some(cell(x, y: x | x + 1 | 3)) {}`))
-    fails(`behaviour b() where some(cell(state: .init | 3)) {}`, /`state` is a State, got 3/)
+    fails(`behaviour b() where some(cell(state: "init" | 3)) {}`, /`state` is a State, got 3/)
     fails(`behaviour b() where some(cell(x: 1..3 | 5)) {}`, /`x` is a nat, got a range/)
     fails(`behaviour b(x: nat, y: nat) where some(cell(x | y)) {}`, /this argument needs a label/)
     assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat) where some(cell(x, y)) { click cell(x: (x | y)) }`))
@@ -250,13 +251,13 @@ describe('compile errors', () => {
 
   test('a pattern calls itself only as the whole result of a comprehension, with names for arguments', () => {
     const CASCADE = `pattern cascade(x: nat, y: nat) is
-      cell(x, y) | cascade(x: x1, y: y1) for cell(x: x1, y: y1) in all(around(x, y, state: .init)) where none(around(x, y, mine: true))`
+      cell(x, y) | cascade(x: x1, y: y1) for cell(x: x1, y: y1) in all(around(x, y, state: "init")) where none(around(x, y, mine: true))`
     assert.doesNotThrow(() => compile(HEADER + CASCADE + ` behaviour b() { r := all(cascade(x: 1, y: 2)) assert some(cascade(x: 0, y: 0)) }`))
     fails(`pattern c(x: nat) is cell(x) | c(x)`, /`c` can only call itself as the whole result of a comprehension/)
     fails(`pattern c(x: nat) is cell(x) | (c(x: x1) & cell()) for cell(x: x1) in all(cell())`, /can only call itself as the whole result/)
     fails(`pattern c(x: nat) is cell(x) | cell(x: x1) for cell(x: x1) in all(cell()) where some(c(x: x1))`, /can only call itself as the whole result/)
     fails(`pattern c(x: nat) is cell(x) | cell(x: x1) for cell(x: x1) in all(c(x))`, /can only call itself as the whole result/)
-    fails(`pattern c(x: nat) is cell(x) | cell(state: .init) & c(x: x1) for cell(x: x1) in all(cell())`, /the comprehension that calls `c` can't be joined with &/)
+    fails(`pattern c(x: nat) is cell(x) | cell(state: "init") & c(x: x1) for cell(x: x1) in all(cell())`, /the comprehension that calls `c` can't be joined with &/)
     fails(`pattern c(x: nat) is cell(x) | c(x: x1 + 1) for cell(x: x1) in all(cell())`, /`c` calls itself with `x` being something else than a name its for reads \(x1\) or its own `x`/)
     fails(`pattern c(x: nat, y: nat) is cell(x, y) | c(x: y, y: x1) for cell(x: x1) in all(cell())`, /calls itself with `x` being something else/)
     fails(`pattern c(x: nat, y: nat) is cell(x, y) | c(x: x1) for cell(x: x1) in all(cell())`, /c\(x, y\) needs a value for `y`/)
@@ -306,7 +307,7 @@ describe('compile errors', () => {
   test('there is no spread', () => fails(`pattern p is <any ...cell() />`, /expected an attribute name, found "\.\."/))
 
   test('there are no comments', () => {
-    for (const src of ['// why\nenum A { a }', 'enum A { a } // why', 'enum A { a /* why */ }', 'pattern p is <a // why\n/>', 'pattern p is <a>{/* why */}</a>'])
+    for (const src of ['// why\npattern A is "a"', 'pattern A is "a" // why', 'pattern A is "a" /* why */ | "b"', 'pattern p is <a // why\n/>', 'pattern p is <a>{/* why */}</a>'])
       assert.throws(() => compile(src), /there are no comments/, src)
   })
 
@@ -332,7 +333,7 @@ describe('compile errors', () => {
     fails(`${P} { type nope <input /> }`, /unknown name `nope`/)
     fails(`${P} { type where <input /> }`, /expected the text to type .*found "where"/)
     assert.doesNotThrow(() => compile(`behaviour b(x: nat) where some(<any data-x={x} />) { type x <input /> }`))
-    assert.doesNotThrow(() => compile(`enum E { on, off } behaviour b(x: bool, e: E) { type x <input /> type e <input /> }`))
+    assert.doesNotThrow(() => compile(`pattern E is "on" | "off" behaviour b(x: bool, e: E) { type x <input /> type e <input /> }`))
     fails(`pattern field is <input /> behaviour b() { type field <input /> }`, /type needs a value, got a pattern/)
     fails(`behaviour b() { type "a" }`, /expected a value, found "}"/)
     fails(`behaviour b() { type "a" "b" }`, /expected a pattern, found "b"/)
@@ -360,24 +361,23 @@ describe('compile errors', () => {
   })
 
   test('keypress needs a known key, and has no target', () => {
-    assert.doesNotThrow(() => compile(`behaviour b() { keypress .space keypress .right }`))
-    fails(`behaviour b() { keypress .spcae }`, /unknown key `\.spcae`: the keys are \.space, \.enter/)
-    fails(`behaviour b() { keypress .toString }`, /unknown key/)
-    fails(`behaviour b() { keypress }`, /expected a key, e\.g\. \.space, found "}"/)
-    fails(`behaviour b() { keypress :space }`, /expected a key, e\.g\. \.space, found ":"/)
-    fails(`behaviour b() { keypress .space <button /> }`, /expected a statement, found "<"/)
-    fails(`behaviour b() { keypress .space cell() }`, /`cell` is a pattern/)
+    assert.doesNotThrow(() => compile(`behaviour b() { keypress "space" keypress "right" }`))
+    fails(`behaviour b() { keypress "spcae" }`, /unknown key "spcae": the keys are "space", "enter", "escape", .* and "right"/)
+    fails(`behaviour b() { keypress "toString" }`, /unknown key/)
+    fails(`behaviour b() { keypress "ArrowRight" }`, /unknown key/)
+    fails(`behaviour b() { keypress "space" <button /> }`, /expected a statement, found "<"/)
+    fails(`behaviour b() { keypress "space" cell() }`, /`cell` is a pattern/)
   })
 
   test('an invariant can\'t act on the page', () => {
-    for (const action of ['hover <button />', 'drag <b /> to <p />', 'type "a" <input />', 'keypress .space'])
+    for (const action of ['hover <button />', 'drag <b /> to <p />', 'type "a" <input />', 'keypress "space"'])
       fails(`behaviour b() {} invariant i(x: nat) where some(<any data-x={x} />) { ${action} }`, /can only contain `assert`/)
     const inv = (body: string) => `invariant i(s: State) where some(<any data-s={s} />) { ${body} }`
     const loop = `for cell(x) in all(cell())`
-    assert.doesNotThrow(() => compile(HEADER + inv(`match s { .init { ${loop} { assert some(cell(x)) } } .open {} .flagged {} }`)))
+    assert.doesNotThrow(() => compile(HEADER + inv(`match s { "init" { ${loop} { assert some(cell(x)) } } "open" {} "flagged" {} }`)))
     // nested ones too
     fails(inv(`${loop} { click cell(x) }`), /can only contain `assert`, `for`, `match` and `within`/)
-    fails(inv(`match s { .init {} .open { keypress .space } .flagged {} }`), /can only contain `assert`, `for`, `match` and `within`/)
+    fails(inv(`match s { "init" {} "open" { keypress "space" } "flagged" {} }`), /can only contain `assert`, `for`, `match` and `within`/)
     fails(inv(`within <p /> { click <b /> }`), /can only contain `assert`, `for`, `match` and `within`/)
     assert.doesNotThrow(() => compile(HEADER + inv(`within <p /> { ${loop} { assert some(cell(x)) } }`)))
   })
@@ -391,10 +391,7 @@ describe('compile errors', () => {
   })
 
   test('mistakes in comparisons', () => {
-    const mistake = (cond: string, message: RegExp) => fails(`enum Other { open } behaviour b() { assert ${cond} }`, message)
-    mistake('State.open == Other.open', /can't compare different types: State and Other/)
-    mistake('State.open == .closed', /`State` has no case `closed`/)
-    mistake('.open == .open', /needs a known enum type/)
+    const mistake = (cond: string, message: RegExp) => fails(`behaviour b() { assert ${cond} }`, message)
     mistake('cell() == cell()', /only values can be compared, got a pattern/)
     mistake('z == 1', /unknown name `z`/)
     mistake('cell()', /`cell` matches elements\. To ask if there is one on the page, use `some\(cell\(\.\.\.\)\)`/)
@@ -429,10 +426,9 @@ describe('compile errors', () => {
     mistake('(x, y) == x', /can't compare a tuple with a single value/)
     mistake('(x, y) == (x, y, 1)', /can't compare tuples of different lengths: 2 and 3/)
     mistake('(x, y) == (y, "a")', /these are never the same: `y`, which is nat, and "a"/)
-    mistake('(x, .open) == (y, .open)', /needs a known enum type/)
     mistake('(x,) == (y,)', /a tuple has at least two values/)
     mistake('some(cell(x: (x, y), y))', /a tuple can only be compared/)
-    assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat, s: State) where some(cell(x, y, state: s)) and (x, s) != (y, .open) {}`))
+    assert.doesNotThrow(() => compile(HEADER + `behaviour b(x: nat, y: nat, s: State) where some(cell(x, y, state: s)) and (x, s) != (y, "open") {}`))
   })
 
   test('mistakes in for, in a condition', () => {
@@ -445,7 +441,7 @@ describe('compile errors', () => {
     fails(`behaviour b${where} and none(for cell(x: a) in all(cell())) { click cell(x: a, y) }`, /unknown name `a`/)
     fails(`invariant i(x: nat) where some(for cell(x: a) in all(cell(x))) {}`, /needs a `where some\(\.\.\.\)`/)
     assert.doesNotThrow(() => compile(HEADER + `invariant i${where} {
-      assert len(for cell(x: a, y: b) in all(around(x, y)) where (a, b) != (x, y) and none(cell(x: a, y: b, state: .open)))
+      assert len(for cell(x: a, y: b) in all(around(x, y)) where (a, b) != (x, y) and none(cell(x: a, y: b, state: "open")))
         == len(for cell(x: c) in all(cell(mine: true)))
     }`))
   })
@@ -461,16 +457,22 @@ describe('compile errors', () => {
 })
 
 describe('inputs and match', () => {
-  const IN = `enum Input { mouse, key } `
+  const IN = `pattern Input is "mouse" | "key" `
   const W = `where some(cell(x, y))`
 
-  test('an enum no some(...) reads is an input, with every combination of cases', () => {
+  test('listed values no some(...) reads are an input, and each combination of them is a case of its own', () => {
     const m = compile(HEADER + IN + `
       behaviour one(x: nat, y: nat, input: Input) ${W} {}
       behaviour two(a: Input, b: Input) {}
+      behaviour three(on: bool, n: 1 | 2) {}
+      behaviour mixed(c: true | "mixed") {}
+      behaviour both(n: (1 | 2 | 3) & (2 | 3 | 4)) {}
       behaviour read(x: nat, y: nat, state: State) where some(cell(x, y, state)) {}`)
     assert.deepEqual(m.one.cases, [{ input: 'mouse' }, { input: 'key' }])
     assert.equal(m.two.cases.length, 4)
+    assert.deepEqual(m.three.cases, [{ on: 'true', n: '1' }, { on: 'true', n: '2' }, { on: 'false', n: '1' }, { on: 'false', n: '2' }])
+    assert.deepEqual([m.mixed.cases, m.both.cases], [[{ c: 'true' }, { c: 'mixed' }], [{ n: '2' }, { n: '3' }]])
+    for (const b of [m.one, m.two, m.three, m.mixed, m.both]) assert.deepEqual([b.enumerated, b.generated], [[], []])
     assert.deepEqual(m.read.cases, [{}])
   })
 
@@ -478,8 +480,8 @@ describe('inputs and match', () => {
     const m = compile(HEADER + IN + `
       behaviour mix(x: nat, y: nat, on: bool, input: Input, words: text, raw: rawstring, n: nat) ${W} and none(cell(x: n, y)) {}
       behaviour read(x: nat, y: nat) ${W} {}`)
-    assert.deepEqual(m.mix.generated.map(written), ['on: bool', 'words: text', 'raw: rawstring', 'n: nat'])
-    assert.deepEqual(m.mix.cases, [{ input: 'mouse' }, { input: 'key' }])
+    assert.deepEqual(m.mix.generated.map(written), ['words: text', 'raw: rawstring', 'n: nat'])
+    assert.equal(m.mix.cases.length, 4)
     assert.deepEqual(m.read.generated, [])
   })
 
@@ -492,11 +494,10 @@ describe('inputs and match', () => {
     assert.deepEqual(m.read.enumerated, [])
   })
 
-  test('values listed after a colon are an input with every one of them, and with no end to them they are generated', () => {
-    const m = compile(HEADER + `behaviour b(a: 1 | 2, b: "x" | "y", c: true | "mixed", d: nat | "99+", e: State.init | State.open) {}`)
-    assert.deepEqual(m.b.enumerated, [{ name: 'a', values: ['1', '2'] }, { name: 'b', values: ['x', 'y'] }, { name: 'c', values: ['true', 'mixed'] }])
-    assert.deepEqual(m.b.generated.map(written), ['d: nat | "99+"'])
-    assert.deepEqual(m.b.cases, [{ e: 'init' }, { e: 'open' }])
+  test('with a nat or a text beside them, listed values are generated', () => {
+    const m = compile(`behaviour b(d: nat | "99+", e: "none" | text(length: 3)) {}`)
+    assert.deepEqual(m.b.generated.map(written), ['d: nat | "99+"', 'e: "none" | text(length: 3)'])
+    assert.deepEqual([m.b.cases, m.b.enumerated], [[{}], []])
   })
 
   test('a nat with limits is an input with every value when there are few, and is generated when there are many', () => {
@@ -546,13 +547,14 @@ describe('inputs and match', () => {
     bad(`none(num(n: 0 - 1))`, /`n` is a nat, got -1/)
     bad(`none(num(n: 1.5))`, /`n` is a nat, got 1\.5/)
     bad(`none(few(n: 3))`, /`n` is 1 \| 2, got 3/)
+    bad(`none(few(n: 2 | 3))`, /`n` is 1 \| 2, got 3/)
     bad(`none(few(n: 3 | 4))`, /`n` is 1 \| 2, got 3 \| 4/)
     bad(`none(teen(n: nat(max: 12)))`, /`n` is nat\(min: 13, max: 19\), got nat\(max: 12\)/)
     bad(`none(teen(n: few_x))`, /`n` is nat\(min: 13, max: 19\), got `few_x`, which is 1 \| 2/)
     bad(`none(num(n: 1 & 2))`, /`1 & 2` can never match: nothing fits both/)
     bad(`none(num(n: nat & bool))`, /`nat & bool` can never match: nothing fits both/)
     // something is left, or it depends on a value
-    for (const cond of ['none(few(n: 2 | 3))', 'none(teen(n: nat(max: 13)))', 'none(few(n: x))', 'none(few(n: t))', 'none(num(n: x - 1))', 'none(teen(n: nat(max: x)))', 'none(num(n: x & nat(max: 3)))', 'none(num(n: x & 3))'])
+    for (const cond of ['none(few(n: 2 | 1))', 'none(teen(n: nat(max: 13)))', 'none(few(n: x))', 'none(few(n: t))', 'none(num(n: x - 1))', 'none(teen(n: nat(max: x)))', 'none(num(n: x & nat(max: 3)))', 'none(num(n: x & 3))'])
       ok(cond)
     // also in a behaviour's call
     fails(`behaviour d(n: 1 | 2) {} behaviour b() { d(n: 3) }`, /`n` is 1 \| 2, got 3/)
@@ -561,7 +563,8 @@ describe('inputs and match', () => {
 
   test('& between values in a definition', () => {
     const m = compile(`behaviour b(a: nat(min: 2) & nat(max: 4), b: (1 | 2 | 3) & (2 | 3 | 4), c: nat(min: 5) & text, d: nat & text(length: 1)) {}`)
-    assert.deepEqual(m.b.enumerated, [{ name: 'a', values: ['2', '3', '4'] }, { name: 'b', values: ['2', '3'] }, { name: 'd', values: [...'0123456789'] }])
+    assert.deepEqual(m.b.enumerated, [{ name: 'a', values: ['2', '3', '4'] }, { name: 'd', values: [...'0123456789'] }])
+    assert.deepEqual(m.b.cases, [{ b: '2' }, { b: '3' }])
     assert.deepEqual(m.b.generated.map(written), ['c: nat(min: 5) & text'])
     fails(`behaviour b(a: nat & bool) {}`, /<spec>:9: `nat & bool` can never match: nothing fits both/)
     // it's a nat, so it can be a limit and is calculated with, and never "a"
@@ -572,7 +575,8 @@ describe('inputs and match', () => {
   test('your own patterns about values', () => {
     const D = `pattern Digit is nat(min: 1, max: 9) pattern Status is "todo" | "done" pattern num(n: Digit) is <b data-n={n} /> pattern card(s: Status) is <i data-s={s} />`
     const m = compile(`${D} behaviour b(d: Digit, s: Status, e: Digit & nat(min: 8), n: Digit | nat(min: 20)) {}`)
-    assert.deepEqual(m.b.enumerated, [{ name: 'd', values: [...'123456789'] }, { name: 's', values: ['todo', 'done'] }, { name: 'e', values: ['8', '9'] }])
+    assert.deepEqual(m.b.enumerated, [{ name: 'd', values: [...'123456789'] }, { name: 'e', values: ['8', '9'] }])
+    assert.deepEqual(m.b.cases, [{ s: 'todo' }, { s: 'done' }])
     assert.deepEqual(m.b.generated.map(written), ['n: Digit | nat(min: 20)'])
     assert.equal(m.b.show({ d: '3', s: 'todo', e: '8', n: '20' }), 'b(d: 3, s: "todo", e: 8, n: 20)')
     // they match no elements, so the debugger doesn't list them
@@ -738,13 +742,11 @@ describe('inputs and match', () => {
   })
 
   test('mistakes in values listed after a colon', () => {
-    const P = `pattern p(n: 1 | 2, s: State.init | State.open, m: nat | "99+") is <any data-n={n} data-s={s} data-m={m} />`
+    const P = `pattern p(n: 1 | 2, s: "init" | "open", m: nat | "99+") is <any data-n={n} data-s={s} data-m={m} />`
     fails(`${P} behaviour b() { click p(n: "a") }`, /`n` is 1 \| 2, got "a"/)
-    fails(`${P} behaviour b() { click p(s: "init") }`, /`s` is State\.init \| State\.open, got "init"/)
-    assert.doesNotThrow(() => compile(HEADER + `${P} behaviour b(x: nat, t: text) { click p(n: t) click p(n: "1") click p(m: t) click p(m: x) click p(m: "99+") click p(n: x) click p(s: .open) }`))
-    fails(`behaviour b(s: State.closed) {}`, /`State` has no case `closed`/)
+    fails(`${P} behaviour b() { click p(s: "flagged") }`, /`s` is "init" \| "open", got "flagged"/)
+    assert.doesNotThrow(() => compile(HEADER + `${P} behaviour b(x: nat, t: text) { click p(n: t) click p(n: "1") click p(m: t) click p(m: x) click p(m: "99+") click p(n: x) click p(s: "open") }`))
     fails(`behaviour b(s: 1 | Sate) {}`, /unknown pattern `Sate`/)
-    fails(`behaviour b(s: Sate.open) {}`, /unknown enum `Sate`/)
   })
 
   test('mistakes in range types', () => {
@@ -764,9 +766,9 @@ describe('inputs and match', () => {
 
   test('mistakes are compile errors, in every block', () => {
     const b = (body: string) => `${IN} behaviour b(x: nat, y: nat, input: Input) ${W} { ${body} }`
-    fails(b(`match input { .mouse {} .touch {} }`), /no case `touch`/)
-    fails(b(`match nope { .mouse {} }`), /unknown name `nope`/)
-    fails(b(`match input { .mouse {} .key { click cell(x: z, y) } }`), /unknown name `z`/)
+    fails(b(`match input { "mouse" {} "touch" {} }`), /this arm never runs: `input`, which is Input, never fits "touch"/)
+    fails(b(`match nope { "mouse" {} }`), /unknown name `nope`/)
+    fails(b(`match input { "mouse" {} "key" { click cell(x: z, y) } }`), /unknown name `z`/)
     // in every arm, and in the `else`
     fails(b(`match x { nat {} } match y { 1 {} else { click cell(x: z, y) } }`), /unknown name `z`/)
   })
@@ -784,17 +786,17 @@ describe('inputs and match', () => {
       'match few { 1 {} else {} }',
       'match on { true {} false {} }',
       'match t { "a" | "b" {} nat { assert x == 1 } text(length: nat(min: 3)) {} else {} }',
-      'match input { .mouse {} else {} }',
-      'match input { Input.mouse | .key {} }',
+      'match input { "mouse" {} else {} }',
+      'match input { "mouse" | "key" {} }',
       'match x { else {} }',
     ])
       assert.doesNotThrow(() => compile(HEADER + b(ok)), ok)
 
     // a value that's listed, and has no arm
-    fails(b('match input { .mouse {} }'), /no arm matches `input` when it's \.key: add one, or an `else`/)
+    fails(b('match input { "mouse" {} }'), /no arm matches `input` when it's "key": add one, or an `else`/)
     fails(b('match few { 1 {} }'), /no arm matches `few` when it's 2 or "many": add one, or an `else`/)
     fails(b('match on { true {} }'), /no arm matches `on` when it's false: add one, or an `else`/)
-    fails(b('match input {}'), /no arm matches `input` when it's \.mouse or \.key/)
+    fails(b('match input {}'), /no arm matches `input` when it's "mouse" or "key"/)
     fails(b('match x {}'), /a match needs at least one arm/)
 
     // an arm that can never run
@@ -802,7 +804,7 @@ describe('inputs and match', () => {
     fails(b('match x { 1 {} 2 {} 1 | 2 {} else {} }'), /this arm never runs: the ones before it match everything it does/)
     fails(b('match t { nat {} nat(max: 3) {} else {} }'), /this arm never runs: the ones before it match everything it does/)
     fails(b('match t { text(length: nat(min: 2)) {} "abc" {} else {} }'), /this arm never runs: the ones before it match everything it does/)
-    fails(b('match input { .mouse {} .key {} .key {} }'), /this arm never runs: the ones before it match everything it does/)
+    fails(b('match input { "mouse" {} "key" {} "key" {} }'), /this arm never runs: the ones before it match everything it does/)
     fails(b('match few { nat {} "many" {} else {} }'), /this `else` never runs: the arms before it match everything `few` can be/)
     fails(b('match x { nat {} else {} }'), /this `else` never runs: the arms before it match everything `x` can be/)
     fails(b('match x { "a" {} else {} }'), /this arm never runs: `x`, which is nat, never fits "a"/)
@@ -821,7 +823,7 @@ describe('patterns, for the debugger', () => {
       pattern cascade(x: nat, y: nat) is
         cell(x, y)
           | cascade(x: x1, y: y1)
-              for cell(x: x1, y: y1) in all(around(x, y, state: .init))
+              for cell(x: x1, y: y1) in all(around(x, y, state: "init"))
               where none(around(x, y, mine: true))
       pattern either(x: nat, state: State, on: bool) is cell(x, state) | cell(state, mine: on)
       pattern unused(n: nat) is <b />
@@ -830,7 +832,7 @@ describe('patterns, for the debugger', () => {
     assert.deepEqual(kinds('cell'), ['x: page', 'y: page', 'state: page', 'mine: page'])
     assert.deepEqual(kinds('around'), ['x: nat', 'y: nat', 'state: page', 'mine: page'])
     assert.deepEqual(kinds('cascade'), ['x: nat', 'y: nat'])
-    assert.deepEqual(kinds('either'), ['x: nat', 'state: page', 'on: bool'])
+    assert.deepEqual(kinds('either'), ['x: nat', 'state: page', 'on: listed'])
     assert.deepEqual(kinds('unused'), ['n: nat'])
     assert.deepEqual(kinds('plain'), [])
   })

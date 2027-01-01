@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { p, syntax, word } from './syntax.ts'
-import { enumCase, no, string, value as anyValue, whole, yes } from './values.ts'
+import { no, string, value as anyValue, whole, yes } from './values.ts'
 
 // ---- a bind in a definition: a name, and the pattern its value matches --------
 
@@ -15,7 +15,7 @@ export const named = syntax({ name: word, pattern: word }, ({ name, pattern }) =
   out: { id: name, pattern: { kind: 'id', id: pattern } },
 }))
 
-const value = fc.oneof(whole, string, yes, no, enumCase)
+const value = fc.oneof(whole, string, yes, no)
 
 export const oneValue = syntax({ name: word, value }, ({ name, value }) => ({
   in: p`${name}: ${value}`,

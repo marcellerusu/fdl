@@ -42,18 +42,7 @@ export const no = syntax({}, () => ({
   out: { kind: 'bool', v: false },
 }))
 
-export const enumCase = syntax({ type: word, name: word }, ({ type, name }) => ({
-  in: p`${type}.${name}`,
-  out: { kind: 'case', type, name },
-}))
-
-// its enum is the one that's expected there
-export const enumCaseShort = syntax({ name: word }, ({ name }) => ({
-  in: p`.${name}`,
-  out: { kind: 'case', type: null, name },
-}))
-
-const one = fc.oneof(id, whole, decimal, string, escapes, yes, no, enumCase, enumCaseShort)
+const one = fc.oneof(id, whole, decimal, string, escapes, yes, no)
 
 // ---- several ----------------------------------------------------------------
 
@@ -134,8 +123,9 @@ export const mistakes = {
   'a / b': '1:3: expected nothing more, found "/"',
   'a % b': '1:3: unexpected character "%"',
   '1.': '1:2: expected nothing more, found "."',
-  '.5': '1:2: expected an enum case, found "5"',
-  'State.': '1:7: expected an enum case, found end of file',
+  '.5': '1:1: expected a value, found "."',
+  '.open': '1:1: expected a value, found "."',
+  'State.open': '1:6: expected nothing more, found "."',
   '"open': '1:1: unterminated string',
   '"open\nflagged"': '1:1: unterminated string',
   '"open\\': '1:1: unterminated string',

@@ -58,8 +58,8 @@ skill, which tells an agent not to run it itself: it waits for the window to be 
     stand-in values: it's read off the page if that's a pattern (not a query) that reads it in every alternative. So a
     parameter isn't read off the page if it goes through arithmetic (`around`'s `data-x={(x - 1)..=(x + 1)}`), if it's
     under a pattern that calls itself (`cascade`), or if only some alternatives of `p | q` read it (sudoku's `peer`).
-    One that isn't is an input: an enum's cases, `true` or `false`, or a typed `text` or `nat`.
-  - **Matches nothing** means: no choice of the inputs from a list (an enum's cases, `true` or `false`) gives an
+    One that isn't is an input: listed values, or a typed `text` or `nat`.
+  - **Matches nothing** means: no choice of the inputs from a list (listed values) gives an
     element. A pattern with a typed input isn't in it, since what it matches depends on what's typed.
   - **A pattern's form** is a behaviour's form (below), with values read off the page where a behaviour has values
     from the page, except:
@@ -73,8 +73,8 @@ skill, which tells an agent not to run it itself: it waits for the window to be 
       typed: with nothing chosen, every element the pattern matches. Hovering a value or an element in a dropdown
       outlines only its elements, until the mouse leaves. Closing the form takes them away. The outlines follow the
       app when it's scrolled or the panel is resized. Detached, they go with the overlay they're drawn on.
-  - **Can run** means: some choice of the values that come from a list (the page's, an enum's cases, a range's
-    numbers, `true` or `false`) passes the behaviour's `where`. A part of `where` that reads a `text` or `nat` input
+  - **Can run** means: some choice of the values that come from a list (the page's, listed values, a range's
+    numbers) passes the behaviour's `where`. A part of `where` that reads a `text` or `nat` input
     is left out, because that value will be typed, and nothing is typed yet. As in a walk, a body that starts by
     calling another behaviour needs that one's `where` to hold too, except when the behaviour has a `text` or `nat`
     input: building the body needs its value. A `where` that fails the run (a computed `nat` was negative) doesn't pass.
@@ -87,7 +87,7 @@ skill, which tells an agent not to run it itself: it waits for the window to be 
     Hovering a value or an element tints its row and outlines its elements over the app.
   - Choosing a value narrows the other values to those that go with it. Once the values from the page all come from
     one element, they fill in. Choosing an element fills in every value from the page it gives.
-  - An enum, a range or a `bool` has a dropdown of its values, as the spec writes them (`Mode.fast`, `3`, `true`).
+  - Listed values, a `bool` and a range have a dropdown, with each as the spec writes it (`"fast"`, `true`, `3`).
   - Every dropdown starts with `any`, which clears the value.
   - A dropdown only offers values with which the `where` can hold, given the other values chosen and what's typed.
   - A `text` or `nat` is a text field: empty is `any`, and hovering it says the runner will make one up. What's typed
@@ -128,7 +128,7 @@ covers detaching, going back to the step, and choosing another step. It also ope
 checks its list and the folded "can't run", asks before exploring from another step, and closes it. `test/run.test.ts`
 checks which behaviours can run on a page, with a `where` part that reads a string left out, and bools and ranges tried.
 `test/explore.test.ts` drives the form: grouped values and their elements, outlining them in the app, narrowing and
-filling in, choosing an element, a typed value turning another red, a `nat` that isn't one, enum and `bool`
+filling in, choosing an element, a typed value turning another red, a `nat` that isn't one, listed and `bool`
 dropdowns, elements folded 5 at a time, a long dropdown keeping its scroll when it's drawn again, running steps (with
 values left out picked), a failing step and the steps after it, and adding in the middle. `test/run.test.ts`
 checks that a replay goes on after a failure, and that `make` keeps typed values.
@@ -163,7 +163,7 @@ Decided, and not built yet unless it's under Implemented:
     element fills in every value it gives. Hovering a value or an element shows the element(s) in the app.
   - An element is shown as its real tag with all its attributes, cut short with `…` when there are many, and whole on
     hover.
-  - An enum, a range: a dropdown of its values. A `bool`: a dropdown with `true` and `false`.
+  - Listed values, a range: a dropdown of them. A `bool`: a dropdown with `true` and `false`.
   - A `text` or `nat`: `any` until clicked, then typed. Hovering it says the runner will make one up. A string is
     trimmed at both ends, nothing else. A `nat` has to be a whole number.
   - A value left `any` is filled in by the runner when the step runs, and stored with it.
@@ -184,13 +184,13 @@ patterns match: nothing is run or added to the exploration.
   tab later.
 - **The list**: every pattern, in the order the spec declares them, with pages as the behaviours have.
   - **Matches nothing (n)**, folded, as **can't run (n)** is: the patterns that no choice of the values from a list
-    (the page's, an enum's cases, `true` or `false`) gives an element for.
+    (the page's, listed ones) gives an element for.
   - A pattern that needs typed values stays in the list, as a behaviour does whose `where` reads a typed value:
     whether it matches depends on what's typed.
 - **Read off the page, or typed.** A parameter is read off the page, as a behaviour's page values are, unless it can't
   be: it goes through arithmetic (`around`'s `data-x={(x - 1)..=(x + 1)}`), it's under a pattern that calls itself
-  (`cascade`), or only some alternatives of `p | q` read it. One that can't is an input, as a behaviour's are: an enum
-  or a `bool` has a dropdown of its values, a `text` or a `nat` is typed.
+  (`cascade`), or only some alternatives of `p | q` read it. One that can't is an input, as a behaviour's are: listed values
+  and a `bool` have a dropdown, a `text` or a `nat` is typed.
 - **The form** is the behaviour's form, and works the same: dropdowns with the elements folded under each value,
   choosing a value narrows the others, choosing an element fills in its values, hovering one outlines its elements.
   Except:
@@ -219,7 +219,7 @@ patterns match: nothing is run or added to the exploration.
   - What does `none(...)` show, or a `some(...)` that matches nothing? Near misses?
   - `for d in all(p) where ...`, `len(...) == n`, patterns inside `within`.
 - **Which of a pattern's dropdowns wait for its typed values.** For now every one is disabled until each `text` and
-  `nat` is typed: with one missing nothing matches, so a dropdown would only offer `any`. An enum's or a `bool`'s
+  `nat` is typed: with one missing nothing matches, so a dropdown would only offer `any`. One for listed values or a `bool`
   could stay open instead, as only those read off the page were meant to wait. No example has a pattern with both
   yet. Settled on what's built for now; may be revised.
 - **Invariants per step.** Show which held after each step, not only the failure?

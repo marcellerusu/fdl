@@ -33,10 +33,10 @@ export const typeText = syntax({ text: fc.oneof(string, escapes, id), pattern: a
   out: { kind: 'type', text: text.out, pattern: pattern.out },
 }))
 
-// a key can be a reserved word
-export const keypress = syntax({ key: fc.oneof(word, fc.constant('right')) }, ({ key }) => ({
-  in: p`keypress .${key}`,
-  out: { kind: 'keypress', key },
+// which keys there are is for the compiler
+export const keypress = syntax({ key: string }, ({ key }) => ({
+  in: p`keypress ${key}`,
+  out: { kind: 'keypress', key: key.out },
 }))
 
 const action = fc.oneof(click, rightClick, hover, drag, typeText, keypress)
@@ -123,10 +123,11 @@ export const statementMistakes = {
   'type 3 a': `1:6: ${TEXT}, found "3"`,
   'type "hi"': '1:10: expected a value, found end of file',
   'type "a" "b"': '1:10: expected a pattern, found "b"',
-  'keypress': '1:9: expected a key, e.g. .space, found end of file',
-  'keypress enter': '1:10: expected a key, e.g. .space, found "enter"',
-  'keypress .': '1:11: expected a key, found end of file',
-  'keypress .enter a': '1:17: expected nothing more, found "a"',
+  'keypress': '1:9: expected a key, e.g. "space", found end of file',
+  'keypress enter': '1:10: expected a key, e.g. "space", found "enter"',
+  'keypress right': '1:10: expected a key, e.g. "space", found "right"',
+  'keypress .enter': '1:10: expected a key, e.g. "space", found "."',
+  'keypress "enter" a': '1:18: expected nothing more, found "a"',
   'r := a': '1:6: expected "all", found "a"',
   'r := all()': '1:10: expected a value, found ")"',
   'r := all(1)': '1:10: expected a pattern, found "1"',
@@ -144,5 +145,6 @@ export const mistakes = {
   'behaviour b()': '1:14: expected "{", found end of file',
   'behaviour b() click a': '1:15: expected "{", found "click"',
   'behaviour b() { click a': '1:24: expected a statement, found end of file',
-  'behavior b() {}': '1:1: expected enum, pattern, behaviour or invariant, found "behavior"',
+  'behavior b() {}': '1:1: expected pattern, behaviour or invariant, found "behavior"',
+  'enum State { open }': '1:1: expected pattern, behaviour or invariant, found "enum"',
 }

@@ -235,8 +235,7 @@ function pairsIn(c: Cond & { kind: 'compare' }): [Expr, Expr][] {
   if (l.items.length !== r.items.length) throw new Error(`can't compare tuples of different lengths: ${l.items.length} and ${r.items.length}`)
   return l.items.map((item, i) => [item, r.items[i]])
 }
-// (an enum's case, until they go)
-const textIn = (e: Expr, around: Around) => (e.kind === 'case' ? around.named(e).all()[0] : String(around.value(e)))
+const textIn = (e: Expr, around: Around) => String(around.value(e))
 const textPattern = (text: string) => only(text, numberIn(text) === undefined && text !== 'true' && text !== 'false' ? JSON.stringify(text) : text)
 
 // the mistakes in `c`. `possible`: what the value of an expression can be
@@ -272,7 +271,7 @@ function unlessEndless<T>(make: () => T): T | undefined {
 // what `c` asks of the value that's matched, which `around.value` knows as a variable. `named`: a variable that can only be that text
 function conditionRule(c: Cond, around: Around, named: (text: string) => Variable): Rule {
   const isIt = (e: Expr) => e.kind === 'id' && e.id === 'value'
-  const side = (e: Expr): string | Calc => (e.kind === 'case' ? textIn(e, around) : (around.value(e) as string | Calc))
+  const side = (e: Expr): string | Calc => around.value(e) as string | Calc
   const about = (e: Expr, rule: Rule): Rule => {
     if (isIt(e)) return rule
     const v = side(e)

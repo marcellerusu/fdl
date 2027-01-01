@@ -1,8 +1,8 @@
-enum State { init, open, flagged }
+pattern State is "init" | "open" | "flagged"
 
-enum Input { mouse, spacebar }
+pattern Input is "mouse" | "spacebar"
 
-enum Level { beginner, intermediate, expert }
+pattern Level is "beginner" | "intermediate" | "expert"
 
 pattern board(width: nat, height: nat, mines: nat) is
   <any data-width={width} data-height={height} data-mines={mines} />
@@ -20,7 +20,7 @@ pattern around(x: nat, y: nat, state: State, mine: bool) is
 pattern cascade(x: nat, y: nat) is
   cell(x, y)
     | cascade(x: x1, y: y1)
-        for cell(x: x1, y: y1) in all(around(x, y, state: .init))
+        for cell(x: x1, y: y1) in all(around(x, y, state: "init"))
         where none(around(x, y, mine: true))
 
 invariant cells_are_unique(x: nat, y: nat)
@@ -37,13 +37,13 @@ invariant board_matches_config(width: nat, height: nat, mines: nat)
 }
 
 behaviour open(x: nat, y: nat)
-  where some(cell(x, y, state: .init, mine: false))
+  where some(cell(x, y, state: "init", mine: false))
 {
   before := all(cell())
   region := all(cascade(x, y))
   click cell(x, y)
   for cell(x: x1, y: y1) in region {
-    assert some(cell(x: x1, y: y1, state: .open))
+    assert some(cell(x: x1, y: y1, state: "open"))
   }
   for cell(x: x1, y: y1, state) in before
     where none(for cell(x: x2, y: y2) in region where (x2, y2) == (x1, y1))
@@ -55,40 +55,40 @@ behaviour open(x: nat, y: nat)
 behaviour choose_level(level: Level) {
   click level_button(level)
   match level {
-    .beginner {
+    "beginner" {
       assert some(board(width: 9, height: 9, mines: 10))
     }
-    .intermediate {
+    "intermediate" {
       assert some(board(width: 16, height: 16, mines: 40))
     }
-    .expert {
+    "expert" {
       assert some(board(width: 30, height: 16, mines: 99))
     }
   }
 }
 
 behaviour chord(x: nat, y: nat, input: Input)
-  where some(cell(x, y, state: .open))
-    and len(around(x, y, state: .flagged))
+  where some(cell(x, y, state: "open"))
+    and len(around(x, y, state: "flagged"))
      == len(around(x, y, mine: true))
-    and none(around(x, y, state: .flagged, mine: false))
+    and none(around(x, y, state: "flagged", mine: false))
 {
   before := all(cell())
   region := all(
     cascade(x: x1, y: y1)
-      for cell(x: x1, y: y1) in all(around(x, y, state: .init))
+      for cell(x: x1, y: y1) in all(around(x, y, state: "init"))
   )
   match input {
-    .mouse {
+    "mouse" {
       click cell(x, y)
     }
-    .spacebar {
+    "spacebar" {
       hover cell(x, y)
-      keypress .space
+      keypress "space"
     }
   }
   for cell(x: x1, y: y1) in region {
-    assert some(cell(x: x1, y: y1, state: .open))
+    assert some(cell(x: x1, y: y1, state: "open"))
   }
   for cell(x: x1, y: y1, state) in before
     where none(for cell(x: x2, y: y2) in region where (x2, y2) == (x1, y1))
@@ -99,17 +99,17 @@ behaviour chord(x: nat, y: nat, input: Input)
 
 behaviour toggle_flag(x: nat, y: nat, state: State, input: Input)
   where some(cell(x, y, state))
-    and none(cell(x, y, state: .open))
+    and none(cell(x, y, state: "open"))
 {
   match input {
-    .mouse {
+    "mouse" {
       right click cell(x, y)
     }
-    .spacebar {
+    "spacebar" {
       hover cell(x, y)
-      keypress .space
+      keypress "space"
     }
   }
   assert none(cell(x, y, state))
-  assert none(cell(x, y, state: .open))
+  assert none(cell(x, y, state: "open"))
 }

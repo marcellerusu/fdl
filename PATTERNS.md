@@ -313,7 +313,7 @@ after each one.
    - [x] in a call, where they can be computed: `cell(x: nat(min: x - 1, max: x + 1))`
    - [x] settled by another bind: `current: nat(min: 1, max: total), total: nat`
 3. [x] **`text(length)` and `rawstring(length)`.**
-4. [x] **Values are text while a spec runs.** Enums keep their own rules until slice 10.
+4. [x] **Values are text while a spec runs.**
 5. [x] **`&` between values**, and the error when nothing can ever match. A computed value that doesn't fit matches nothing.
 6. [x] **Your own: `pattern HumanAge is nat(max: 120)`.**
    - [x] a name for a pattern about values, used wherever one goes
@@ -330,9 +330,10 @@ after each one.
 9. [x] **`match` with patterns, and `else`.**
    - [x] patterns as arms, tried in order
    - [x] `_` goes
-10. [ ] **Unions of strings replace enums**, and `keypress "space"`. All the examples but sudoku change.
+10. [x] **Unions of strings replace enums**, and `keypress "space"`. All the examples but sudoku change. Listed values run as
+    their own behaviours.
 11. [ ] **`all(Digit)`**, and `for` through it.
-12. [ ] **Generating:** listed values as their own behaviours, and trying values until the `where` passes.
+12. [ ] **Generating:** trying values until the `where` passes.
 13. [ ] **Ranges go.** Sudoku and minesweeper move over. Compare how long the examples take before and after.
 14. [ ] **Docs:** the fdl skill, `DEBUGGER.md`, `CLAUDE.md`. Then this file is deleted.
 

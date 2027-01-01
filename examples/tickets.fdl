@@ -1,6 +1,6 @@
-enum Status { todo, in_progress, in_review, done }
+pattern Status is "todo" | "in_progress" | "in_review" | "done"
 
-enum Field { title, description, assignee }
+pattern Field is "title" | "description" | "assignee"
 
 pattern field(name: Field, content: text) is
   <any data-field={name}>{content}</any>
@@ -13,9 +13,9 @@ pattern card(
 ) is
   <any role="listitem">
     <any data-status={status}>
-      {field(name: .title, content: title)}
-      {field(name: .description, content: description)}
-      {field(name: .assignee, content: assignee)}
+      {field(name: "title", content: title)}
+      {field(name: "description", content: description)}
+      {field(name: "assignee", content: assignee)}
     </any>
   </any>
 
@@ -81,13 +81,13 @@ behaviour create(title: text, description: text, assignee: text) {
     for field(content) in all(field()) {
       assert content == ""
     }
-    type title input(name: .title)
-    type description input(name: .description)
+    type title input(name: "title")
+    type description input(name: "description")
     type assignee assignee_input()
     click <button type="submit">Create</button>
   }
   assert none(<dialog open />)
-  assert some(card(title, description, assignee, status: .todo))
+  assert some(card(title, description, assignee, status: "todo"))
 }
 
 behaviour create_for_existing(
@@ -97,13 +97,13 @@ behaviour create_for_existing(
 ) where some(filter(assignee)) {
   click <button>Create ticket</button>
   within <dialog open /> {
-    type title input(name: .title)
-    type description input(name: .description)
+    type title input(name: "title")
+    type description input(name: "description")
     click assignee_input()
     click option(assignee)
     click <button type="submit">Create</button>
   }
-  assert some(card(title, description, assignee, status: .todo))
+  assert some(card(title, description, assignee, status: "todo"))
 }
 
 behaviour move(title: text, to: Status)

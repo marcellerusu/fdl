@@ -7,12 +7,12 @@ import * as app from './app.ts'
 import { elements, findAll, findAllIn, readings, waysOf } from './dom.ts'
 import { numberIn } from './patterns/index.ts'
 
-/** What happened to an invariant, or to a behaviour with one combination of its enum inputs. */
+/** What happened to an invariant, or to a behaviour with one combination of its listed inputs. */
 export type Result = {
   kind: 'behaviour' | 'invariant'
   /** as declared */
   decl: string
-  /** `decl`, with the enum inputs if it has any */
+  /** `decl`, with the listed inputs if it has any */
   name: string
   /** how many times it was checked and held. (a behaviour: how many times it got to its end, also when called) */
   passed: number
@@ -102,7 +102,7 @@ class Run {
 
   /**
    * Whether `b` can happen now, for the debugger's list: some choice of the values that are chosen from a list (the
-   * page's, enum cases, a range's numbers, true or false) passes its `where`. A `text` or `nat` input is typed in
+   * page's, a listed one, a range's number) passes its `where`. A `text` or `nat` input is typed in
    * the debugger, so it has no value yet, and the parts of `where` that read one are left out. A `where` that fails
    * the run (a computed nat was negative) doesn't pass.
    */
@@ -128,9 +128,8 @@ class Run {
   }
 
   /**
-   * Whether pattern `p` matches something now, for the debugger's list: some choice of its inputs from a list (an
-   * enum's cases, `true` or `false`) gives an element. One with a `text` or `nat` input does: what it matches depends
-   * on what's typed, and nothing is yet.
+   * Whether pattern `p` matches something now, for the debugger's list: some choice of its listed inputs gives an element.
+   * One with a `text` or `nat` input does: what it matches depends on what's typed, and nothing is yet.
    */
   matchesSomething(p: DeclaredPattern): boolean {
     if (p.params.some((q) => q.kind === 'text' || q.kind === 'nat')) return true
@@ -139,7 +138,7 @@ class Run {
 
   /**
    * For the debugger's form of pattern `p`: every choice of its values from a list (those read off the page, its
-   * enums' cases, `true` or `false`) that gives an element, given `typed`, its `text` and `nat` inputs. Each comes
+   * listed values) that gives an element, given `typed`, its `text` and `nat` inputs. Each comes
    * with the elements it gives. Nothing, until every one of them is typed.
    */
   patternChoices(p: DeclaredPattern, typed: Values): { values: Values; elements: Element[] }[] {
@@ -156,10 +155,9 @@ class Run {
     return found
   }
 
-  /** Every choice of `b`'s values that are chosen from a list: each candidate on the page, with each enum case, range number and bool. */
+  /** Every choice of `b`'s values that are chosen from a list: each candidate on the page, with each listed value and range number. */
   *listed(b: Behaviour): Generator<Values> {
-    const lists = [...b.enumerated, ...b.generated.filter((g) => g.kind === 'bool').map((g) => ({ name: g.name, values: ['true', 'false'] }))]
-    const choices = lists.reduce<Values[]>((all, { name, values }) => all.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])
+    const choices = b.enumerated.reduce<Values[]>((all, { name, values }) => all.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])
     for (const found of findAll(this.app.doc, b.node)) for (const inputs of b.cases) for (const choice of choices) yield { ...found, ...inputs, ...choice }
   }
 
@@ -230,7 +228,7 @@ class Run {
       case 'type':
         return this.act('type', cmd.where, () => app.type(this.only(cmd.node, cmd.where), cmd.text))
       case 'keypress':
-        return this.act(`keypress .${cmd.key}`, cmd.where, () => app.press(this.app.doc, cmd.key))
+        return this.act(`keypress ${JSON.stringify(cmd.key)}`, cmd.where, () => app.press(this.app.doc, cmd.key))
       case 'drag':
         return this.act('drag', cmd.where, () =>
           app.hover(this.app, this.only(cmd.node, cmd.where)) ?? app.drag(this.app, this.only(cmd.node, cmd.where), this.only(cmd.to, cmd.where)))
@@ -363,20 +361,20 @@ class Run {
   }
 }
 
-/** Where a parameter's value comes from: the page, an enum's cases, a range, `true` or `false`, or typed (a `text` or `nat` input). */
-export type ParamKind = 'page' | 'enum' | 'range' | 'bool' | 'text' | 'nat'
+/** Where a parameter's value comes from: the page, listed values, a range, or typed (a `text` or `nat` input). */
+export type ParamKind = 'page' | 'listed' | 'range' | 'text' | 'nat'
 export function paramsOf(b: Behaviour): { name: string; kind: ParamKind }[] {
   return b.params.map((name) => {
-    if (name in b.cases[0]) return { name, kind: 'enum' }
+    if (name in b.cases[0]) return { name, kind: 'listed' }
     if (b.enumerated.some((e) => e.name === name)) return { name, kind: 'range' }
     const g = b.generated.find((g) => g.name === name)
     if (!g) return { name, kind: 'page' }
-    return { name, kind: g.kind }
+    return { name, kind: g.kind === 'nat' ? 'nat' : 'text' }
   })
 }
-/** Every choice of pattern `p`'s inputs from a list: its enums' cases, `true` or `false`. */
+/** Every choice of pattern `p`'s inputs from a list. */
 function inputsOf(p: DeclaredPattern): Values[] {
-  const lists = p.params.flatMap((q): { name: string; values: unknown[] }[] => (q.kind === 'enum' ? [{ name: q.name, values: q.cases! }] : q.kind === 'bool' ? [{ name: q.name, values: ['true', 'false'] }] : []))
+  const lists = p.params.flatMap((q) => (q.values ? [{ name: q.name, values: q.values }] : []))
   return lists.reduce<Values[]>((all, { name, values }) => all.flatMap((c) => values.map((v) => ({ ...c, [name]: v }))), [{}])
 }
 
@@ -413,7 +411,7 @@ function shuffle<T>(list: T[], random: () => number): T[] {
 
 // ---- walks --------------------------------------------------------------------
 
-/** A behaviour with one combination of its enum inputs. */
+/** A behaviour with one combination of its listed inputs. */
 type Variant = { b: Behaviour; inputs: Values; name: string }
 
 /** One step of a walk: a behaviour and its values. */
@@ -482,7 +480,7 @@ export function runSpec(src: string, file: string, html: string, { walks, steps,
   return { results: [...results.values()], steps: taken }
 }
 
-/** The spec's invariants, every behaviour with each combination of its enum inputs, and its patterns (for the debugger). */
+/** The spec's invariants, every behaviour with each combination of its listed inputs, and its patterns (for the debugger). */
 function prepare(src: string, file: string): { invariants: Invariant[]; variants: Variant[]; patterns: DeclaredPattern[] } {
   const decls: (Behaviour | Invariant | DeclaredPattern)[] = Object.values(compile(src, file))
   const invariants = decls.filter((d) => d.kind === 'invariant')
@@ -623,7 +621,7 @@ export function debugWalk(src: string, file: string, html: string, seed: number,
  * tries `first` before the others: walks have consecutive seeds, so they start with every case in turn.
  */
 function randomWalk(run: Run, variants: Variant[], first: Variant | undefined, walk: WalkStep[], steps: number) {
-  // a behaviour first, then one of its enum cases, so one with many cases isn't picked more often
+  // a behaviour first, then one of its cases, so one with many cases isn't picked more often
   const behaviours = [...new Set(variants.map((v) => v.b))].map((b) => variants.filter((v) => v.b === b))
   const ran = new Set<Variant>()
   next: while (walk.length < steps) {

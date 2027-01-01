@@ -8,12 +8,11 @@ import * as conditions from './conditions.ts'
 import * as invariant from './invariant.ts'
 import * as patterns from './patterns.ts'
 import type { Case } from './syntax.ts'
-import * as types from './types.ts'
 import * as values from './values.ts'
 
 // the other exports are mistakes and the like
 const isCase = (entry: [string, unknown]): entry is [string, Case] => entry[1] instanceof fc.Arbitrary
-const exports: Record<string, unknown> = { ...types, ...binds, ...values, ...patterns, ...conditions, ...invariant, ...behaviour }
+const exports: Record<string, unknown> = { ...binds, ...values, ...patterns, ...conditions, ...invariant, ...behaviour }
 const cases = Object.fromEntries(Object.entries(exports).filter(isCase).filter(([name]) => name !== 'chars'))
 
 const [name, count = '1'] = process.argv.slice(2)

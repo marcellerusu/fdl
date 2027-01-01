@@ -12,7 +12,6 @@ import * as conditions from './syntax/conditions.ts'
 import * as invariant from './syntax/invariant.ts'
 import * as patterns from './syntax/patterns.ts'
 import type { Case, Pair } from './syntax/syntax.ts'
-import * as types from './syntax/types.ts'
 import * as values from './syntax/values.ts'
 
 type What = Parameters<typeof parseAs>[0]
@@ -38,15 +37,10 @@ const fails = (what: What, mistakes: Record<string, string>) => {
   for (const [src, message] of Object.entries(mistakes)) test(`mistake: ${src}`, () => assert.throws(() => parseAs(what, src), { message }))
 }
 
-describe('enum definitions', () => {
-  parses('definition', { enumDefinition: types.enumDefinition, enumTrailingComma: types.enumTrailingComma })
-  fails('definition', types.mistakes)
-})
-
 describe('values', () => {
-  const { id, whole, decimal, string, escapes, yes, no, enumCase, enumCaseShort } = values
+  const { id, whole, decimal, string, escapes, yes, no } = values
   const { plus, minus, times, negative, pair, triple, parens, parensInside } = values
-  parses('value', { id, whole, decimal, string, escapes, yes, no, enumCase, enumCaseShort })
+  parses('value', { id, whole, decimal, string, escapes, yes, no })
   parses('value', { plus, minus, times, negative, pair, triple, parens, parensInside })
   for (const [name, pair] of Object.entries(values.order)) test(`${name}: ${pair.in}`, () => same('value', pair))
   fails('value', values.mistakes)
@@ -130,7 +124,6 @@ const KINDS: Record<Kind, 'has a case' | 'no case'> = {
   num: 'has a case',
   str: 'has a case',
   bool: 'has a case',
-  case: 'has a case',
   binary: 'has a case',
   neg: 'has a case',
   tuple: 'has a case',
@@ -160,7 +153,6 @@ const KINDS: Record<Kind, 'has a case' | 'no case'> = {
   keypress: 'has a case',
   snapshot: 'has a case',
   // definitions
-  enum_definition: 'has a case',
   pattern_definition: 'has a case',
   invariant_definition: 'has a case',
   behaviour_definition: 'has a case',

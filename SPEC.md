@@ -45,7 +45,7 @@ The spec is the source of truth. The loop:
 A longer one is in `examples/minesweeper.fdl`.
 
 ```
-enum State { init, open, flagged }
+pattern State is "init" | "open" | "flagged"
 
 pattern cell(x: nat, y: nat, state: State, mine: bool) is
   <any data-x={x} data-y={y} data-state={state} data-is-mine={mine} />
@@ -57,7 +57,7 @@ pattern around(x: nat, y: nat, state: State, mine: bool) is
 pattern cascade(x: nat, y: nat) is
   cell(x, y)
     | cascade(x: x1, y: y1)
-        for cell(x: x1, y: y1) in all(around(x, y, state: .init))
+        for cell(x: x1, y: y1) in all(around(x, y, state: "init"))
         where none(around(x, y, mine: true))
 
 invariant cells_are_unique(x: nat, y: nat)
@@ -67,22 +67,22 @@ invariant cells_are_unique(x: nat, y: nat)
 }
 
 behaviour open(x: nat, y: nat)
-  where some(cell(x, y, state: .init, mine: false))
+  where some(cell(x, y, state: "init", mine: false))
 {
   region := all(cascade(x, y))
   click cell(x, y)
   for cell(x: x1, y: y1) in region {
-    assert some(cell(x: x1, y: y1, state: .open))
+    assert some(cell(x: x1, y: y1, state: "open"))
   }
 }
 
 behaviour toggle_flag(x: nat, y: nat, state: State)
   where some(cell(x, y, state))
-    and none(cell(x, y, state: .open))
+    and none(cell(x, y, state: "open"))
 {
   right click cell(x, y)
   assert none(cell(x, y, state))
-  assert none(cell(x, y, state: .open))
+  assert none(cell(x, y, state: "open"))
 }
 ```
 
@@ -121,7 +121,7 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
   value fits, also an empty one. A missing attribute never matches.
   - Read from text, spaces around it are dropped and several in a row count as one.
   - It can be [typed](#type).
-  - If the possible values are known, prefer an enum: its cases are checked.
+  - If the possible values are known, prefer to list them, `"init" | "open"`: a typo is an error then.
   - **Its length:** `text(length: 5)`, `text(length: nat(max: 80))`, `text(length: 2 | nat(min: 4))`. It can be computed, or be
     [another parameter](#types): `draft: text(length: used), used: nat`.
     - It's counted like JavaScript's `.length` and HTML's `maxlength`, so an emoji can be 2. It's the length of the text
@@ -129,7 +129,7 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
     - An [input](#inputs) is made up within it: often as short or as long as it can be, and empty only if it has to be.
   - `rawstring` is a `text`, also with a `length`, whose generated [inputs](#inputs) are random printable ASCII
     instead of words. It can find an app that doesn't escape its HTML.
-- **A value, which only matches itself, and several with `|`:** `1 | 2`, `"a" | "b"`, `true`, `State.init | State.open`. They
+- **A value, which only matches itself, and several with `|`:** `1 | 2`, `"a" | "b"`, `true`, `"init" | "open"`. They
   mix with each other and with the types above: `count: nat | "99+"`.
   - With values of several kinds, calculating works for those that are numbers: `count + 1` fails the run on `99+`.
   - As an [input](#inputs), the runner tries every value listed. With a `nat` or a `text` among them, it makes one up.
@@ -147,7 +147,6 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
   - As an [input](#inputs), the runner tries every value in it.
   - Called with a value outside it, the behaviour [can't happen](#calling-a-behaviour).
   - An empty range (`3..3`) is an error: it has no values.
-- `enum`: see below.
 
 ### Your own patterns about values
 
@@ -191,22 +190,6 @@ pattern user(age: HumanAge) is <any data-age={age} />
   - After a colon, every value that fits has to be known, and that can't be worked out when `value` is on both sides of a `==`, or is
     multiplied by itself: `value == 4 - value` and `value * value == 9` are errors there. On an element or in a condition there's
     one value to check, and they're fine.
-
-### Enums
-
-```
-enum State { init, open, flagged }
-```
-
-- A case's name is the string compared against the page: `State.open` matches
-  `data-state="open"`.
-- It has at least one case.
-- Only identifiers are allowed as case names, and not [reserved words](#reserved-words). There's no way to write a case
-  for a page value like `"in-progress"`. The app has to use identifier-shaped
-  values.
-- **Dot shorthand:** where the expected type is known (an argument whose
-  parameter is a `State`), `.open` means `State.open`. Where no type is known,
-  `.open` is an error. Write `State.open`.
 
 ## Patterns
 
@@ -361,17 +344,17 @@ pattern few(n: nat(max: top), top: nat) is <b data-n={n} />       // few(top: na
 
 ```
 cell(x, y)
-cell(x, y, state: .open)
+cell(x, y, state: "open")
 cell(x: x1, y: y1, mine: true)
 ```
 
 - **Arguments have no positions.** Each one names the parameter it's for, so they
   can come in any order. An argument is either:
-  - labelled with its parameter's name: `state: .open`, `x: x1`,
+  - labelled with its parameter's name: `state: "open"`, `x: x1`,
   - a variable with the same name as the parameter (`x` for `x`), like JS's `{ x }`.
 
-  So `cell(a, b, .open)` and `cell(x, y, .open, true)` are errors. The correct forms are
-  `cell(x: a, y: b, state: .open)` and `cell(x, y)`.
+  So `cell(a, b, "open")` and `cell(x, y, "open", true)` are errors. The correct forms are
+  `cell(x: a, y: b, state: "open")` and `cell(x, y)`.
 - **A parameter with no argument is any value.** `cell(x, y)` is any cell at `x, y`,
   and `cell()` is any cell. The attribute still has to be
   there, with a valid value. There's no `_`. See [below](#what-a-call-leaves-out).
@@ -384,11 +367,11 @@ cell(x: x1, y: y1, mine: true)
     `nat(min: 5, max: 3)` is an error.
   - A value can't be [read back](#reading-values-back) through a limit that's computed from it.
   - It can be joined with others, `x: 5 | nat(max: 1)` or `x: x1 & nat(max: 3)`, but not be part of a calculation. A behaviour's argument is one value.
-- **An argument can be several values, joined with `|`:** `cell(x, y, state: .init | .flagged)`
-  is `cell(x, y, state: .init) | cell(x, y, state: .flagged)`, so the rules of [`|`](#alternatives-)
+- **An argument can be several values, joined with `|`:** `cell(x, y, state: "init" | "flagged")`
+  is `cell(x, y, state: "init") | cell(x, y, state: "flagged")`, so the rules of [`|`](#alternatives-)
   hold: an element counts once, and only what every alternative reads can be read back.
-  - Any values: enum cases, numbers, strings, variables and arithmetic, e.g. `x: x1 | x1 + 1 | 3`.
-    Each is checked against the parameter's type, and `.open` gets its enum from it.
+  - Any values: numbers, strings, variables and arithmetic, e.g. `x: x1 | x1 + 1 | 3`.
+    Each one written out has to be able to fit, so a typo in one of them is an error: `state: "init" | "opne"`.
   - With several such arguments, it's every combination: `cell(x: 0 | 1, y: 0 | 1)` is four cells.
   - It needs a label: `cell(x | y)` is an error.
   - A range can't be one of them.
@@ -469,7 +452,7 @@ pattern peer(row: nat, col: nat, band: nat, stack: nat, digit: nat) is
 
 ```
 pattern mines_around_open is
-  around(x: x1, y: y1, mine: true) for cell(x: x1, y: y1) in all(cell(state: .open))
+  around(x: x1, y: y1, mine: true) for cell(x: x1, y: y1) in all(cell(state: "open"))
 ```
 
 For each element of `all(q)`, read through `d` as a [`for`](#for--in-all) would, the elements matching `p`
@@ -498,11 +481,11 @@ built with those values. Like a list comprehension, a `map` that gives several e
 pattern cascade(x: nat, y: nat) is
   cell(x, y)
     | cascade(x: x1, y: y1)
-        for cell(x: x1, y: y1) in all(around(x, y, state: .init))
+        for cell(x: x1, y: y1) in all(around(x, y, state: "init"))
         where none(around(x, y, mine: true))
 ```
 
-"The cell, and the cascade from each `.init` cell around it, if it has no mines around it": what one click
+"The cell, and the cascade from each `"init"` cell around it, if it has no mines around it": what one click
 opens in minesweeper.
 
 - **Each call is gone into once.** `around(x, y)` holds the cell itself, and the cells around it have it
@@ -533,23 +516,22 @@ a behaviour's values come from, and the names in a `for`.
 ## Conditions
 
 - `some(p)`: at least one element matches `p`. It doesn't mean "all":
-  `some(around(x, y, state: .open))` is true as soon as the cell at `x, y`
+  `some(around(x, y, state: "open"))` is true as soon as the cell at `x, y`
   itself is open.
 - `none(p)`: no element matches `p`. This is the way to say "all":
   "every neighbour is open" is written as "no neighbour is not open".
   - There's no "not" yet, so "not open" has to list the other cases:
-    `none(around(x, y, state: .init | .flagged))`.
-    A case added to the enum later has to be added here too.
+    `none(around(x, y, state: "init" | "flagged"))`.
+    A value added to `State` later has to be added here too.
 - `len(p) == len(q)`, `len(p) == 3`: how many elements match. Each element counts
   once, however many ways it matches. `len` goes on the left, and it can
   only be compared with `==`.
   - Prefer `none` for "all": a fixed count like "9 neighbours" breaks at the
     board's edges, while `none` is safe there.
 - `a == b`, `a != b`: whether two values are the same, e.g. `hidden == checked`.
-  - Any two values, also with arithmetic: `x == y + 1`. An enum's value can only be compared with another of the same enum.
+  - Any two values, also with arithmetic: `x == y + 1`.
   - It's an error if they can never be the same: `n == "a"`, or `few == 3` when `few` is `1 | 2`. With `!=`, that's only an
     error for another kind of value: `few != 3` is always true, which may be what you mean, but `n != "a"` isn't.
-  - `.open` gets its enum from the other side: `state != .open`.
   - Only values can be compared, not patterns or ranges.
   - It's about the values a step already has. It doesn't read the page again, so after
     an action, `checked` is still what it was when it was read.
@@ -574,7 +556,7 @@ values, read through `d`, pass its `where`.
 
 ```
 none(
-  for cell(x: x1, y: y1) in all(around(x, y, state: .init))
+  for cell(x: x1, y: y1) in all(around(x, y, state: "init"))
     where (x1, y1) != (x, y)
       and none(around(x: x1, y: y1, mine: true))
 )
@@ -638,28 +620,28 @@ If no candidate passes, the behaviour can't happen yet, and the walk tries anoth
 
 **Where candidates come from:** a `some(...)` in the `where` whose pattern puts
 every parameter (except [inputs](#inputs)) straight into an attribute or text, e.g.
-`some(cell(x, y, state: .init))`. The first one that does lists the
+`some(cell(x, y, state: "init"))`. The first one that does lists the
 candidates, and the rest of `where` filters them. If the parameters are only read
 by several `some(...)`s between them, it's an error.
 
 ### Inputs
 
 ```
-enum Input { mouse, spacebar }
+pattern Input is "mouse" | "spacebar"
 
 behaviour toggle_flag(x: nat, y: nat, state: State, input: Input)
   where some(cell(x, y, state))
-    and none(cell(x, y, state: .open))
+    and none(cell(x, y, state: "open"))
 {
   match input {
-    .mouse { right click cell(x, y) }
-    .spacebar {
+    "mouse" { right click cell(x, y) }
+    "spacebar" {
       hover cell(x, y)
-      keypress .space
+      keypress "space"
     }
   }
   assert none(cell(x, y, state))
-  assert none(cell(x, y, state: .open))
+  assert none(cell(x, y, state: "open"))
 }
 ```
 
@@ -667,8 +649,8 @@ A parameter that no `some(...)` in the `where` reads is an **input**: its value
 doesn't come from the page, so the runner supplies it. Here `state` comes from the
 page, and `input` is an input.
 
-- **An enum: every case**, each as if it were its own behaviour, with its own
-  steps and its own line in the report (`toggle_flag(input: .spacebar)`). Several enums run
+- **Listed values, `"mouse" | "spacebar"` and `bool`: every one of them**, each as if it were its own behaviour, with its own
+  steps and its own line in the report (`toggle_flag(input: "spacebar")`). Several such inputs run
   in every combination. It's for saying the same thing about several ways of doing it.
 - **A range: every value in it**, crossed with the values from the page. The rest of
   `where` keeps those that pass, and one is picked at random, so a behaviour can name a
@@ -681,14 +663,14 @@ page, and `input` is an input.
       and none(filled(col, digit))
   ```
 
-  Unlike an enum, it's one behaviour with one line in the report.
-- **A `text`, `nat` or `bool`: a random value for each step.** It's for saying
+  Unlike listed values, it's one behaviour with one line in the report.
+- **A `text` or `nat`: a random value for each step.** It's for saying
   something about any value, e.g. what a user types:
 
   ```
   behaviour add_item(desc: text) {
     type desc new_item()
-    keypress .enter
+    keypress "enter"
     assert some(item(desc))
   }
   ```
@@ -701,7 +683,7 @@ page, and `input` is an input.
   - A generated value is rarely one that's on the page. To act on something that's
     there, read it with a `some(...)`.
 - The rest of `where` filters inputs too. If no value passes, the behaviour can't happen yet.
-- A caller passes it like any other argument: `toggle_flag(x, y, state, input: .mouse)`,
+- A caller passes it like any other argument: `toggle_flag(x, y, state, input: "mouse")`,
   or `toggle_flag(x, y, state, input)` to pass on its own.
 - An invariant can't have inputs.
 
@@ -710,7 +692,7 @@ page, and `input` is an input.
 `toggle_flag(x, y, state, input)` runs a behaviour with the caller's values.
 
 - The arguments follow the same rules as a pattern's, except that every parameter
-  needs a value: `toggle_flag(x: x1, y: y1, state, input: .mouse)`.
+  needs a value: `toggle_flag(x: x1, y: y1, state, input: "mouse")`.
 - The called behaviour's `where` is checked against them. If it doesn't hold:
   - **before any action in the step**, the step can't happen, including every
     parent: the values were just a bad pick. The walk tries another.
@@ -735,7 +717,7 @@ page, and `input` is an input.
 | `hover p` | Move the mouse over the one element matching `p`. |
 | `drag p to q` | Drag the one element matching `p` onto the one matching `q`. |
 | `type value p` | Replace what's in the one field matching `p` with `value`, a string literal or a variable. |
-| `keypress .key` | Press a key. |
+| `keypress "enter"` | Press a key. |
 | `assert cond` | Fail the test if `cond` is false. |
 | `for d in all(p) where cond { ... }` | Run the block for each set of values `d` reads from the elements matching `p`. The `where` is optional. |
 | `name := all(p)` | Keep the elements matching `p` as they are now, to go through later with `for d in name`. |
@@ -792,13 +774,13 @@ the element.
   compile error. `type "" p` clears the field.
 - What's in a field can be [read as its text](#text-in-a-field), so it can be asserted on.
 
-**`keypress .key`** sends `keydown` and `keyup` to the element that has the focus, or to
+**`keypress "enter"`** sends `keydown` and `keyup` to the element that has the focus, or to
 the `<body>`.
 
-- The keys are `.space`, `.enter`, `.escape`, `.tab`, `.backspace`, `.delete`,
-  `.up`, `.down`, `.left` and `.right`. Any other is a compile error.
-- `.enter` in an `<input>` submits its form, unless the app prevents the `keydown`. No other
-  key does anything by itself: `.tab` doesn't move the focus, and `.space` doesn't click a
+- The keys are `"space"`, `"enter"`, `"escape"`, `"tab"`, `"backspace"`, `"delete"`,
+  `"up"`, `"down"`, `"left"` and `"right"`. Any other is a compile error.
+- `"enter"` in an `<input>` submits its form, unless the app prevents the `keydown`. No other
+  key does anything by itself: `"tab"` doesn't move the focus, and `"space"` doesn't click a
   button.
 
 ### `for ... in all`
@@ -823,7 +805,7 @@ the `<body>`.
 ```
 behaviour toggle_flag(x: nat, y: nat, state: State)
   where some(cell(x, y, state))
-    and none(cell(x, y, state: .open))
+    and none(cell(x, y, state: "open"))
 {
   board := all(cell())
   right click cell(x, y)
@@ -850,10 +832,10 @@ action changed: here, that no other cell did.
 
 ```
 match input {
-  .mouse { click cell(x, y) }
-  .spacebar {
+  "mouse" { click cell(x, y) }
+  "spacebar" {
     hover cell(x, y)
-    keypress .space
+    keypress "space"
   }
 }
 ```
@@ -870,11 +852,11 @@ match input {
   }
   ```
 
-  A variable is its value, and in an enum's `match` the enum's name can be left out.
+  A variable is its value.
 - **The arms are tried in order, and the first that matches is the one that runs.** It's fine if later ones would match too.
 - **At least one has to match.** `else` goes last, for when none does. Without one, a value that no arm matches fails the run.
-  If the values are listed (an enum, `bool`, `1 | 2`) and one has no arm, it's an error before running, so a case added later can't be
-  forgotten. An arm where nothing happens is written `.open {}`.
+  If the values are listed (`"mouse" | "spacebar"`, `bool`) and one has no arm, it's an error before running, so a case added later can't be
+  forgotten. An arm where nothing happens is written `"open" {}`.
 - An arm or an `else` that can never run is an error, when that's clear from what's written: `nat {} 3 {}`.
 - It looks at the value, not at the page: a `state` read before an action is still
   the old one after it.
@@ -948,10 +930,10 @@ invariant cells_are_unique(x: nat, y: nat)
 
 ### Reserved words
 
-These can't be used as names: `enum`, `pattern`, `behaviour`, `invariant`, `is`,
+These can't be used as names: `pattern`, `behaviour`, `invariant`, `is`,
 `where`, `and`, `click`, `right`, `hover`, `drag`, `type`, `keypress`, `assert`, `for`, `match`, `else`, `within`, `in`, `all`, `some`,
 `none`, `len`, `true`, `false`, `nat`, `bool`, `text`, `rawstring`, `_`. Tags and
-attributes can be any of these (`<label for="x">`), because they're the page's words. Enum cases can't.
+attributes can be any of these (`<label for="x">`), because they're the page's words.
 
 ## Running
 
@@ -962,7 +944,7 @@ up to `--steps` behaviours (20 by default), one after another. There are 20 walk
 default. So a behaviour only says when it can happen and what it changes, and nothing has
 to build a state for it: the walks get there. `examples/tickets.fdl` is written this way.
 
-- Each step is a behaviour picked at random, then one of its enum cases, with [values from
+- Each step is a behaviour picked at random, then one of its listed inputs' cases, with [values from
   the page](#values-from-the-page). Only one whose `where` holds can be picked. A case that
   hasn't run in the walk yet goes first, so a walk tries each one it can before it repeats
   one. Walk `w` starts by trying case `(seed + w) mod n`, so consecutive walks start with
@@ -987,16 +969,16 @@ to build a state for it: the walks get there. `examples/tickets.fdl` is written 
 
 - Each invariant and each behaviour gets one line: `✓` passed, `✗` failed, `?` never checked,
   and how often it held or got to its end, also when another behaviour called it
-  (`✓ move ×89`), so something rare stands out. A behaviour with enum [inputs](#inputs)
+  (`✓ move ×89`), so something rare stands out. A behaviour with listed [inputs](#inputs)
   gets the worst of its cases.
 - `failed` shows the spec line, the values of each behaviour, `for`, `within` and invariant it
   was in (`in toggle_flag with {...}`), any JS errors in the app, and a note if its script looked
   for `:hover`. The same failure is shown once, however many walks ran into it.
-- Under it are the steps of the shrunk walk, as calls: `move(title: "title 1", to: .done)`. The last one fails. Then the command that runs that walk again, with its
+- Under it are the steps of the shrunk walk, as calls: `move(title: "title 1", to: "done")`. The last one fails. Then the command that runs that walk again, with its
   seed: it fails, and shrinks, the same way. Run it after a fix.
 - An invariant that breaks fails the behaviour that was running too. One broken on page
   load only fails itself.
-- `never checked` lists every `?`, with the enum case: `chord(input: .spacebar)`. For a behaviour,
+- `never checked` lists every `?`, with the listed values it had: `chord(input: "spacebar")`. For a behaviour,
   its `where` never held when a walk could pick it, and no other behaviour got to its end by
   calling it. For an invariant, nothing on any page matched its `where`. It counts as a
   failure: otherwise an app with an empty page would pass.
@@ -1013,7 +995,7 @@ until the window is closed. `DEBUGGER.md` describes it in full.
 - Choosing a step shows the app after it, replayed from a fresh copy. The app is paused
   there: clicking it lets it be used freely.
 - **Exploring**: from any step, the panel lists the behaviours that can run, and a form
-  chooses one's values (from the page, an enum, typed, or left for the runner to pick).
+  chooses one's values (from the page, a list, typed, or left for the runner to pick).
   Running it adds the step to the exploration, after which more can be added, also after
   a failure.
 

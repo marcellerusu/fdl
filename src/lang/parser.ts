@@ -11,7 +11,6 @@ export type Expr = Pos &
     | { kind: 'str'; v: string }
     | { kind: 'bool'; v: boolean }
     | { kind: 'id'; id: string } // a variable, or a pattern with no parameters: compile.ts finds out which
-    | { kind: 'case'; type: string | null; name: string } // State.open, or .open with null
     | { kind: 'binary'; op: '+' | '-' | '*'; l: Expr; r: Expr }
     | { kind: 'neg'; e: Expr }
     | { kind: 'range'; lo: Expr; hi: Expr; inclusive: boolean } // lo..hi or lo..=hi
@@ -88,7 +87,7 @@ export type Stmt = Pos &
     | { kind: 'click' | 'right_click' | 'hover'; pattern: Expr }
     | { kind: 'drag'; from: Expr; to: Expr }
     | { kind: 'type'; text: Expr; pattern: Expr } // text: a string literal, or a name
-    | { kind: 'keypress'; key: string }
+    | { kind: 'keypress'; key: Expr } // a string literal
     | { kind: 'assert'; conditions: Cond[] }
     | { kind: 'for'; read: Expr; in: Source; where: Cond[]; body: Stmt[] } // for read in all(p), or in a snapshot
     | { kind: 'snapshot'; id: string; value: All } // id := all(p): the elements as they are now
@@ -100,7 +99,6 @@ export type Stmt = Pos &
 
 export type Decl = Pos &
   (
-    | { kind: 'enum_definition'; id: string; cases: string[] }
     // `where` is about the binds: it can't ask about the page
     | { kind: 'pattern_definition'; id: string; binds: (Bind | ListedValue)[]; where: Cond[]; body: Expr }
     | { kind: 'behaviour_definition' | 'invariant_definition'; id: string; binds: Bind[]; where: Cond[]; body: Stmt[] }
@@ -109,7 +107,7 @@ export type Decl = Pos &
 // Words with a meaning in the language, so nothing can be named after them. Tags and
 // attributes can: they're the page's words, and can't be confused with these.
 export const KEYWORDS = new Set(
-  ('enum pattern behaviour invariant is where and click right hover drag type keypress assert for match else within in all some none len ' +
+  ('pattern behaviour invariant is where and click right hover drag type keypress assert for match else within in all some none len ' +
     'true false nat bool text rawstring _').split(' '),
 )
 
@@ -174,12 +172,6 @@ function parser(src: string) {
   function decl(): Decl {
     const t = peek()
     const line = t.line
-    if (maybe('enum')) {
-      const name = newName('an enum name')
-      eat('{')
-      if (is('}')) err(`expected an enum case, found ${show(peek())}`)
-      return { kind: 'enum_definition', id: name, cases: list('}', () => newName('an enum case')), line }
-    }
     if (maybe('pattern')) {
       const name = newName('a pattern name')
       const ps = maybe('(') ? list(')', () => listedValue() ?? bind()) : []
@@ -197,7 +189,7 @@ function parser(src: string) {
       const where = maybe('where') ? conds() : []
       return { kind, id: name, binds: ps, where, body: block(), line }
     }
-    return err(`expected enum, pattern, behaviour or invariant, found ${show(t)}`)
+    return err(`expected pattern, behaviour or invariant, found ${show(t)}`)
   }
 
   function listedValue(): ListedValue | undefined {
@@ -255,18 +247,9 @@ function parser(src: string) {
       if (aboutOf(inside) === 'values') return eat(')'), inside
       i = start // a `for` can go after it
     }
-    const isValue = t.t === 'num' || t.t === 'str' || is('true') || is('false') || (t.t === 'ident' && (BUILTINS.includes(t.v) || is('.', 1)))
+    const isValue = t.t === 'num' || t.t === 'str' || is('true') || is('false') || (t.t === 'ident' && BUILTINS.includes(t.v))
     const isOther = is('<') || is('(') || (t.t === 'ident' && !KEYWORDS.has(t.v))
     return isValue || (after === 'values' && !isOther) ? bindPart() : patternOnly(range)
-  }
-
-  // the same in an arm of a `match`, where the value says which enum `.open` is from
-  function armPart(): Expr {
-    if (is('.')) return primary()
-    if (!maybe('(')) return bindPart()
-    const e = valuePattern(armPart)
-    eat(')')
-    return e
   }
 
   // a value, or a pattern by its name: `nat`, `nat(max: 18)`
@@ -278,8 +261,8 @@ function parser(src: string) {
       return e
     }
     const isName = t.t === 'ident' && (!KEYWORDS.has(t.v) || BUILTINS.includes(t.v))
-    if (isName && !is('.', 1)) return byName()
-    if (isName || t.t === 'num' || t.t === 'str' || is('true') || is('false')) return primary()
+    if (isName) return byName()
+    if (t.t === 'num' || t.t === 'str' || is('true') || is('false')) return primary()
     return err(`expected a pattern, found ${t.t === 'ident' ? `the reserved word \`${t.v}\`` : show(t)}`)
   }
 
@@ -386,7 +369,7 @@ function parser(src: string) {
 
   const startsValue = (t: Token) =>
     t.t === 'num' || t.t === 'str' ||
-    (t.t === 'punct' && ['.', '(', '-'].includes(t.v)) ||
+    (t.t === 'punct' && ['(', '-'].includes(t.v)) ||
     (t.t === 'ident' && (!KEYWORDS.has(t.v) || ['true', 'false', '_'].includes(t.v)))
 
   function len(): Len | undefined {
@@ -428,9 +411,8 @@ function parser(src: string) {
       return { kind: 'type', text: typedText(), pattern: target(), line }
     }
     if (maybe('keypress')) {
-      if (!is('.')) err(`expected a key, e.g. .space, found ${show(peek())}`)
-      i++
-      return { kind: 'keypress', key: ident('a key'), line }
+      if (peek().t !== 'str') err(`expected a key, e.g. "space", found ${show(peek())}`)
+      return { kind: 'keypress', key: primary(), line }
     }
     if (maybe('assert')) return { kind: 'assert', conditions: conds(), line }
     if (maybe('for')) return { kind: 'for', ...forHead(), body: block(), line }
@@ -449,8 +431,8 @@ function parser(src: string) {
           continue
         }
         if (is('_')) err('for anything else, use `else`')
-        if (t.t === 'eof' || (t.t === 'punct' && !is('(') && !is('.'))) err(`expected a pattern or \`else\`, found ${show(t)}`)
-        arms.push({ pattern: valuePattern(armPart), body: block(), line: t.line })
+        if (t.t === 'eof' || (t.t === 'punct' && !is('('))) err(`expected a pattern or \`else\`, found ${show(t)}`)
+        arms.push({ pattern: valuePattern(bindPart), body: block(), line: t.line })
       }
       return { kind: 'match', value, arms, else: other, line }
     }
@@ -611,7 +593,6 @@ function parser(src: string) {
       if (items.length < 2) err(`a tuple has at least two values: (a, b)`, t)
       return { kind: 'tuple', items, line }
     }
-    if (maybe('.')) return { kind: 'case', type: null, name: ident('an enum case'), line }
     if (t.t === 'ident') {
       i++
       const name = t.v as string
@@ -619,7 +600,6 @@ function parser(src: string) {
       if (name === 'true' || name === 'false') return { kind: 'bool', v: name === 'true', line }
       if (KEYWORDS.has(name)) err(`expected a value, found the reserved word \`${name}\``, t)
       if (maybe('(')) return comprehension({ kind: 'call', name, args: list(')', arg), line }, t)
-      if (maybe('.')) return { kind: 'case', type: name, name: ident('an enum case'), line }
       return comprehension({ kind: 'id', id: name, line }, t)
     }
     return err(`expected a value, found ${show(t)}`)
