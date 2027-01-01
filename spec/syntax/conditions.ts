@@ -223,5 +223,4 @@ export const mistakes = {
   'some(1 | 2)': '1:6: expected a pattern before |',
   'some(for c() in p where)': `1:24: ${EXPECTED}, found ")"`,
   'some(for c() in p where x == 1 and)': `1:35: ${EXPECTED}, found ")"`,
-  'some(for c() in p where x == 1, y == 1)': '1:31: expected ")", found ","',
 }

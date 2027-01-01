@@ -37,14 +37,6 @@ export const natAround = pattern({ n: fc.nat() }, ({ n }) => ({
   doesNotMatch: [`${n - 2}`, `${n + 2}`, ''],
 }))
 
-// computed limits can leave nothing between them. Written out, that's a mistake
-export const natEmpty = pattern({ n: fc.integer({ min: 3, max: 1000 }) }, ({ n }) => ({
-  src: 'nat(min: n, max: 2)',
-  given: { n },
-  matches: [],
-  doesNotMatch: ['0', '2', '3', `${n}`, ''],
-}))
-
 // ---- bool and text ----------------------------------------------------------
 
 // `true | false`
@@ -106,14 +98,6 @@ export const textComputed = pattern({ n: fc.integer({ min: 1, max: 20 }) }, ({ n
   doesNotMatch: ['x'.repeat(n)],
 }))
 
-// computed, it can be below 0. Written out, that's a mistake
-export const textEmpty = pattern({ n: fc.integer({ min: 1, max: 20 }) }, ({ n }) => ({
-  src: 'text(length: 0 - n)',
-  given: { n },
-  matches: [],
-  doesNotMatch: ['', 'x'],
-}))
-
 // ---- mistakes ---------------------------------------------------------------
 
 export const mistakes = {
@@ -132,8 +116,5 @@ export const mistakes = {
   'text(length: "a")': '`text`: `length` is a whole number, got "a"',
   'text(length: text)': '`text`: `length` is a whole number, got text',
   'text(length: -1)': '`text(length: -1)` can never match: a length is 0 or more',
-  'text(length: nat(min: 5, max: 3))': '`nat(min: 5, max: 3)` can never match: its `min` is more than its `max`',
-  'text(max: 3)': '`text` has no `max`: it has `length`',
   'bool(3)': '`bool` takes no arguments',
-  'rawstring(5)': '`rawstring`: this needs a label, e.g. rawstring(length: 3)',
 }

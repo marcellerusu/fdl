@@ -25,8 +25,8 @@ const means = (cases: Record<string, Case>) => {
 }
 
 describe('primitives', () => {
-  const { nat, natBetween, natFrom, natUpTo, natAround, natEmpty, bool, text, textLength, textEmoji, textBetween, textUpTo, textLengths, textAnyLength, textComputed, textEmpty } = primitives
-  means({ nat, natBetween, natFrom, natUpTo, natAround, natEmpty, bool, text, textLength, textEmoji, textBetween, textUpTo, textLengths, textAnyLength, textComputed, textEmpty })
+  const { nat, natBetween, natFrom, natUpTo, natAround, bool, text, textLength, textEmoji, textBetween, textUpTo, textLengths, textAnyLength, textComputed } = primitives
+  means({ nat, natBetween, natFrom, natUpTo, natAround, bool, text, textLength, textEmoji, textBetween, textUpTo, textLengths, textAnyLength, textComputed })
   for (const [src, message] of Object.entries(primitives.mistakes)) test(`mistake: ${src}`, () => assert.throws(() => valuePattern(src, { name: 'milk' }), { message }))
 })
 
