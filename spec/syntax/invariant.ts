@@ -1,8 +1,7 @@
-import fc from 'fast-check'
 import { condition } from './conditions.ts'
 import { allValues, alone, call, pattern } from './patterns.ts'
 import { bind } from './binds.ts'
-import { p, syntax, word } from './syntax.ts'
+import { oneOf, p, syntax, word } from './syntax.ts'
 import { string, value, whole, yes } from './values.ts'
 
 // ---- statements that only check ---------------------------------------------
@@ -17,7 +16,7 @@ export const assertAnd = syntax({ a: condition, b: condition, c: condition }, ({
   out: { kind: 'assert', conditions: [a.out, b.out, c.out] },
 }))
 
-const asserts = fc.oneof(assert, assertAnd)
+const asserts = oneOf(assert, assertAnd)
 
 export const forEach = syntax({ read: call, all: pattern, a: asserts, b: asserts }, ({ read, all, a, b }) => ({
   in: p`for ${read} in all(${all}) { ${a} ${b} }`,
@@ -50,7 +49,7 @@ export const withinEmpty = syntax({ pattern: alone }, ({ pattern }) => ({
 }))
 
 // an arm's pattern is what can go after a colon
-const one = fc.oneof(whole, string, yes)
+const one = oneOf(whole, string, yes)
 
 export const match = syntax({ name: word, a: one, b: one, body: asserts }, ({ name, a, b, body }) => ({
   in: p`match ${name} { ${a} { ${body} } ${b} {} }`,
@@ -104,7 +103,7 @@ export const matchEmpty = syntax({ name: word }, ({ name }) => ({
   out: { kind: 'match', value: { kind: 'id', id: name }, arms: [], else: null },
 }))
 
-const blocks = fc.oneof(forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty)
+const blocks = oneOf(forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty)
 
 // a for right after an assert is the next statement
 export const nested = syntax({ name: word, arm: one, pattern: alone, a: asserts, b: blocks, c: blocks }, ({ name, arm, pattern, a, b, c }) => ({
@@ -125,7 +124,7 @@ export const nested = syntax({ name: word, arm: one, pattern: alone, a: asserts,
   },
 }))
 
-export const check = fc.oneof(asserts, blocks, nested)
+export const check = oneOf(asserts, blocks, nested)
 
 // ---- definitions ------------------------------------------------------------
 
@@ -189,7 +188,6 @@ export const statementMistakes = {
   'match x { else {} 1 {} }': '1:19: `else` goes last: nothing after it can run',
   'match x { else {} else {} }': '1:19: `else` goes last: nothing after it can run',
   'match x { else }': '1:16: expected "{", found "}"',
-  'match x { _ {} }': '1:11: for anything else, use `else`',
   'match x { .open {} }': '1:11: expected a pattern or `else`, found "."',
   'match x { "open" }': '1:18: expected "{", found "}"',
   'match x { "open" {}': '1:20: expected a pattern or `else`, found end of file',

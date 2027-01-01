@@ -1,14 +1,14 @@
 import fc from 'fast-check'
 import { bind } from './binds.ts'
-import { p, syntax, word } from './syntax.ts'
+import { oneOf, p, syntax, word } from './syntax.ts'
 import { chars, id, string, value, whole, yes } from './values.ts'
 
 // ---- literals ---------------------------------------------------------------
 
 // tags and attributes are the page's words: they can have dashes, and be reserved words
-const tag = fc.stringMatching(/^[a-z][a-z0-9-]{0,7}$/).filter((name) => name !== 'any')
-const attr = fc.oneof(fc.stringMatching(/^[a-z][a-z0-9-]{0,7}$/), fc.constantFrom('for', 'type'))
-const words = fc.array(fc.stringMatching(/^[^\s<{]{1,6}$/), { minLength: 1, maxLength: 3 }).map((words) => words.join(' '))
+const tag = Object.assign(fc.stringMatching(/^[a-z][a-z0-9-]{0,7}$/).filter((name) => name !== 'any'), { examples: fc.constantFrom('p', 'button', 'my-cell') })
+const attr = Object.assign(fc.oneof(fc.stringMatching(/^[a-z][a-z0-9-]{0,7}$/), fc.constantFrom('for', 'type')), { examples: fc.constantFrom('class', 'data-x', 'for') })
+const words = Object.assign(fc.array(fc.stringMatching(/^[^\s<{]{1,6}$/), { minLength: 1, maxLength: 3 }).map((words) => words.join(' ')), { examples: fc.lorem({ maxCount: 3 }) })
 
 export const anyTag = syntax({}, () => ({
   in: '<any />',
@@ -42,7 +42,7 @@ export const attrValue = syntax({ tag, attr, value }, ({ tag, attr, value }) => 
 }))
 
 // a pattern about values, as after a colon
-export const attrPattern = syntax({ tag, attr, name: fc.oneof(word, fc.constantFrom('nat', 'bool', 'text', 'rawstring')) }, ({ tag, attr, name }) => ({
+export const attrPattern = syntax({ tag, attr, name: oneOf(word, fc.constantFrom('nat', 'bool', 'text', 'rawstring')) }, ({ tag, attr, name }) => ({
   in: p`<${tag} ${attr}={${name}} />`,
   out: { kind: 'html_pattern', tag, attrs: [{ name: attr, value: { kind: 'id', id: name } }], children: [] },
 }))
@@ -86,7 +86,7 @@ export const idChild = syntax({ tag, child: id }, ({ tag, child }) => ({
   out: { kind: 'html_pattern', tag, attrs: [], children: [child.out] },
 }))
 
-const literal = fc.oneof(anyTag, tagged, closed, attrPresent, attrString, attrValue, attrPattern, attrCall, attrJoined, attrSeveral, textChild, stringChild, idChild)
+const literal = oneOf(anyTag, tagged, closed, attrPresent, attrString, attrValue, attrPattern, attrCall, attrJoined, attrSeveral, textChild, stringChild, idChild)
 
 export const literalChild = syntax({ tag, child: literal }, ({ tag, child }) => ({
   in: p`<${tag}>${child}</${tag}>`,
@@ -125,7 +125,7 @@ export const layout = syntax({ tag, a: words, b: literal, c: words, d: id }, ({ 
   },
 }))
 
-export const html = fc.oneof(literal, literalChild, literalInBraces, severalChildren, layout)
+export const html = oneOf(literal, literalChild, literalInBraces, severalChildren, layout)
 
 // ---- calls --------------------------------------------------------------------
 
@@ -207,8 +207,8 @@ export const callAndOr = syntax({ name: word, label: word, a: value, b: value },
   out: { kind: 'call', name, args: [{ label, value: { kind: 'and', parts: [{ kind: 'or', parts: [a.out, b.out] }, { kind: 'id', id: 'nat' }] } }] },
 }))
 
-export const call = fc.oneof(callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr)
-const one = fc.oneof(id, html, call)
+export const call = oneOf(callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr)
+const one = oneOf(id, html, call)
 
 // ---- & and | ------------------------------------------------------------------
 
@@ -222,7 +222,7 @@ export const or = syntax({ l: one, r: one }, ({ l, r }) => ({
   out: { kind: 'or', parts: [l.out, r.out] },
 }))
 
-const joined = fc.oneof(and, or)
+const joined = oneOf(and, or)
 
 export const andParens = syntax({ l: joined, r: joined }, ({ l, r }) => ({
   in: p`(${l}) & (${r})`,
@@ -240,17 +240,17 @@ export const joinedChild = syntax({ tag, child: joined }, ({ tag, child }) => ({
 }))
 
 // one pattern or several joined, with no for: what an action or a within can have
-export const alone = fc.oneof(one, joined, andParens, orParens, joinedChild)
+export const alone = oneOf(one, joined, andParens, orParens, joinedChild)
 
 // ---- for ----------------------------------------------------------------------
 
-export const forAll = syntax({ result: fc.oneof(html, call), read: call, all: joined }, ({ result, read, all }) => ({
+export const forAll = syntax({ result: oneOf(html, call), read: call, all: joined }, ({ result, read, all }) => ({
   in: p`${result} for ${read} in all(${all})`,
   out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'all', pattern: all.out }, where: [] },
 }))
 
 // through a snapshot: the parser only sees a name
-export const forName = syntax({ result: fc.oneof(html, call), read: call, name: word }, ({ result, read, name }) => ({
+export const forName = syntax({ result: oneOf(html, call), read: call, name: word }, ({ result, read, name }) => ({
   in: p`${result} for ${read} in ${name}`,
   out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'id', id: name }, where: [] },
 }))
@@ -265,12 +265,12 @@ export const forInside = syntax({ result: call, read: call, all: forAll }, ({ re
   out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'all', pattern: all.out }, where: [] },
 }))
 
-export const pattern = fc.oneof(alone, forAll, forName, forParens, forInside)
+export const pattern = oneOf(alone, forAll, forName, forParens, forInside)
 
 // ---- all of a pattern about values ------------------------------------------
 
-const allName = syntax({ name: fc.oneof(word, fc.constantFrom('nat', 'bool')) }, ({ name }) => ({ in: name, out: { kind: 'id', id: name } }))
-const allLimits = syntax({ name: fc.oneof(word, fc.constant('nat')), max: value }, ({ name, max }) => ({
+const allName = syntax({ name: oneOf(word, fc.constantFrom('nat', 'bool')) }, ({ name }) => ({ in: name, out: { kind: 'id', id: name } }))
+const allLimits = syntax({ name: oneOf(word, fc.constant('nat')), max: value }, ({ name, max }) => ({
   in: p`${name}(max: ${max})`,
   out: { kind: 'call', name, args: [{ label: 'max', value: max.out }] },
 }))
@@ -283,7 +283,7 @@ const allAnd = syntax({ a: whole, b: string, max: whole }, ({ a, b, max }) => ({
   out: { kind: 'and', parts: [{ kind: 'or', parts: [a.out, b.out] }, { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }] },
 }))
 /** What goes in `all(...)` to go through values. */
-export const allValues = fc.oneof(allName, allLimits, allOr, allAnd)
+export const allValues = oneOf(allName, allLimits, allOr, allAnd)
 
 // ---- which goes first -----------------------------------------------------------
 
@@ -339,7 +339,7 @@ export const definitionSeveral = syntax({ name: word, a: bind, b: bind, body: pa
 }))
 
 // a pattern about values: what can go after a colon
-const number = fc.oneof(whole, string, yes)
+const number = oneOf(whole, string, yes)
 
 export const definitionValue = syntax({ name: word, value: number }, ({ name, value }) => ({
   in: p`pattern ${name} is ${value}`,
@@ -406,7 +406,6 @@ export const literalMistakes = {
   '<p><b>hi</p>': '1:12: expected </b>, found </p>',
   '<p a= />': '1:7: expected "{", found "/>"',
   '<p a=1 />': '1:6: expected "{", found "1"',
-  '<p a={_} />': "1:7: `_` isn't a value: to allow any, leave it out",
   '<p a={1..=3} />': '1:8: expected "}", found "."',
   '<p a={} />': '1:7: expected a value, found "}"',
   '<p "a" />': '1:4: expected an attribute name, found "a"',
@@ -432,9 +431,6 @@ export const joinMistakes = {
   'cell(': '1:6: expected a value, found end of file',
   'cell(x': '1:7: expected ")", found end of file',
   'cell(x y)': '1:8: expected ")", found "y"',
-  'cell(_)': "1:6: `_` isn't a value: to allow any, leave it out",
-  'cell(x: _)': "1:9: `_` isn't a value: to allow any, leave it out",
-  'cell(x: 1 | _)': "1:13: `_` isn't a value: to allow any, leave it out",
   'cell(,)': '1:6: expected a value, found ","',
   'cell(x:)': '1:8: expected a value, found ")"',
   'cell(x: 1 |)': '1:12: expected a pattern, found ")"',

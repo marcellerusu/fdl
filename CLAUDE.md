@@ -35,11 +35,16 @@ export const plus = syntax({ l: one, r: one }, ({ l, r }) => ({
 ### What patterns mean: `spec/patterns/`
 
 `spec/patterns/` is the same for patterns about values (`nat`, `1 | 2`): each case has a pattern, texts that fit it and texts
-that don't. They're examples, so put the traps in `doesNotMatch`. `spec/patterns.test.ts` also has laws, which hold for any
+that don't. They're examples, so put the traps in `doesNotMatch`. `spec/patterns/laws.ts` has laws, which hold for any
 pattern. The implementation is in `src/patterns/`, and the order of work is the same: cases first, and see them fail.
 
 Only patterns about values are described there. Which elements a pattern finds needs a page, so it's in `spec/engine/elements.ts`.
 Eventually, the cases and laws should be the source of what the language is.
+
+### Laws: `laws.ts`
+
+What's true of everything, where a case is one example. `law` has what it says, as a sentence, what it holds for any of, and the
+check. The tests run each one that's exported, and the reference shows them.
 
 ### Mistakes in what a spec says: `spec/mistakes/`
 
@@ -55,7 +60,7 @@ in the middle of something. The order of work is the same: cases first, and see 
 
 - Specs and pages are written as in a file: a statement per line, and the `where` and the block on their own.
 - `in` says what it was in the middle of, outermost first, with the values it had.
-- `spec/engine.test.ts` also has laws, which hold for any walk or page: what a seed repeats, how far a failure is shrunk, and what
+- `spec/engine/laws.ts` has laws, which hold for any walk or page: what a seed repeats, how far a failure is shrunk, and what
   leaving a bind out means.
 
 ### What the command prints: `spec/report/`
@@ -63,6 +68,22 @@ in the middle of something. The order of work is the same: cases first, and see 
 `spec/report/` is the same for the report: each case has a spec, the page it runs on, and the whole report as it's printed. It's
 always two walks from seed 1, unless the case says otherwise, so the counts are always the same. What the command is given, and its
 exit codes, are in `spec/report.test.ts`, which runs the real command.
+
+### The reference: `spec/reference.ts`
+
+`npx tsx spec/reference.ts` makes the reference from the cases: a page for each folder in `spec/`, in `reference/` (not checked in).
+Each folder's `reference.ts` makes its page. The same cases always give the same pages, and
+nothing is written by hand: what's wrong on a page is fixed in its case.
+
+- In `spec/syntax/`, choices are written with `oneOf`, not `fc.oneof`, so the page can list and link to what's in them.
+- Syntax is shown as templates, with holes. What's made up in a hole can have `examples`, which are easier to read than what the tests try.
+- The other folders' cases work with their holes, so each is shown as one example (`spec/reference/examples.ts`), with what else could be in it.
+- Sections come from the `// ---- title ----` comments in the source, so every file needs them.
+- A case's `uses` has the ids of others, and the links go both ways. `syntaxOf` finds which syntax a spec uses, by parsing it.
+- `npm run reference` shows it on http://localhost:4004, where the user comments on cases. It updates by itself when the source or the comments change. Comments are in `spec/comments.json`, by
+  the id of the case: `syntax/behaviour/click` is `click` in `spec/syntax/behaviour.ts`.
+- When asked to look at the comments, read that file. Reply by adding `{ "by": "claude", "at": <now, ISO>, "text": ... }` after
+  the others on that case. Only the user deletes comments. If you rename a case, rename its id there too.
 
 ### The AST
 

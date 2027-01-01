@@ -3,7 +3,7 @@ name: fdl
 description: Write and run files in fdl (frontend description language, `.fdl`), the language in this repo for describing a web app's behaviour and checking it against the real DOM. Use when writing, editing, reviewing or simplifying a `.fdl` file, building an HTML app from one, or fixing an app that fails one.
 ---
 
-A `.fdl` file is a spec: it describes what a web app does. The runner checks it against the rendered page, in a real browser. `SPEC.md` defines the language: read the section you need before using something the example below doesn't show.
+A `.fdl` file is a spec: it describes what a web app does. The runner checks it against the rendered page, in a real browser. The cases in `spec/` define the language: `syntax/` is what can be written, `patterns/` what fits a pattern, `engine/` what happens on a page, `mistakes/` and `report/` the messages. Read the ones you need before using something the example below doesn't show.
 
 ## Write a spec
 

@@ -1,6 +1,7 @@
 // What the cases of what a spec does on a page are written with.
 
-import fc from 'fast-check'
+import type fc from 'fast-check'
+import { made, type Holes, type Values } from '../holes.ts'
 
 /** How it fails: the message, the line of the spec it's on, and what it was in the middle of, outermost first. */
 export type Fails = { message: string; at: string; in: string[] }
@@ -16,8 +17,5 @@ export type Run = {
 }
 export type Case = fc.Arbitrary<Run>
 
-type Values<Where> = { [K in keyof Where]: Where[K] extends fc.Arbitrary<infer T> ? T : never }
-
 /** A case: `where` says what goes in its holes, `make` writes the spec, the page and what happens with them filled in. */
-export const runs = <Where extends Record<string, fc.Arbitrary<unknown>>>(where: Where, make: (holes: Values<Where>) => Run): Case =>
-  fc.record<Record<string, unknown>>(where).map((holes) => make(holes as Values<Where>))
+export const runs = <Where extends Holes>(where: Where, make: (holes: Values<Where>) => Run) => made(where, make)

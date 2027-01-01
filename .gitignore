@@ -1,3 +1,5 @@
 node_modules
 examples/**/*.html
 *.swp
+/reference/
+spec/comments.json

@@ -1,5 +1,5 @@
 import fc from 'fast-check'
-import { p, syntax, word } from './syntax.ts'
+import { oneOf, p, syntax, word } from './syntax.ts'
 import { no, string, value as anyValue, whole, yes } from './values.ts'
 
 // ---- a bind in a definition: a name, and the pattern its value matches --------
@@ -15,7 +15,7 @@ export const named = syntax({ name: word, pattern: word }, ({ name, pattern }) =
   out: { id: name, pattern: { kind: 'id', id: pattern } },
 }))
 
-const value = fc.oneof(whole, string, yes, no)
+const value = oneOf(whole, string, yes, no)
 
 export const oneValue = syntax({ name: word, value }, ({ name, value }) => ({
   in: p`${name}: ${value}`,
@@ -108,7 +108,7 @@ export const bracketed = syntax({ name: word, value }, ({ name, value }) => ({
   out: { id: name, pattern: value.out },
 }))
 
-export const bind = fc.oneof(builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits, andValues, andLimits, bracketed)
+export const bind = oneOf(builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits, andValues, andLimits, bracketed)
 
 // ---- what goes first ----------------------------------------------------------
 

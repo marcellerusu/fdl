@@ -3,6 +3,8 @@ import { pattern } from './pattern.ts'
 
 // A `where` on a pattern about values. `value` is the thing it matches, listed among its binds to be mentioned there.
 
+// ---- it keeps the values that pass ------------------------------------------
+
 const DOUBLE = 'pattern Double(half: nat, value) where value == half * 2 is nat'
 
 export const equal = pattern({ n: fc.nat() }, ({ n }) => ({

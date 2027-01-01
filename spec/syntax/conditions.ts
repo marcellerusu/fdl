@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { bind } from './binds.ts'
 import { allValues, call, html, pattern } from './patterns.ts'
-import { p, syntax, word } from './syntax.ts'
+import { oneOf, p, syntax, word } from './syntax.ts'
 import { id, value } from './values.ts'
 
 // ---- values -----------------------------------------------------------------
@@ -58,7 +58,7 @@ export const matchesBuiltin = syntax({ name: fc.constantFrom('nat', 'bool', 'tex
   out: { kind: 'call', name, args: [{ label: 'value', value: value.out }] },
 }))
 
-const one = fc.oneof(equal, different, some, none, len, lens, matches, matchesBuiltin)
+const one = oneOf(equal, different, some, none, len, lens, matches, matchesBuiltin)
 
 // ---- for --------------------------------------------------------------------
 
@@ -84,7 +84,7 @@ export const lenFor = syntax({ read: call, name: word, a: one, b: one, c: one, n
 }))
 
 // a comprehension with a where
-export const someWhere = syntax({ result: fc.oneof(html, call), read: call, all: pattern, a: one, b: one }, ({ result, read, all, a, b }) => ({
+export const someWhere = syntax({ result: oneOf(html, call), read: call, all: pattern, a: one, b: one }, ({ result, read, all, a, b }) => ({
   in: p`some(${result} for ${read} in all(${all}) where ${a} and ${b})`,
   out: {
     kind: 'some',
@@ -108,12 +108,12 @@ export const lenValues = syntax({ n: word, all: allValues, r: id }, ({ n, all, r
   },
 }))
 
-export const condition = fc.oneof(one, someFor, noneFor, lenFor, someWhere, someValues, lenValues)
+export const condition = oneOf(one, someFor, noneFor, lenFor, someWhere, someValues, lenValues)
 
 // ---- a pattern's ------------------------------------------------------------
 
 // only about its binds: a pattern is about one element, so nothing here asks about the page
-const aboutBinds = fc.oneof(equal, different, matches, matchesBuiltin)
+const aboutBinds = oneOf(equal, different, matches, matchesBuiltin)
 
 export const patternWhere = syntax({ name: word, bind, cond: aboutBinds, body: pattern }, ({ name, bind, cond, body }) => ({
   in: p`pattern ${name}(${bind}) where ${cond} is ${body}`,
@@ -201,8 +201,6 @@ export const mistakes = {
   'not some(p)': `1:1: ${EXPECTED}, found "not"`,
   'x = y': `1:1: ${EXPECTED}, found "x"`,
   'x < y': `1:1: ${EXPECTED}, found "x"`,
-  'x == _': "1:6: `_` isn't a value: to allow any, leave it out",
-  'some(for c(a: _) in p)': "1:15: `_` isn't a value: to allow any, leave it out",
   'x ==': '1:5: expected a value, found end of file',
   'x == y == z': '1:8: expected nothing more, found "=="',
   'x == len(p)': '1:6: expected a value, found the reserved word `len`',

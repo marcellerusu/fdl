@@ -2,6 +2,8 @@
 
 import { reports } from './reports.ts'
 
+// ---- a line each, with how often it held ---------------------------------------------
+
 // an invariant is checked on page load, and after every action
 export const passes = reports({}, () => ({
   spec: `

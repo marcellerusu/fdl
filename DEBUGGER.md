@@ -11,8 +11,7 @@ npx tsx src/cli.ts app.fdl app.html [--seed N] [--steps N] --debug
 
 ## Implemented
 
-`--debug` is documented in `SPEC.md` (Running, The debugger, and the Implementation table), `README.md`, and the fdl
-skill, which tells an agent not to run it itself: it waits for the window to be closed.
+`--debug` is documented in `README.md` and the fdl skill, which tells an agent not to run it itself: it waits for the window to be closed.
 
 - **`--debug` opens walk `--seed`**, run as `rerun` runs it (`--walks 1`) and shrunk if it fails: the same steps the
   report prints. Without `--seed` it picks one and prints it. It ignores `--walks`. Closing the window ends it.

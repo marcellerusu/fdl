@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "tsx --test spec/*.test.ts test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "reference": "tsx watch --clear-screen=false --include 'spec/reference/*' spec/reference.ts --serve"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

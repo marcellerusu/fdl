@@ -1,0 +1,102 @@
+// Comments on the cases, when the page is served (spec/reference/serve.ts). Opened as a file, it has none.
+{
+  const make = (tag, props = {}, ...children) => {
+    const el = Object.assign(document.createElement(tag), props)
+    el.append(...children)
+    return el
+  }
+
+  const send = async (method, body) => {
+    const res = await fetch('comments', body && { method, body: JSON.stringify(body) })
+    if (!res.ok) throw new Error(await res.text())
+    show(await res.json())
+  }
+
+  const comment = (id, { by, at, text }) => {
+    const remove = make('button', { textContent: 'delete', onclick: () => send('DELETE', { id, at }).catch((e) => alert(e.message)) })
+    const when = make('time', { dateTime: at, textContent: new Date(at).toLocaleString() })
+    return make('div', { className: `comment ${by}` }, make('header', {}, make('b', { textContent: by }), ' ', when, ' ', remove), make('p', { textContent: text }))
+  }
+
+  const threads = new Map()
+  for (const el of document.querySelectorAll('[data-case]')) {
+    const id = el.dataset.case
+    const thread = make('div', { className: 'thread' })
+    const text = make('textarea', { ariaLabel: 'comment', placeholder: '⌘ enter to save, escape to close' })
+    const error = make('p', { className: 'mistake' })
+    // what's being written is kept, for when the page is loaded again
+    const draft = `draft: ${id}`
+    text.value = sessionStorage.getItem(draft) ?? ''
+    text.oninput = () => (text.value ? sessionStorage.setItem(draft, text.value) : sessionStorage.removeItem(draft))
+    const form = make('form', { hidden: !text.value }, text, make('button', { textContent: 'save' }), error)
+    form.onsubmit = async (e) => {
+      e.preventDefault()
+      if (!text.value.trim()) return
+      try {
+        await send('POST', { id, text: text.value.trim() })
+        text.value = error.textContent = ''
+        sessionStorage.removeItem(draft)
+        form.hidden = true
+      } catch (e) {
+        error.textContent = `not saved: ${e.message}`
+      }
+    }
+    text.onkeydown = (e) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit()
+      if (e.key === 'Escape') form.hidden = true
+    }
+    const open = make('button', { className: 'open', textContent: 'comment', onclick: () => ((form.hidden = !form.hidden), form.hidden || text.focus()) })
+    threads.set(id, { thread, focus: () => text.focus(), add: () => (el.querySelector('h4').append(open), el.append(thread, form)) })
+  }
+
+  // on a case that was renamed or removed: still shown, on top of the page it was on
+  const gone = make('section', { className: 'gone' })
+  const page = document.querySelector('nav [aria-current]')?.textContent
+
+  const show = (comments) => {
+    for (const [id, { thread }] of threads) thread.replaceChildren(...(comments[id] ?? []).map((c) => comment(id, c)))
+    const lost = Object.entries(comments).filter(([id]) => page && id.startsWith(`${page}/`) && !threads.has(id))
+    gone.replaceChildren(...lost.flatMap(([id, its]) => [make('h4', { textContent: `${id} (gone)` }), ...its.map((c) => comment(id, c))]))
+  }
+
+  // the page is loaded again when its source changes, and only the comments when they do
+  let version
+  const follow = () => {
+    const changes = new EventSource(`changes?page=${encodeURIComponent(location.pathname.slice(1))}`)
+    changes.addEventListener('page', ({ data }) => {
+      if (version && version !== data) {
+        const writing = document.activeElement.closest?.('[data-case]')?.dataset.case
+        if (writing && document.activeElement.matches('textarea')) sessionStorage.setItem('writing', writing)
+        sessionStorage.setItem('scroll', scrollY)
+        location.reload()
+      }
+      version = data
+      // they can have changed while it was away
+      send().catch(() => {})
+    })
+    changes.addEventListener('comments', () => send().catch(() => {}))
+    changes.onerror = () => {
+      changes.close()
+      setTimeout(follow, 300)
+    }
+  }
+
+  /** Back to where it was before it was loaded again, or to what the link is to: adding the comments moved it. */
+  const settle = () => {
+    const [writing, scroll] = ['writing', 'scroll'].map((key) => sessionStorage.getItem(key))
+    for (const key of ['writing', 'scroll']) sessionStorage.removeItem(key)
+    if (writing) threads.get(writing)?.focus()
+    if (scroll) scrollTo(0, Number(scroll))
+    else if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView()
+  }
+
+  send().then(
+    () => {
+      for (const { add } of threads.values()) add()
+      document.querySelector('h1').after(gone)
+      settle()
+      follow()
+    },
+    () => {},
+  )
+}

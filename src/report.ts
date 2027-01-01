@@ -7,13 +7,15 @@ export const DEFAULT = { walks: 20, steps: 20 }
 /** How the command was called: the files as they were given, and its options. */
 export type Called = { spec: string; app: string } & Pick<Options, 'walks' | 'steps' | 'seed'>
 
+/** An argument as a shell needs it. */
+export const arg = (a: string) => (/^[\w./:@%+=-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)
+
 /** The report, and whether everything passed. `taken`: the steps of all walks. */
 export function report({ results, steps: taken }: { results: Result[]; steps: number }, { spec, app, walks, steps, seed }: Called): { text: string; ok: boolean } {
   const out: string[] = []
 
   /** The command that runs one walk again: with its seed, it does and shrinks the same */
   function rerun(seed: number) {
-    const arg = (a: string) => (/^[\w./:@%+=-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)
     const extra = steps === DEFAULT.steps ? [] : ['--steps', String(steps)]
     return ['npx tsx src/cli.ts', arg(spec), arg(app), '--seed', String(seed), '--walks', '1', ...extra].join(' ')
   }

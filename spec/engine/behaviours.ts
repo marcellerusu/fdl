@@ -219,6 +219,22 @@ export const keypress = runs({}, () => ({
   out: 'passes',
 }))
 
+// no other key does what a browser would do for it
+export const spaceDoesNotClick = runs({}, () => ({
+  spec: `
+    behaviour b() {
+      keypress "space"
+      assert some(<button data-key=" " />)
+      assert none(<button data-hit />)
+    }
+  `,
+  page: `
+    <button id="it" ${HIT} onkeydown="this.dataset.key = event.key">go</button>
+    <script>it.focus()</script>
+  `,
+  out: 'passes',
+}))
+
 export const enterSubmits = runs({}, () => ({
   spec: `
     behaviour b() {
@@ -294,6 +310,21 @@ export const mouseMoves = runs({ kind: fc.constantFrom('mouse', 'pointer'), act:
       <i id="i">two</i>
     </div>
     ${log(['over', 'out', 'enter', 'leave', 'move'].map((type) => kind + type))}
+  `,
+  out: 'passes',
+}))
+
+// and a click is only a click: nothing is pressed or let go
+export const clickAlone = runs({}, () => ({
+  spec: `
+    behaviour b() {
+      click <i />
+      assert some(<body data-log="click:i" />)
+    }
+  `,
+  page: `
+    <i id="i">go</i>
+    ${log(['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])}
   `,
   out: 'passes',
 }))

@@ -1,4 +1,4 @@
-// Tokens for fdl (see SPEC.md).
+// Tokens for fdl (see spec/).
 
 export type Token =
   | { t: 'ident'; v: string; line: number; col: number }

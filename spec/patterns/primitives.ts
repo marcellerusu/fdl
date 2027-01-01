@@ -1,6 +1,8 @@
 import fc from 'fast-check'
 import { pattern } from './pattern.ts'
 
+// ---- nat --------------------------------------------------------------------
+
 // a whole number from 0 up, written the one way it can be
 export const nat = pattern({ n: fc.nat() }, ({ n }) => ({
   src: 'nat',
@@ -27,13 +29,6 @@ export const natUpTo = pattern({ max: fc.nat() }, ({ max }) => ({
   doesNotMatch: [`${max + 1}`, '-1', ''],
 }))
 
-// a limit can be below 0, but a nat never is
-export const natFromBelow = pattern({ min: fc.integer({ min: 1 }) }, ({ min }) => ({
-  src: `nat(min: -${min})`,
-  matches: ['0', '7'],
-  doesNotMatch: ['-1', `-${min}`, ''],
-}))
-
 // limits can be computed. When n is 0, the lower one is -1
 export const natAround = pattern({ n: fc.nat() }, ({ n }) => ({
   src: 'nat(min: n - 1, max: n + 1)',
@@ -49,6 +44,8 @@ export const natEmpty = pattern({ n: fc.integer({ min: 3, max: 1000 }) }, ({ n }
   matches: [],
   doesNotMatch: ['0', '2', '3', `${n}`, ''],
 }))
+
+// ---- bool and text ----------------------------------------------------------
 
 // `true | false`
 export const bool = pattern({}, () => ({

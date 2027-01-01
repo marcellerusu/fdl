@@ -1,4 +1,4 @@
-// Parser for fdl (see SPEC.md). Produces a plain AST; all
+// Parser for fdl (see spec/). Produces a plain AST; all
 // checking of names, labels and types happens in compile.ts.
 
 import { lex, FdlSyntaxError, type Token } from './lexer.ts'
@@ -105,7 +105,7 @@ export type Decl = Pos &
 // attributes can: they're the page's words, and can't be confused with these.
 export const KEYWORDS = new Set(
   ('pattern behaviour invariant is where and click right hover drag type keypress assert for match else within in all some none len ' +
-    'true false nat bool text rawstring _').split(' '),
+    'true false nat bool text rawstring').split(' '),
 )
 
 /** A whole spec. */
@@ -349,7 +349,7 @@ function parser(src: string) {
   const startsValue = (t: Token) =>
     t.t === 'num' || t.t === 'str' ||
     (t.t === 'punct' && ['(', '-'].includes(t.v)) ||
-    (t.t === 'ident' && (!KEYWORDS.has(t.v) || ['true', 'false', '_'].includes(t.v)))
+    (t.t === 'ident' && (!KEYWORDS.has(t.v) || ['true', 'false'].includes(t.v)))
 
   function len(): Len | undefined {
     if (!(is('len') && is('(', 1))) return
@@ -409,7 +409,6 @@ function parser(src: string) {
           other = block()
           continue
         }
-        if (is('_')) err('for anything else, use `else`')
         if (t.t === 'eof' || (t.t === 'punct' && !is('('))) err(`expected a pattern or \`else\`, found ${show(t)}`)
         arms.push({ pattern: valuePattern(bindPart), body: block(), line: t.line })
       }
@@ -559,7 +558,6 @@ function parser(src: string) {
     if (t.t === 'ident') {
       i++
       const name = t.v as string
-      if (name === '_') err("`_` isn't a value: to allow any, leave it out", t)
       if (name === 'true' || name === 'false') return { kind: 'bool', v: name === 'true', line }
       if (KEYWORDS.has(name)) err(`expected a value, found the reserved word \`${name}\``, t)
       if (maybe('(')) return comprehension({ kind: 'call', name, args: list(')', arg), line }, t)

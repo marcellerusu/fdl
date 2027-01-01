@@ -1,9 +1,8 @@
-import fc from 'fast-check'
 import { condition } from './conditions.ts'
 import { check } from './invariant.ts'
 import { alone, call, pattern } from './patterns.ts'
 import { bind } from './binds.ts'
-import { p, syntax, word } from './syntax.ts'
+import { oneOf, p, syntax, word } from './syntax.ts'
 import { escapes, id, string } from './values.ts'
 
 // ---- actions ----------------------------------------------------------------
@@ -28,7 +27,7 @@ export const drag = syntax({ from: alone, to: alone }, ({ from, to }) => ({
   out: { kind: 'drag', from: from.out, to: to.out },
 }))
 
-export const typeText = syntax({ text: fc.oneof(string, escapes, id), pattern: alone }, ({ text, pattern }) => ({
+export const typeText = syntax({ text: oneOf(string, escapes, id), pattern: alone }, ({ text, pattern }) => ({
   in: p`type ${text} ${pattern}`,
   out: { kind: 'type', text: text.out, pattern: pattern.out },
 }))
@@ -39,7 +38,7 @@ export const keypress = syntax({ key: string }, ({ key }) => ({
   out: { kind: 'keypress', key: key.out },
 }))
 
-const action = fc.oneof(click, rightClick, hover, drag, typeText, keypress)
+const action = oneOf(click, rightClick, hover, drag, typeText, keypress)
 
 // ---- snapshots --------------------------------------------------------------
 
@@ -51,7 +50,7 @@ export const snapshot = syntax({ name: word, pattern }, ({ name, pattern }) => (
 // ---- one after another --------------------------------------------------------
 
 // calling a behaviour is written as calling a pattern is
-const step = fc.oneof(action, snapshot, call, check)
+const step = oneOf(action, snapshot, call, check)
 
 export const steps = syntax({ pattern: alone, read: call, name: word, a: step, b: step, c: step }, ({ pattern, read, name, a, b, c }) => ({
   in: p`within ${pattern} {
@@ -68,7 +67,7 @@ export const steps = syntax({ pattern: alone, read: call, name: word, a: step, b
   },
 }))
 
-const statement = fc.oneof(step, steps)
+const statement = oneOf(step, steps)
 
 // ---- definitions ------------------------------------------------------------
 

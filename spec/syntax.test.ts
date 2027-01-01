@@ -2,14 +2,14 @@
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import vm from 'node:vm'
 import fc from 'fast-check'
-import { FdlSyntaxError } from '../src/lang/lexer.ts'
 import { parseAs, type Cond, type Decl, type Expr, type Len, type Matches, type Source, type Stmt, type TextNode } from '../src/lang/parser.ts'
+import { tryLaw, type Law } from './holes.ts'
 import * as behaviour from './syntax/behaviour.ts'
 import * as binds from './syntax/binds.ts'
 import * as conditions from './syntax/conditions.ts'
 import * as invariant from './syntax/invariant.ts'
+import * as laws from './syntax/laws.ts'
 import * as patterns from './syntax/patterns.ts'
 import { RESERVED, type Case, type Pair } from './syntax/syntax.ts'
 import * as values from './syntax/values.ts'
@@ -162,25 +162,6 @@ const kindsIn = (x: unknown): string[] =>
   typeof x !== 'object' || x === null ? []
   : [...('kind' in x ? [x.kind as string] : []), ...Object.values(x).flatMap(kindsIn)]
 
-/** `f()`, or an error if it takes longer than `timeout` ms, even in an endless loop. */
-const limit = vm.createContext({ f: () => {} })
-const inTime = (f: () => unknown, timeout: number) => {
-  limit.f = f
-  return vm.runInContext('f()', limit, { timeout })
-}
-
-/** `src` with a piece of it deleted, doubled or swapped with another, or cut off there. */
-const breakIt = (src: string, how: 'delete' | 'double' | 'swap' | 'cut', at: number, other: number) => {
-  const pieces = src.match(/\w+|\s+|[^\w\s]/g) ?? []
-  if (!pieces.length) return src
-  const [i, j] = [at % pieces.length, other % pieces.length]
-  if (how === 'delete') pieces.splice(i, 1)
-  else if (how === 'double') pieces.splice(i, 0, pieces[i])
-  else if (how === 'swap') [pieces[i], pieces[j]] = [pieces[j], pieces[i]]
-  else pieces.length = i
-  return pieces.join('')
-}
-
 describe('reserved words', () => {
   for (const word of RESERVED)
     test(word, () => {
@@ -195,21 +176,8 @@ describe('over everything', () => {
     const found = new Set(every.flatMap(({ c }) => fc.sample(c, 5).flatMap((pair) => kindsIn(pair.out))))
     assert.deepEqual([...found].sort(), Object.keys(KINDS).filter((kind) => KINDS[kind as Kind] === 'has a case').sort())
   })
+})
 
-  test('broken input gives an AST, or an error with a position in the text', () => {
-    const source = fc.oneof(...every.map(({ what, c }) => c.map((pair) => ({ what, src: pair.in }))))
-    const broken = fc
-      .tuple(source, fc.array(fc.tuple(fc.constantFrom('delete', 'double', 'swap', 'cut'), fc.nat(), fc.nat()), { minLength: 1, maxLength: 3 }))
-      .map(([{ what, src }, breaks]) => ({ what, src: breaks.reduce((src, [how, at, other]) => breakIt(src, how, at, other), src) }))
-    const check = ({ what, src }: { what: What; src: string }) => {
-      try {
-        inTime(() => parseAs(what, src), 1000)
-      } catch (e) {
-        if (!(e instanceof FdlSyntaxError)) throw e
-        const line = src.split('\n')[e.line - 1]
-        assert.ok(line !== undefined && e.col >= 1 && e.col <= line.length + 1, `${e.message}: not in the text`)
-      }
-    }
-    fc.assert(fc.property(broken, check), { numRuns: Number(process.env.BROKEN_RUNS ?? 1000), includeErrorInReport: true })
-  })
+describe('laws', () => {
+  for (const law of Object.values<Law<any>>(laws)) test(law.says, () => tryLaw(law, undefined))
 })

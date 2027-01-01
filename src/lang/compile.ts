@@ -1,4 +1,4 @@
-// Compiles fdl (see SPEC.md) into the runtime's data: patterns
+// Compiles fdl (see spec/) into the runtime's data: patterns
 // (PNode), conditions and commands, wrapped as behaviours and invariants.
 //
 // Every behaviour is also built once at compile time with stand-in values

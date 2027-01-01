@@ -16,6 +16,18 @@ export const unknown = mistake({ use: fc.constantFrom('click item(x: y)', 'asser
   at: use,
 }))
 
+// it doesn't mean "anything": what can be anything is left out, and what's left in a `match` is its `else`
+export const unknownUnderscore = mistake({ use: fc.constantFrom('click item(x: _)', 'assert y == _', 'assert none(<i data-x={_} />)') }, ({ use }) => ({
+  spec: `
+    ${ITEM}
+    behaviour b(y: 1 | 2) {
+      ${use}
+    }
+  `,
+  message: 'unknown name `_`',
+  at: use,
+}))
+
 // each part of a `where` is checked, also when the ones before it don't hold
 export const unknownInWhere = mistake({ of: fc.constantFrom('behaviour b(x: nat)', 'invariant b(x: nat)'), part: fc.constantFrom('x == y', 'none(item(x: y))', 'len(item(x: y)) == 1') }, ({ of, part }) => ({
   spec: `

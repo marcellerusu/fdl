@@ -1,5 +1,5 @@
 import fc from 'fast-check'
-import { p, syntax, word } from './syntax.ts'
+import { oneOf, p, syntax, word } from './syntax.ts'
 
 // ---- one value --------------------------------------------------------------
 
@@ -20,7 +20,7 @@ export const decimal = syntax({}, () => ({
 }))
 
 // what goes between quotes without escaping it
-export const chars = fc.stringMatching(/^[^"\\\n]{0,8}$/)
+export const chars = Object.assign(fc.stringMatching(/^[^"\\\n]{0,8}$/), { examples: fc.lorem({ maxCount: 2 }) })
 
 export const string = syntax({ chars }, ({ chars }) => ({
   in: p`"${chars}"`,
@@ -42,7 +42,7 @@ export const no = syntax({}, () => ({
   out: { kind: 'bool', v: false },
 }))
 
-const one = fc.oneof(id, whole, decimal, string, escapes, yes, no)
+const one = oneOf(id, whole, decimal, string, escapes, yes, no)
 
 // ---- several ----------------------------------------------------------------
 
@@ -76,7 +76,7 @@ export const triple = syntax({ a: one, b: one, c: one }, ({ a, b, c }) => ({
   out: { kind: 'tuple', items: [a.out, b.out, c.out] },
 }))
 
-const several = fc.oneof(plus, minus, times, negative, pair, triple)
+const several = oneOf(plus, minus, times, negative, pair, triple)
 
 // ---- parentheses: they only show in what's inside what ------------------------
 
@@ -90,7 +90,7 @@ export const parensInside = syntax({ a: several, b: several, c: several }, ({ a,
   out: { kind: 'binary', op: '-', l: a.out, r: { kind: 'binary', op: '*', l: b.out, r: { kind: 'neg', e: c.out } } },
 }))
 
-export const value = fc.oneof(one, several, parens, parensInside)
+export const value = oneOf(one, several, parens, parensInside)
 
 // ---- which goes first ---------------------------------------------------------
 
@@ -114,9 +114,6 @@ export const order = {
 export const mistakes = {
   '': '1:1: expected a value, found end of file',
   'where': '1:1: expected a value, found the reserved word `where`',
-  '_': "1:1: `_` isn't a value: to allow any, leave it out",
-  'a + _': "1:5: `_` isn't a value: to allow any, leave it out",
-  '(a, _)': "1:5: `_` isn't a value: to allow any, leave it out",
   'a +': '1:4: expected a value, found end of file',
   '+ a': '1:1: expected a value, found "+"',
   '1..3': '1:2: expected nothing more, found "."',

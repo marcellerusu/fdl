@@ -1,6 +1,7 @@
 // What the cases of what the command prints are written with.
 
-import fc from 'fast-check'
+import type fc from 'fast-check'
+import { made, type Holes, type Values } from '../holes.ts'
 
 /** A spec, the page it runs on, and the whole report. */
 export type Report = {
@@ -17,8 +18,5 @@ export type Report = {
 }
 export type Case = fc.Arbitrary<Report>
 
-type Values<Where> = { [K in keyof Where]: Where[K] extends fc.Arbitrary<infer T> ? T : never }
-
 /** A case: `where` says what goes in its holes, `make` writes the spec, the page and the report with them filled in. */
-export const reports = <Where extends Record<string, fc.Arbitrary<unknown>>>(where: Where, make: (holes: Values<Where>) => Report): Case =>
-  fc.record<Record<string, unknown>>(where).map((holes) => make(holes as Values<Where>))
+export const reports = <Where extends Holes>(where: Where, make: (holes: Values<Where>) => Report) => made(where, make)
