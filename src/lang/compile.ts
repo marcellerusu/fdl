@@ -5,10 +5,11 @@
 // (a "dry run", which also enters every `for` body), so mistakes in names,
 // labels, types and expressions are reported before anything runs.
 
-import { display, isVar, isWhole, readsOf, varsOf, withAny, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
+import { display, isVar, isWhole, limitsOf, readsOf, varsOf, withAny, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
 import { isKey, isQuery, KEYS, Snapshot, type Behaviour, type DeclaredPattern, type Query, type Values, type Generated, type Invariant, type Command, type Cond, type Matches, type Where } from '../commands.ts'
-import { and, arithmetic, build, builtins, definitions, isBuiltin, isNamed, isPattern, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, ValuePattern, type Around } from '../patterns/index.ts'
+import { and, arithmetic, build, builtins, definitions, isBuiltin, isNamed, isPattern, namedBy, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, ValuePattern, type Around } from '../patterns/index.ts'
 import { FdlSyntaxError } from './lexer.ts'
+import { equals, settle, unsettled, varsOfCalc, varsOfFacts, writtenCalc, type Calc, type Fact, type Rule } from './open.ts'
 import { aboutOf, ONE_OF_EACH, parse, type About, type Arg, type Bind, type Cond as CondAst, type Decl, type Expr, type HtmlPattern, type Matches as MatchesAst, type Source, type Stmt } from './parser.ts'
 
 export class FdlError extends Error {
@@ -49,6 +50,10 @@ class StandIn {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const isAny = (v: unknown): v is Any => isObj(v) && '$any' in v
+// a bind that a call left out, once it has a name to be found by: `cell.x`
+const isOpen = (v: unknown): v is Var & { open: true } => isVar(v) && !!v.open
+const calcOf = (v: Var): Calc => v.calc ?? { var: v.$var, fits: v.pattern }
+const bindOf = (name: string) => name.slice(name.lastIndexOf('.') + 1)
 const isPat = (v: unknown): v is PatVal => isObj(v) && 'pattern' in v && !isVar(v) && !isAny(v)
 const isRange = (v: unknown): v is Range => isObj(v) && '$range' in v
 
@@ -77,7 +82,7 @@ const isWritten = (e: Expr): boolean => e.kind === 'num' || e.kind === 'str' || 
 // the limits in a bind's pattern that use names, and the pattern without them
 const limitsIn = (e: Expr): Expr[] => (e.kind === 'or' || e.kind === 'and' ? e.parts.flatMap(limitsIn) : e.kind === 'call' ? e.args.map((a) => a.value).filter(usesNames) : [])
 const withoutLimits = (e: Expr): Expr =>
-  e.kind === 'or' || e.kind === 'and' ? { ...e, parts: e.parts.map(withoutLimits) } : e.kind === 'call' ? { ...e, args: e.args.filter((a) => !usesNames(a.value)) } : e
+  e.kind === 'or' || e.kind === 'and' ? { ...e, parts: e.parts.map(withoutLimits) } : e.kind === 'call' && usesNames(e) ? { ...e, args: e.args.filter((a) => !usesNames(a.value)) } : e
 const listOf = (names: string[]) => names.map((n) => `\`${n}\``).join(', ').replace(/, ([^,]*)$/, ' and $1')
 
 const NOTHING: PNode = { tags: [], attrs: [], texts: [], children: [] }
@@ -350,7 +355,7 @@ class Compiler {
         const both = [...a, ...b].filter((k) => k !== 'text' && (a.has(k) || a.has('text')) && (b.has(k) || b.has('text')))
         return new Set<Kind>([...both, ...(a.has('text') && b.has('text') ? ['text' as const] : [])])
       })
-      if (e.kind === 'id' && isNamed(e)) return kindsOf(this.values.get(e.id)!.body)
+      if (isNamed(e)) return kindsOf(this.values.get(namedBy(e)!)!.body)
       const name = e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : e.kind === 'case' ? e.type! : undefined
       if (name !== undefined && !builtins.has(name)) enums.add(name)
       return new Set<Kind>([
@@ -373,7 +378,7 @@ class Compiler {
   // what a pattern about values needs from around it. `value`: the value of a limit. `p`: the bind it's for, if it is for one
   around(value: Around['value'], p?: Bind): Around {
     const named = (e: Expr) => {
-      if (e.kind === 'id' && isNamed(e)) return this.valuesNamed(e.id)
+      if (isNamed(e)) return this.valuesNamed(namedBy(e)!)
       const other = this.patterns.get(e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : '')
       if (other) throw new FdlError(`\`${other.id}\` matches elements, and ${p ? `\`${p.id}\`` : 'this'} is a value. To ask if there is one on the page, use \`where some(${other.id}${other.binds.length ? '(...)' : ''})\``, e.line)
       if (e.kind === 'case') return only((this.expr(e, new Map()) as EnumVal).name, `${e.type}.${e.name}`)
@@ -398,6 +403,10 @@ class Compiler {
   // the value of a limit: a number, or something else, which is a mistake. What it's computed from has to be a nat
   limit(e: Expr, vars: Scope): unknown {
     const v = this.expr(e, vars)
+    if (isOpen(v)) {
+      const name = varsOfCalc(calcOf(v))[0]
+      throw new FdlError(`\`${bindOf(name)}\` can't be worked out from a limit in a call: ${this.giveIt([name])}`, e.line)
+    }
     if (isVar(v)) throw new FdlError(`a value read from the page can't be used in an expression: it can't be read back through a limit`, e.line)
     for (const n of e.kind === 'id' ? [] : namesUsed(e)) {
       const used = vars.get(n)
@@ -434,7 +443,7 @@ class Compiler {
   // a pattern in a call, `x: nat(max: 9)` or `x: Digit`
   given(e: Expr, vars: Scope): ValuePattern {
     return this.built(e, e.line, {
-      named: (e) => this.valuesNamed((e as Expr & { kind: 'id' }).id),
+      named: (e) => this.valuesNamed(namedBy(e)!),
       value: (e) => this.limit(e, vars),
       describe: (v) => (typeof v === 'number' ? String(v) : this.describe(v as Val)),
     })
@@ -515,6 +524,7 @@ class Compiler {
   describe(v: Val): string {
     if (v instanceof EnumVal) return `${v.type}.${v.name}`
     if (v instanceof StandIn) return v.name === null ? v.pattern.src : `\`${v.name}\`, which is ${v.pattern.src}`
+    if (isOpen(v)) return `\`${writtenCalc(calcOf(v), bindOf)}\`, which is ${v.pattern.src}`
     if (isVar(v)) return `a value read from the page`
     if (isAny(v)) return '_'
     if (isPat(v)) return 'a pattern'
@@ -553,6 +563,10 @@ class Compiler {
       return { v: both, fits: both.pattern.parts.length > 0 }
     }
     // it's read from the page later, and has to fit both patterns then
+    if (isOpen(v)) {
+      const both = { ...v, pattern: and(v.pattern, pattern) }
+      return { v: both, fits: both.pattern.parts.length > 0 }
+    }
     if (isVar(v)) {
       if (!mixed && (v.enum !== en || !overlap(v.pattern, pattern))) throw bad()
       return { v: { ...v, pattern: and(v.pattern, pattern) }, fits: true }
@@ -589,8 +603,7 @@ class Compiler {
         if (v !== undefined) return v
         if (isNamed(e)) return new NamedVal(e.id)
         const p = this.patterns.get(e.id)
-        if (p && !p.binds.length) return { pattern: this.found(p.body, new Map()) }
-        if (p) throw new FdlError(`pattern \`${e.id}\` takes arguments: ${e.id}(${p.binds.map((p) => p.id).join(', ')})`, e.line)
+        if (p) return { pattern: p.binds.length ? this.call(e.id, [], vars, e.line) : this.found(p.body, new Map()) }
         throw new FdlError(`unknown name \`${e.id}\``, e.line)
       }
       case 'case': {
@@ -603,6 +616,10 @@ class Compiler {
       }
       case 'neg':
       case 'binary': {
+        if (namesUsed(e).some((n) => isOpen(vars.get(n)))) {
+          const calc = this.calc(e, vars)
+          return { $var: writtenCalc(calc), kind: 'nat', pattern: NUMBER, open: true, calc }
+        }
         let known = true
         const n = arithmetic(e, (x) => {
           const v = this.expr(x, vars)
@@ -626,6 +643,16 @@ class Compiler {
       case 'tuple':
         throw new FdlError(`a tuple can only be compared: (a, b) == (c, d)`, e.line)
     }
+  }
+
+  // what `e` is calculated from, when some of it is open. `isLimit`: a value read from the page can be in it too
+  calc(e: Expr, vars: Scope, isLimit = false): Calc {
+    if (e.kind === 'neg') return { op: '-', l: 0, r: this.calc(e.e, vars, isLimit) }
+    if (e.kind === 'binary') return { op: e.op, l: this.calc(e.l, vars, isLimit), r: this.calc(e.r, vars, isLimit) }
+    const v = this.expr(e, vars)
+    if (!isVar(v) || !(isLimit || v.open)) return this.number(v, e, 'arithmetic')
+    if (!overlap(v.pattern, NUMBER)) throw new FdlError(`arithmetic needs numbers, got ${this.describe(v)}`, e.line)
+    return calcOf(v)
   }
 
   // `v`, the value of `e`, as a number: an operand of arithmetic, or an end of a range
@@ -698,6 +725,7 @@ class Compiler {
 
   call(name: string, args: Arg[], vars: Map<string, Val>, line: number): Pattern | Query {
     const d = this.patterns.get(name)
+    if (this.values.has(name)) throw new FdlError(`\`${name}\` is about values, and this needs a pattern that matches elements`, line)
     if (!d) throw new FdlError(this.decls.has(name) ? `\`${name}\` is ${this.decls.get(name)!.kind === 'invariant_definition' ? 'an invariant' : 'a behaviour'}, not a pattern` : `unknown pattern \`${name}\``, line)
     // `state: .init | .closed` is the pattern with each value in turn, as its alternatives: with several, every combination
     let ways = [new Map<string, Val>()]
@@ -738,42 +766,104 @@ class Compiler {
       if (isVar(v) || isAny(v)) inner = new Map(inner).set(p.id, { ...v, pattern: and(whole, v.pattern) })
       else if (!this.dry && !whole.matches(textOf(v))) return []
     }
-    if (!later.length) return this.found(d.body, inner)
 
-    // what isn't given is read too, under a name only this pattern has
-    const own: string[] = []
+    // what's left out, and has to have the same value somewhere else: it's read too, under a name only this pattern has
+    const open = d.binds.map((p) => p.id).filter((n) => isAny(inner.get(n)) && (this.uses(d, n) > 1 || later.some((p) => p.id === n || this.holds(p).limits.includes(n))))
+    const handed = d.binds.filter((p) => isOpen(inner.get(p.id)))
+    if (!later.length && !open.length && !handed.length) return this.found(d.body, inner)
     inner = new Map(inner)
-    for (const n of new Set(later.flatMap((p) => [p.id, ...this.holds(p).limits]))) {
-      const v = inner.get(n)!
-      if (!isAny(v)) continue
-      own.push(`${d.id}.${n}`)
-      inner.set(n, { $var: `${d.id}.${n}`, kind: v.$any, pattern: v.pattern })
+    for (const p of d.binds.filter((p) => open.includes(p.id))) {
+      const v = inner.get(p.id) as Any
+      const en = this.holds(p).enum
+      inner.set(p.id, { $var: `${d.id}.${p.id}`, kind: v.$any, pattern: v.pattern, open: true, ...(en && { enum: en }) })
     }
     const body = this.found(d.body, inner)
-    if (isQuery(body)) throw new FdlError(`\`${d.id}\` is a comprehension, so ${listOf([...new Set(later.flatMap((p) => this.holds(p).limits))])} can't be read back through it to check a limit: give a value`, line)
-    return body.map((node) => {
-      const reads = new Set(varsOf(node).map((v) => v.$var))
-      const unread = (n: string) => {
-        const v = inner.get(n)
-        return isVar(v) && !reads.has(v.$var) ? v : undefined
-      }
-      const checks = later.filter((p) => {
-        const v = unread(p.id)
-        if (v && own.includes(v.$var)) return false // it isn't on the element, and nobody gave it
-        for (const n of [p.id, ...this.holds(p).limits]) {
-          const v = unread(n)
-          if (!v) continue
-          if (own.includes(v.$var)) throw new FdlError(`nothing says what \`${n}\` is, and it's a limit of \`${p.id}\`: give it a value, ${d.id}(${n}: ...)`, line)
+    if (isQuery(body)) {
+      if (!later.length && !open.length) return body
+      throw new FdlError(`\`${d.id}\` is a comprehension, so ${listOf([...new Set([...open.filter((n) => this.uses(d, n) > 1), ...later.flatMap((p) => this.holds(p).limits)])])} can't be read back through it${later.length ? ' to check a limit' : ''}: give a value`, line)
+    }
+    const own = new Set(open.map((n) => `${d.id}.${n}`))
+    return body.map((node) => this.checked(node, d, inner, later, own, line))
+  }
+
+  // `node`, an alternative of `d`'s body, with what has to be checked once it's read. `own`: the names `d` gave to what's
+  // left out. Others that are open come from a pattern further out, which finds out if they can be settled
+  checked(node: PNode, d: PatternDecl, vars: Scope, later: Bind[], own: Set<string>, line: number): PNode {
+    const all = varsOf(node)
+    const reads = new Set(all.map((v) => v.$var))
+    const value = (v: Val): string | Calc => (!isVar(v) ? textOf(v) : reads.has(v.$var) ? { var: v.$var, fits: v.pattern } : calcOf(v))
+    const calcs = new Map(all.filter((v) => v.calc && varsOfCalc(v.calc).some((n) => own.has(n))).map((v) => [v.$var, v]))
+    const facts: Fact[] = [...calcs.values()].map((v) => equals(v.$var, v.pattern, v.calc!))
+    for (const p of later) {
+      for (const n of [p.id, ...this.holds(p).limits]) {
+        const v = vars.get(n)
+        if (isVar(v) && !v.open && !reads.has(v.$var))
           throw new FdlError(`a value read from the page can't be \`${n}\` in ${d.id}(...), which needs it to check a limit but doesn't read it itself`, line)
-        }
-        return true
-      })
-      const hold = (values: Record<string, unknown>) => {
-        const known = new Map([...inner].map(([n, v]): [string, Val] => [n, isVar(v) ? (values[v.$var] as Val) : v]))
-        return checks.every((p) => this.within(p, known).matches(textOf(known.get(p.id)!)))
       }
-      return checks.length ? { ...withAny(node, own), limits: [{ node, own, hold }] } : withAny(node, own)
-    })
+      facts.push({ value: value(vars.get(p.id)!), rule: this.rule(p.pattern, p, vars) })
+    }
+    // what a bind has to be still counts when it's given an open value and isn't on the element
+    for (const p of d.binds) {
+      const v = vars.get(p.id)
+      if (isOpen(v) && !own.has(v.$var) && !reads.has(v.$var) && this.holds(p).narrow) facts.push({ value: value(v), rule: { kind: 'pattern', pattern: v.pattern } })
+    }
+
+    const inside = limitsOf(node)
+    const isMine = (n: string) => own.has(n)
+    const again = inside.some((l) => varsOfFacts(l.facts).some(isMine))
+    const names = [...own, ...calcs.keys()]
+    const repeats = all.filter((v) => own.has(v.$var)).length > [...own].filter((n) => reads.has(n)).length
+    if (!facts.length && !again && !repeats) return own.size ? withAny(node, names) : node
+
+    const known = (n: string) => reads.has(n) || !own.has(n)
+    let bad = unsettled(facts, known)
+    if (bad) throw this.cantSettle(bad.names, writtenCalc(bad.calc, bindOf), line)
+    // one that isn't read, and that patterns inside need too: only one place can say what it is
+    for (const n of own) {
+      if (reads.has(n) || [...calcs.values()].some((v) => varsOfCalc(v.calc!).includes(n))) continue
+      const places = inside.filter((l) => varsOfFacts(l.facts).includes(n))
+      if (!places.length) continue
+      if (places.length + Number(varsOfFacts(facts).includes(n)) > 1) throw new FdlError(`nothing says what \`${bindOf(n)}\` is, and several patterns need it: ${this.giveIt([n])}`, line)
+      bad = unsettled(places[0].facts, (m) => m !== n && !places[0].own.includes(m))
+      if (bad?.names.includes(n)) throw this.cantSettle(bad.names, writtenCalc(bad.calc, bindOf), line)
+    }
+    const check = { node, own: names, facts, settle: (values: Record<string, unknown>) => settle(facts, values), again }
+    return { ...withAny(node, names), limits: [check] }
+  }
+
+  giveIt = (names: string[]) => `give ${names.length > 1 ? 'one' : 'it'} a value, ${names[0].slice(0, names[0].lastIndexOf('.'))}(${bindOf(names[0])}: ...)`
+  cantSettle = (names: string[], from: string, line: number) =>
+    new FdlError(`${listOf(names.map(bindOf))} can't ${names.length === 1 ? '' : names.length === 2 ? 'both ' : 'all '}be worked out from \`${from}\`: ${this.giveIt(names)}`, line)
+
+  // what `e`, the pattern of `p`, asks of its value
+  rule(e: Expr, p: Bind, vars: Scope): Rule {
+    if (e.kind === 'or' || e.kind === 'and') return { kind: e.kind, rules: e.parts.map((part) => this.rule(part, p, vars)) }
+    if (e.kind !== 'call' || !usesNames(e)) return { kind: 'pattern', pattern: this.built(e, p.line, this.around((e) => this.limit(e, vars), p)) }
+    const given = new Map(e.args.map((a) => [a.label ?? (a.value as Expr & { kind: 'id' }).id, a.value]))
+    const calc = (e: Expr | undefined) => e && this.calc(e, vars, true)
+    if (e.name === 'nat') return { kind: 'limit', min: calc(given.get('min')), max: calc(given.get('max')) }
+    const length = given.get('length')!
+    const isPart = (e: Expr): boolean => e.kind === 'or' || e.kind === 'and' || isPattern(e)
+    const rule = (e: Expr): Rule => (e.kind === 'or' || e.kind === 'and' ? { kind: e.kind, rules: e.parts.map(rule) } : isPart(e) ? this.rule(e, p, vars) : { kind: 'exactly', calc: this.calc(e, vars, true) })
+    return { kind: 'length', rule: rule(length) }
+  }
+
+  // how many times `d`'s body uses its bind `name` at once: a `|` only has one side. In a calculation, or a limit in a call,
+  // it's never just whatever is there
+  used = new WeakMap<PatternDecl, Map<string, number>>()
+  uses(d: PatternDecl, name: string): number {
+    let found = this.used.get(d)
+    if (!found) this.used.set(d, (found = new Map()))
+    const count = (x: unknown): number => {
+      if (Array.isArray(x)) return x.reduce((n, y) => n + count(y), 0)
+      if (!isObj(x)) return 0
+      if (x.kind === 'id') return Number(x.id === name)
+      if (x.kind === 'or') return Math.max(...(x.parts as Expr[]).map(count))
+      const n = Object.values(x).reduce<number>((n, y) => n + count(y), 0)
+      return n && (x.kind === 'binary' || x.kind === 'neg' || (x.kind === 'call' && isBuiltin(x as Expr))) ? Infinity : n
+    }
+    if (!found.has(name)) found.set(name, count(d.body))
+    return found.get(name)!
   }
 
   // p | q: a pattern's alternatives, and a query's comprehensions, together. A query that's narrowed, or a call to a

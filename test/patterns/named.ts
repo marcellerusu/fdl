@@ -28,6 +28,13 @@ export const namedOne = pattern({}, () => ({
   doesNotMatch: [],
 }))
 
+export const namedCalled = pattern({}, () => ({
+  define: DIGIT,
+  src: 'Digit()',
+  matches: ['1', '9'],
+  doesNotMatch: ['0', '10', ''],
+}))
+
 // ---- it goes wherever a pattern about values does --------------------------------------
 
 export const namedInOr = pattern({}, () => ({

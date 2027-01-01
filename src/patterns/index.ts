@@ -3,14 +3,15 @@
 import { parse, parseAs, type Bind, type Expr } from '../lang/parser.ts'
 import { bool } from './bool.ts'
 import { and, only, or } from './join.ts'
-import { definitions, isNamed, noteUses } from './named.ts'
+import { definitions, isNamed, namedBy, noteUses } from './named.ts'
 import { nat, natWithin, numberIn } from './nat.ts'
 import { ValuePattern } from './pattern.ts'
 import { rawstring, text, withLength } from './text.ts'
 
 export { and, or, only, overlap } from './join.ts'
-export { definitions, isNamed, noteUses } from './named.ts'
-export { natWithin, number, numberIn } from './nat.ts'
+export { definitions, isNamed, namedBy, noteUses } from './named.ts'
+export { nat, natWithin, number, numberIn } from './nat.ts'
+export { text, withLength } from './text.ts'
 export { ValuePattern } from './pattern.ts'
 
 export const builtins: ReadonlyMap<string, ValuePattern> = new Map([nat, bool, text, rawstring].map((p) => [p.src, p]))
@@ -145,7 +146,7 @@ export function valuePattern(src: string, values: Record<string, unknown> = {}, 
   const value = (e: Expr): unknown => (e.kind === 'num' ? e.v : e.kind === 'str' ? (numberIn(e.v) ?? e.v) : e.kind === 'neg' || e.kind === 'binary' ? arithmetic(e, value as (e: Expr) => number) : e.kind === 'id' ? values[e.id] : undefined)
   const around: Around = {
     named: (e) => {
-      if (e.kind === 'id' && isNamed(e)) return named(e.id)
+      if (isNamed(e)) return named(namedBy(e)!)
       throw new Error(`unknown pattern \`${e.kind === 'id' ? e.id : src}\``)
     },
     value,

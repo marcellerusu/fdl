@@ -123,10 +123,13 @@ function match(el: Element, node: PNode, known: Values): Values[] {
 }
 
 // whether `el`, read as `way`, can be within `limits`
-function within(el: Element, { node, own, hold }: Limits, way: Values): boolean {
+function within(el: Element, { node, own, settle, again }: Limits, way: Values): boolean {
   // a call to the same pattern further out has its own values for the same names
   const known = Object.fromEntries(Object.entries(way).filter(([name]) => !own.includes(name)))
-  return match(el, node, known).some(hold)
+  return match(el, node, known).some((way) => {
+    const values = settle(way)
+    return values !== undefined && (!again || match(el, node, values as Values).length > 0)
+  })
 }
 
 // whether the whole text of `el` is what `value` says. No text is nothing to read, except in a field, which can be empty

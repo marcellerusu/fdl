@@ -482,7 +482,7 @@ describe('inputs and match', () => {
 
     const P = `pattern p(a: nat(max: m), m: nat) is <any data-a={a} />`
     assert.doesNotThrow(() => compile(`${P} behaviour c() { assert none(p(a: 3, m: 5)) }`))
-    fails(`${P} behaviour c() { assert none(p(a: 3)) }`, /nothing says what `m` is, and it's a limit of `a`: give it a value, p\(m: \.\.\.\)/)
+    assert.doesNotThrow(() => compile(`${P} behaviour c() { assert some(p(a: 3)) and some(p) }`))
     const Q = `pattern n(x: nat) is <any data-x={x} /> pattern q(a: nat(max: m), m: nat) is <any data-a={a} data-m={m} /> for n(x: y) in all(n())`
     assert.doesNotThrow(() => compile(`${Q} behaviour c() { assert none(q(m: 3)) }`))
     fails(`${Q} behaviour c() { assert none(q()) }`, /`q` is a comprehension, so `m` can't be read back through it to check a limit: give a value/)
@@ -562,10 +562,37 @@ describe('inputs and match', () => {
     fails(`${P} pattern Digit is 1`, /`Digit` is already defined/)
   })
 
+  test('a pattern works with and without ()', () => {
+    const P = `pattern tile(x: nat) is <i data-x={x} /> pattern Digit is nat(max: 9)`
+    for (const use of ['assert some(tile)', 'click tile', 't := all(tile) for tile(x: x1) in t {}', 'for tile(x: x1) in all(tile) {}', 'drag tile to tile', 'assert none(tile(x: Digit()))'])
+      assert.doesNotThrow(() => compile(`${P} behaviour b() { ${use} }`), use)
+    assert.deepEqual(compile(`${P} behaviour b(d: Digit()) {}`).b.enumerated, compile(`${P} behaviour b(d: Digit) {}`).b.enumerated)
+    fails(`${P} behaviour b(x: tile) {}`, /`tile` matches elements, and `x` is a value/)
+    fails(`${P} behaviour b(x: nat) { assert x == tile }`, /only values can be compared, got a pattern/)
+    fails(`${P} behaviour b() { assert some(Digit()) }`, /`Digit` is about values, and this needs a pattern that matches elements/)
+  })
+
+  test("a bind that is left out, when its value can't be worked out", () => {
+    const give = (binds: string, literal: string, message: RegExp) => {
+      fails(`pattern p(${binds}) is ${literal} behaviour b() { assert some(p) }`, message)
+      fails(`pattern p(${binds}) is ${literal} behaviour b() { assert some(p()) }`, message)
+    }
+    give('a: nat, b: nat', '<i data-n={a + b} />', /`a` and `b` can't both be worked out from `a \+ b`: give one a value, p\(a: \.\.\.\)/)
+    give('a: nat', '<i data-n={a * a} />', /`a` can't be worked out from `a \* a`: give it a value, p\(a: \.\.\.\)/)
+    give('n: nat(max: a + b), a: nat, b: nat', '<i data-n={n} />', /`a` and `b` can't both be worked out from `a \+ b`: give one a value, p\(a: \.\.\.\)/)
+    // in a limit that a call gives, or when two patterns inside need it and the element doesn't show it
+    const few = 'pattern few(n: nat(max: top), top: nat) is <i data-n={n} /> pattern less(m: nat(max: top), top: nat) is <i data-m={m} />'
+    fails(`${few} pattern p(a: nat) is few(n: nat(max: a)) behaviour b() { assert some(p) }`, /`a` can't be worked out from a limit in a call: give it a value, p\(a: \.\.\.\)/)
+    fails(`${few} pattern p(a: nat) is few(top: a) & less(top: a) behaviour b() { assert some(p) }`, /nothing says what `a` is, and several patterns need it: give it a value, p\(a: \.\.\.\)/)
+    // one that's also somewhere on its own is read from there
+    assert.doesNotThrow(() => compile(`pattern p(a: nat, b: nat) is <i data-a={a} data-n={a + b} data-s={a * a} /> behaviour b() { assert some(p) }`))
+    assert.doesNotThrow(() => compile(`pattern p(a: nat, b: nat) is <i data-n={a + b} /> behaviour b() { assert some(p(a: 1)) }`))
+  })
+
   test('mistakes in the length of a text', () => {
     const P = `pattern p(t: text(length: m), m: nat) is <any>{t}</any>`
     assert.doesNotThrow(() => compile(`${P} behaviour c() { assert none(p(t: "abc", m: 3)) }`))
-    fails(`${P} behaviour c() { assert none(p()) }`, /nothing says what `m` is, and it's a limit of `t`: give it a value, p\(m: \.\.\.\)/)
+    assert.doesNotThrow(() => compile(`${P} behaviour c() { assert none(p()) }`))
     fails(`behaviour c(t: text(length: nat(max: t))) {}`, /`t` can't be its own limit/)
     fails(`behaviour c(t: text(length: m), m: text) {}`, /`text`: `length` is a whole number, got `m`, which is text/)
     fails(`behaviour c(t: bool(length: 3)) {}`, /`bool` has no `length`/)

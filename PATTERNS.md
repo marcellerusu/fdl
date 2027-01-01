@@ -287,8 +287,8 @@ once it's approved.
 
 ## Still open
 
-- Working out a limit from the value: in `draft: text(length: used), used: nat`, `used` could be counted from `draft` when the
-  page doesn't show it (question 10). For now that's an error, which asks for a value.
+- Reading a limit that only the value says: in `draft: text(length: used), used: nat`, `used` is the length of `draft`. A call
+  can leave it out, but when the page doesn't show it, it can't be read into a name (question 10).
 - How many values the runner tries from a pattern with limits before giving up (question 15). For now: all of them up to
   100 (`FEW` in `compile.ts`), and with more, one at random for each step.
 
@@ -317,7 +317,7 @@ after each one.
 6. **Your own: `pattern HumanAge is nat(max: 120)`.**
    - [x] a name for a pattern about values, used wherever one goes
    - [x] one name having one meaning: a variable can't share a pattern's. Rename in the tickets example
-   - [ ] what's left out is open, everywhere (question 2), and any pattern works with or without `()`: `cell` is `cell()`
+   - [x] what's left out is open, everywhere (question 2), and any pattern works with or without `()`: `cell` is `cell()`
    - [ ] with binds of its own: `pattern AtMost(n: nat) is nat(max: n)`
    - [ ] `value`, and calling any pattern. Rename in the sudoku example
 7. [ ] **An attribute's braces take a pattern.** The same attribute on both sides of `&` with nothing that fits both is an

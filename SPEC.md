@@ -109,8 +109,8 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
   - **A limit can be another parameter**, or be computed from some: `current: nat(min: 1, max: total), total: nat`, in any
     order. It's checked once all of an element has been read.
     - It counts even if a call leaves it out: `pager(current: 13)` doesn't match a pager with 12 pages.
-    - A pattern has to know its limits. If `total` isn't on the element, a call has to give it a value: leaving it out is
-      an error. Through a comprehension, it always has to be given.
+    - If `total` isn't on the element and a call leaves it out, there has to be [some value](#what-a-call-leaves-out) that
+      fits. Through a comprehension, it always has to be given.
     - An input is made up after its limits. Two inputs can't be each other's limits. In a pattern two parameters can, and
       then they're equal.
   - Only arguments are checked. `x - 1` in an attribute (as in `around`) can
@@ -307,6 +307,26 @@ pattern name(param: type, ...) is <pattern>
 - Rest parameters are out of scope. A pattern that forwards parameters to
   another one lists them again.
 
+### What a call leaves out
+
+**A pattern matches if there's some value for each parameter that's left out that makes it fit**, and it's the same value
+everywhere the pattern uses it. So leaving one out is the same as trying every value.
+
+```
+pattern twice(n: nat) is <nav data-page={n} data-total={n} />     // twice: both are the same nat
+pattern next(n: nat) is <b data-n={n + 1} />                      // next: 1 and up, as -1 isn't a nat
+pattern few(n: nat(max: top), top: nat) is <b data-n={n} />       // few(top: nat(max: 5)): 0 to 5
+```
+
+- Each call has its own, and so does each side of a `|`.
+- When the value can't be worked out, it's an error that asks for one:
+  - a calculation with two unknowns, `{a + b}`, or one multiplied by itself, `{a * a}`, unless the element also has them on
+    their own
+  - a limit in a call, `few(n: nat(max: a))`
+  - one that isn't on the element, and that several patterns inside need
+  - one that a comprehension uses more than once
+- A limit isn't checked when neither it nor what it limits is on the element.
+
 ### Calling a pattern
 
 ```
@@ -324,7 +344,8 @@ cell(x: x1, y: y1, mine: true)
   `cell(x: a, y: b, state: .open)` and `cell(x, y)`.
 - **A parameter with no argument is any value.** `cell(x, y)` is any cell at `x, y`,
   and `cell()` is any cell. Like `_` used to, it still needs the attribute to be
-  there with a valid value. `state: _` says the same thing out loud.
+  there with a valid value. `state: _` says the same thing out loud. See [below](#what-a-call-leaves-out).
+- **`cell` is the same as `cell()`.**
 - A label that isn't a parameter, or a parameter given twice, is an error.
 - There's no variant syntax (`cell/open`). Pass a labelled argument instead.
 - **An argument can be a built-in type, which narrows it:** `cell(x: nat(min: x - 1, max: x + 1))` is a cell at most one

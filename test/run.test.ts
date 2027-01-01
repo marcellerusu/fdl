@@ -24,12 +24,12 @@ const run = async (page: string, spec: string, walks = 1) =>
   (await runner.run(HEADER + spec, 'a.fdl', `<!doctype html><body>${page}</body>`, { walks, steps: 1, seed: seed(), shrink: false })).results
 
 /** The conditions that don't hold on the page. */
-async function wrong(page: string, conds: string[]) {
-  const results = await run(page, conds.map((cond, i) => `behaviour b${i}() { assert ${cond} }`).join('\n'), conds.length)
+async function wrong(page: string, conds: string[], patterns = '') {
+  const results = await run(page, patterns + conds.map((cond, i) => `behaviour b${i}() { assert ${cond} }`).join('\n'), conds.length)
   return conds.filter((_, i) => !results[i].passed)
 }
-async function holds(page: string, { yes = [], no = [] }: { yes?: string[]; no?: string[] }) {
-  assert.deepEqual(await wrong(page, [...yes, ...no]), no)
+async function holds(page: string, { yes = [], no = [] }: { yes?: string[]; no?: string[] }, patterns = '') {
+  assert.deepEqual(await wrong(page, [...yes, ...no], patterns), no)
 }
 
 /** Every set of values a behaviour with these parameters can start with. */
@@ -210,6 +210,150 @@ describe('patterns', () => {
     await expect('pass', `<a data-x="1" data-y="5"></a><b data-x="2"></b><i data-x="9"></i>`, `${P}
       behaviour b() { assert len(for either(x: n) in all(either())) == 2 and none(for either(x: n) in all(either()) where n == 9) }`)
   })
+
+// a pattern matches if there's some value for each bind that's left out that makes it fit
+describe('a bind that is left out', () => {
+  const nav = (...pairs: [page: number | string, total: number | string][]) => pairs.map(([p, t]) => `<nav data-page="${p}" data-total="${t}"></nav>`).join('')
+  const bs = (...ns: (number | string)[]) => ns.map((n) => `<b data-n="${n}"></b>`).join('')
+
+  test('a pattern works with and without ()', () =>
+    holds(
+      `${bs(0, 3)}<i></i><p><b data-n="5"></b></p>`,
+      { yes: ['some(num)', 'len(num) == 3', 'len(num) == len(num())', 'len(num & <any data-n="3" />) == 1', 'len(num | flag) == 4', 'some(<p>{num}</p>)', 'len(for num(n: x) in all(num)) == 3', 'len(named) == 3', 'len(num(n: Small())) == 2'] },
+      `pattern num(n: nat) is <b data-n={n} /> pattern flag is <i /> pattern named is num pattern Small is nat(max: 3)`,
+    ))
+
+  test('it has one value, the same everywhere in the pattern', () =>
+    holds(
+      `${nav([5, 5], [3, 4], ['x', 'x'])}${bs(8)}<ul data-n="1"><li>1</li><li>2</li></ul><ul data-n="3"><li>1</li></ul>`,
+      {
+        yes: [
+          'len(twice()) == 1',
+          'len(twice(n: nat)) == 1',
+          'len(twice(n: nat(max: 4))) == 0',
+          'len(twice(n: 3 | 5)) == 1',
+          'len(list()) == 1', // on two elements
+          'len(passed()) == 1', // through another pattern
+          'len(joined()) == 1', // on both sides of &
+          'len(either()) == 2', // each side of | has its own
+          'len(two()) == 2', // and so does each call: 3 and 4 fit
+          'len(for twice(n: x) in all(twice())) == 1',
+        ],
+      },
+      `pattern twice(n: nat) is <nav data-page={n} data-total={n} />
+       pattern list(n: nat) is <ul data-n={n}><li>{n}</li></ul>
+       pattern passed(n: nat) is twice(n)
+       pattern page(n: nat) is <nav data-page={n} />
+       pattern total(n: nat) is <nav data-total={n} />
+       pattern joined(n: nat) is page(n) & total(n)
+       pattern either(n: nat) is twice(n) | <b data-n={n} />
+       pattern two is page() & total()
+      `,
+    ))
+
+  test('a computed value: there has to be one it can be computed from', () =>
+    holds(
+      `${bs(0, 1, 2, 3, 8, 'x')}${nav([3, 4], [3, 5], [0, 1])}`,
+      {
+        yes: [
+          'len(next()) == 4', // not 0: -1 isn't a nat
+          'len(next(n: nat(max: 1))) == 2', // 1 and 2
+          'len(even()) == 3', // 0, 2 and 8
+          'len(left()) == 4', // not 0: n would be 10, and it's at most 9
+          'len(after()) == 2', // 3, 4 and 0, 1
+          'len(after(n: nat(min: 1))) == 1',
+          'len(sum(a: 2)) == 3', // 2, 3 and 8
+        ],
+      },
+      `pattern next(n: nat) is <b data-n={n + 1} />
+       pattern even(n: nat) is <b data-n={2 * n} />
+       pattern left(n: nat(max: 9)) is <b data-n={10 - n} />
+       pattern after(n: nat) is <nav data-page={n} data-total={n + 1} />
+       pattern sum(a: nat, b: nat) is <b data-n={a + b} />
+      `,
+    ))
+
+  test('a limit: there has to be one that the value is within', () =>
+    holds(
+      `${bs(0, 3, 8, 'x')}<p data-t="abc"></p><p data-t="abcdef"></p>`,
+      {
+        yes: [
+          'len(few()) == 3',
+          'len(few(top: nat)) == 3',
+          'len(few(top: nat(max: 5))) == 2',
+          'len(few(top: nat(max: 5) | 8)) == 3',
+          'len(few(n: 3)) == 1',
+          'len(small()) == 2', // its `top` is at most 7
+          'len(near()) == 3', // one value for both limits: 1 more or less than n
+          'len(near(mid: nat(min: 5))) == 1',
+          'len(tens()) == 1', // 0, as 3 and 8 aren't in 0..1, 10..11, 20..21, and so on
+          'len(between()) == 3',
+          'len(between(hi: 5)) == 2',
+          'len(sized()) == 2', // there's always some length
+          'len(sized(m: nat(max: 4))) == 1',
+        ],
+      },
+      `pattern few(n: nat(max: top), top: nat) is <b data-n={n} />
+       pattern small(n: nat(max: top), top: nat(max: 7)) is <b data-n={n} />
+       pattern near(n: nat(min: mid - 1, max: mid + 1), mid: nat) is <b data-n={n} />
+       pattern tens(n: nat(min: 10 * k, max: 10 * k + 1), k: nat) is <b data-n={n} />
+       pattern between(n: nat(min: lo, max: hi), lo: nat, hi: nat) is <b data-n={n} />
+       pattern sized(t: text(length: m), m: nat) is <p data-t={t} />
+      `,
+    ))
+})
+
+describe('leaving a bind out is the same as trying every value', () => {
+  // every pair from 0 to 5, and each pattern's `n` tried from 0 to 12
+  const upTo = (n: number) => Array.from({ length: n + 1 }, (_, i) => i)
+  const page = upTo(5).flatMap((a) => upTo(5).map((b) => `<ul data-a="${a}" data-b="${b}"><li data-c="${(a * b) % 4}">${b}</li></ul>`)).join('')
+  const P = `
+    pattern a(n: nat) is <ul data-a={n} />
+    pattern b(n: nat) is <ul data-b={n} />
+    pattern c(n: nat) is <li data-c={n} />
+    pattern a_up_to(top: nat, n: nat(max: top)) is <ul data-a={n} />
+    pattern c_up_to(top: nat, n: nat(max: top)) is <li data-c={n} />
+    pattern a_near(mid: nat, n: nat(min: mid - 1, max: mid + 1)) is <ul data-a={n} />
+    pattern a_not_near(mid: nat, n: nat(max: mid - 2) | nat(min: mid + 2)) is <ul data-a={n} />
+    pattern few(k: nat(max: 2)) is <ul />
+  `
+  const bodies = [
+    '<ul data-a={n} data-b={n} />',
+    '<ul data-a={n}><li data-c={n} /></ul>',
+    '<ul data-a={n}><li>{n}</li></ul>',
+    'a(n) & b(n)',
+    'a(n) & b(n: n + 1)',
+    'a(n: n + 1) & b(n: 2 * n)',
+    '<ul data-a={n + 1} data-b={4 - n} />',
+    '<ul data-a={3 * n - 1} />',
+    '<ul data-a={n} data-b={n * n} />',
+    '<ul data-b={n}>{c(n: n - 1)}</ul>',
+    'a_up_to(top: n) & b(n)',
+    'b(n) & a_up_to(top: n + 1)',
+    'a_up_to(top: 2 * n) & b(n: n + 1)',
+    'a_up_to(top: 5 - n)',
+    'a_near(mid: n)',
+    'a_near(mid: n) & b(n)',
+    'a_near(mid: 2 * n + 1)',
+    'a_not_near(mid: n) & b(n)',
+    'a_not_near(mid: n)',
+    '<ul>{c_up_to(top: n)}</ul> & b(n)',
+    '<ul>{c_up_to(top: n)}{<li>{n}</li>}</ul>',
+    'few(k: n) & a(n)',
+    'few(k: n - 1) & a(n)',
+    'a_up_to(top: 3, n)',
+    'a(n) | b(n: n + 3)',
+  ]
+  const given = ['', 'nat(max: 2)', 'nat(min: 2)', '1 | nat(min: 4)', 'nat(min: 1, max: 3) & nat(min: 2)']
+  for (const body of bodies)
+    test(body, async () => {
+      const conds = given.map((g) => {
+        const each = upTo(12).map(String).join(' | ')
+        return `len(p(${g && `n: ${g}`})) == len(p(n: ${g ? `(${each}) & (${g})` : each}))`
+      })
+      await holds(page, { yes: conds }, `${P} pattern p(n: nat) is ${body} `)
+    })
+})
 
 describe('reading values', () => {
   test('are typed, distinct, and left out when not valid', async () => {
