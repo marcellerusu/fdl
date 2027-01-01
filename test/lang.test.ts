@@ -421,6 +421,22 @@ describe('inputs and match', () => {
     assert.deepEqual(m.b.cases, [{ e: 'init' }, { e: 'open' }])
   })
 
+  test('a nat with limits is an input with every value when there are few, and is generated when there are many', () => {
+    const m = compile(HEADER + `behaviour b(a: nat(min: 2, max: 4), b: nat(max: 1) | 7, c: nat(max: 1000), d: nat(min: 3), e: nat()) {} behaviour r(a: 1..=200) {}`)
+    assert.deepEqual(m.b.enumerated, [{ name: 'a', values: [2, 3, 4] }, { name: 'b', values: [0, 1, 7] }])
+    assert.deepEqual(m.b.generated.map(written), ['c: nat(max: 1000)', 'd: nat(min: 3)', 'e: nat'])
+    assert.equal(m.r.enumerated[0].values.length, 200) // a range always has every value
+  })
+
+  test('mistakes in limits say where they are', () => {
+    fails(`pattern p(a: nat(min: 5, max: 3)) is <any data-a={a} />`, /<spec>:9: `nat\(min: 5, max: 3\)` can never match/)
+    fails(`behaviour b(a: nat(size: 3)) {}`, /`nat` has no `size`/)
+    fails(`behaviour b(a: nat(max: total), total: nat) {}`, /`max` is a whole number, got `total`/)
+    fails(`behaviour b(a: bool(max: 3)) {}`, /`bool` has no `max`/)
+    fails(`behaviour b(a: Age(max: 3)) {}`, /unknown pattern `Age`/)
+    fails(`pattern p(a: nat(max: 9)) is <any data-a={a} /> behaviour b() { click p(a: "x") }`, /`a` is nat\(max: 9\), got "x"/)
+  })
+
   test('mistakes in values listed after a colon', () => {
     const P = `pattern p(n: 1 | 2, s: State.init | State.open, m: nat | "99+") is <any data-n={n} data-s={s} data-m={m} />`
     fails(`${P} behaviour b() { click p(n: "a") }`, /`n` is 1 \| 2, got "a"/)

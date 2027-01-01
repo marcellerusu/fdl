@@ -283,7 +283,8 @@ once it's approved.
 
 ## Still open
 
-- How many values the runner tries from a pattern with limits before giving up (question 15).
+- How many values the runner tries from a pattern with limits before giving up (question 15). For now: all of them up to
+  100 (`FEW` in `compile.ts`), and with more, one at random for each step.
 
 ## Slices
 
@@ -292,7 +293,10 @@ after each one.
 
 1. [x] **Types become patterns.** `test/patterns/` and `src/patterns/` start here, with `nat`, `bool`, `text` and `rawstring`
    as they are, and values with `|` after a colon in a definition: `age: 1 | 2`.
-2. [ ] **`nat(min, max)`**, also computed and settled by another bind.
+2. **`nat(min, max)`:**
+   - [x] written-out limits in a definition: `age: nat(min: 1, max: 120)`
+   - [ ] in a call, where they can be computed: `cell(x: nat(min: x - 1, max: x + 1))`
+   - [ ] settled by another bind: `current: nat(min: 1, max: total), total: nat`
 3. [ ] **`text(length)` and `rawstring(length)`.**
 4. [ ] **Values are text while a spec runs.** Patterns already match text, but a value is then kept as a number, a bool or a
    text. So `7` and `"7"` are still different, `nat | "99+"` is kept as a text, and `data-x={3}` still matches `3.0`.

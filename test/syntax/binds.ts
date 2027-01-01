@@ -32,7 +32,38 @@ export const orBuiltin = syntax({ name: word, value }, ({ name, value }) => ({
   out: { id: name, pattern: { kind: 'or', parts: [{ kind: 'id', id: 'nat' }, value.out] } },
 }))
 
-export const bind = fc.oneof(builtin, named, oneValue, orValues, orBuiltin)
+// limits are written as the arguments of a call are
+export const limits = syntax({ name: word, pattern: fc.constantFrom('nat', 'text'), a: word, x: whole, b: word, y: whole }, ({ name, pattern, a, x, b, y }) => ({
+  in: p`${name}: ${pattern}(${a}: ${x}, ${b}: ${y},)`,
+  out: {
+    id: name,
+    pattern: {
+      kind: 'call',
+      name: pattern,
+      args: [
+        { label: a, value: x.out },
+        { label: b, value: y.out },
+      ],
+    },
+  },
+}))
+
+export const limitsNone = syntax({ name: word }, ({ name }) => ({
+  in: p`${name}: nat()`,
+  out: { id: name, pattern: { kind: 'call', name: 'nat', args: [] } },
+}))
+
+export const limitNegative = syntax({ name: word, min: whole }, ({ name, min }) => ({
+  in: p`${name}: nat(min: -${min})`,
+  out: { id: name, pattern: { kind: 'call', name: 'nat', args: [{ label: 'min', value: { kind: 'neg', e: min.out } }] } },
+}))
+
+export const orLimits = syntax({ name: word, max: whole, value }, ({ name, max, value }) => ({
+  in: p`${name}: nat(max: ${max}) | ${value}`,
+  out: { id: name, pattern: { kind: 'or', parts: [{ kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }, value.out] } },
+}))
+
+export const bind = fc.oneof(builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, orLimits)
 
 // ---- mistakes ---------------------------------------------------------------
 
@@ -46,6 +77,10 @@ export const mistakes = {
   'age: 1 2': '1:8: expected nothing more, found "2"',
   'age: nat text': '1:10: expected nothing more, found "text"',
   'age: where': '1:6: expected a pattern, found the reserved word `where`',
+  'age: nat(': '1:10: expected a value, found end of file',
+  'age: nat(max: )': '1:15: expected a value, found ")"',
+  'age: nat(max: 3': '1:16: expected ")", found end of file',
+  'age: nat(min: 1 max: 3)': '1:17: expected ")", found "max"',
   'nat: nat': "1:1: `nat` is a reserved word: it can't be used as a name",
   '1: nat': '1:1: expected a bind name, found "1"',
 }

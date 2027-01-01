@@ -1,5 +1,14 @@
 import fc from 'fast-check'
 
+/** Every text that fits a pattern, when there's an end to them. `size`: at most how many, without making them. */
+type Every = { size: number; all: () => string[] }
+const ENDLESS: Every = {
+  size: Infinity,
+  all: () => {
+    throw new Error('there is no end to them')
+  },
+}
+
 /** A pattern about values: which texts fit it. Every value is text, as it is on a page. */
 export class ValuePattern {
   constructor(
@@ -8,8 +17,7 @@ export class ValuePattern {
     readonly matches: (text: string) => boolean,
     /** texts that fit, to pick from at random */
     readonly some: fc.Arbitrary<string>,
-    /** every text that fits, if there's an end to them */
-    readonly all?: string[],
+    readonly every: Every = ENDLESS,
   ) {}
 
   /** A text that fits: the same one for the same seed. */

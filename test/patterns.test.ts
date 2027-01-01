@@ -18,7 +18,11 @@ const means = (cases: Record<string, Case>) => {
   for (const [name, c] of Object.entries(cases)) test(name, () => fc.assert(fc.property(c, check), { includeErrorInReport: true }))
 }
 
-describe('primitives', () => means({ nat: primitives.nat, bool: primitives.bool, text: primitives.text }))
+describe('primitives', () => {
+  const { nat, natBetween, natFrom, natUpTo, natFromBelow, bool, text } = primitives
+  means({ nat, natBetween, natFrom, natUpTo, natFromBelow, bool, text })
+  for (const [src, message] of Object.entries(primitives.mistakes)) test(`mistake: ${src}`, () => assert.throws(() => valuePattern(src), { message }))
+})
 
 describe('values', () => {
   const { number, string, quoted, yes, orNumbers, orStrings, orMixed, orText } = values
@@ -28,7 +32,8 @@ describe('values', () => {
 // ---- laws: for any pattern -----------------------------------------------------
 
 const word = fc.stringMatching(/^[A-Z][a-z]{0,5}$/)
-const part = fc.oneof(fc.constantFrom('nat', 'bool', 'text', 'rawstring', 'true', 'false'), fc.nat(20).map(String), word.map((s) => `"${s}"`))
+const limits = fc.tuple(fc.nat(10), fc.nat(10)).map(([min, more]) => `nat(min: ${min}, max: ${min + more})`)
+const part = fc.oneof(limits, fc.constantFrom('nat', 'bool', 'text', 'rawstring', 'true', 'false'), fc.nat(20).map(String), word.map((s) => `"${s}"`))
 const parts = fc.array(part, { minLength: 1, maxLength: 4 })
 const text = fc.oneof(fc.nat(20).map(String), fc.constantFrom('true', 'false', '', '-1', '1.5'), word, fc.string())
 const or = (parts: string[]) => valuePattern(parts.join(' | '))

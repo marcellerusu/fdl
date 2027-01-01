@@ -53,8 +53,8 @@ describe('values', () => {
 })
 
 describe('binds', () => {
-  const { builtin, named, oneValue, orValues, orBuiltin } = binds
-  parses('bind', { builtin, named, oneValue, orValues, orBuiltin })
+  const { builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, orLimits } = binds
+  parses('bind', { builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, orLimits })
   fails('bind', binds.mistakes)
 })
 

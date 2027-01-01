@@ -191,10 +191,14 @@ function parser(src: string) {
     return { id, pattern: { kind: 'or', parts, line: first.line }, line }
   }
 
-  // a value, or the name of a pattern
+  // a value, or a pattern by its name: `nat`, `nat(max: 18)`
   function bindPart(): Expr {
     const t = peek()
     const isName = t.t === 'ident' && (!KEYWORDS.has(t.v) || BUILTINS.includes(t.v))
+    if (isName && is('(', 1)) {
+      i += 2
+      return { kind: 'call', name: t.v as string, args: list(')', arg), line: t.line }
+    }
     if (isName && !is('.', 1)) return i++, { kind: 'id', id: t.v as string, line: t.line }
     if (isName || t.t === 'num' || t.t === 'str' || is('true') || is('false')) return primary()
     return err(`expected a pattern, found ${t.t === 'ident' ? `the reserved word \`${t.v}\`` : show(t)}`)

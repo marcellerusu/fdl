@@ -116,7 +116,7 @@ export type Behaviour = {
   cases: Record<string, string>[]
   /** its other inputs: each run gets a random value for them */
   generated: Generated[]
-  /** its inputs with listed values, `1 | 2` or a range: each value is a candidate, crossed with those from the page */
+  /** its inputs with few values, `1 | 2` or `nat(max: 9)`: each value is a candidate, crossed with those from the page */
   enumerated: { name: string; values: unknown[] }[]
   /** `node` with its variables filled in */
   apply(c: Values): Pattern

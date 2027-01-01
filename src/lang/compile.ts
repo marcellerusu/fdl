@@ -5,10 +5,9 @@
 // (a "dry run", which also enters every `for` body), so mistakes in names,
 // labels, types and expressions are reported before anything runs.
 
-import fc from 'fast-check'
 import { display, isVar, isWhole, readsOf, valueOf, varsOf, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
 import { isKey, isQuery, KEYS, Snapshot, type Behaviour, type DeclaredPattern, type Query, type Values, type Generated, type Invariant, type Command, type Cond, type Matches, type Where } from '../commands.ts'
-import { and, build, builtins, only, or, ValuePattern } from '../patterns/index.ts'
+import { and, build, builtins, natWithin, only, or, ValuePattern } from '../patterns/index.ts'
 import { FdlSyntaxError } from './lexer.ts'
 import { parse, type Arg, type Bind, type Cond as CondAst, type Decl, type Expr, type HtmlPattern, type Matches as MatchesAst, type Source, type Stmt } from './parser.ts'
 
@@ -44,10 +43,8 @@ type Holds = {
   /** it isn't just the name of a pattern, so a value of the right kind may still not fit */
   narrow?: boolean
 }
-/** `lo..=hi`, until ranges are removed (see PATTERNS.md). */
-const range = ({ lo, hi }: { lo: number; hi: number }) =>
-  new ValuePattern(`${lo}..=${hi}`, (text) => builtins.get('nat')!.matches(text) && Number(text) >= lo && Number(text) <= hi, fc.integer({ min: lo, max: hi }).map(String),
-    Array.from({ length: hi - lo + 1 }, (_, i) => String(lo + i)))
+/** Up to this many values, an input has each of them as a candidate. With more, it gets one at random (see PATTERNS.md, "Still open"). */
+const FEW = 100
 /** A value as the page has it. */
 const textOf = (v: number | string | boolean | EnumVal) => (v instanceof EnumVal ? v.name : String(v))
 
@@ -252,14 +249,14 @@ class Compiler {
       const { lo, hi } = p.range
       if (!Number.isInteger(lo) || !Number.isInteger(hi)) throw new FdlError(`\`${p.id}\`: a range type's bounds are whole numbers`, p.line)
       if (lo > hi) throw new FdlError(`\`${p.id}\`: the range is empty, so it has no values`, p.line)
-      return { kind: 'nat', pattern: range(p.range), narrow: true }
+      return { kind: 'nat', pattern: natWithin({ min: lo, max: hi }), narrow: true }
     }
     // what each part is kept as: a builtin, a value, or an enum or one of its cases
     const kinds = new Set<Kind>()
     const enums = new Set<string>()
     const walk = (e: Expr) => {
       if (e.kind === 'or') return e.parts.forEach(walk)
-      const name = e.kind === 'id' ? e.id : e.kind === 'case' ? e.type! : undefined
+      const name = e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : e.kind === 'case' ? e.type! : undefined
       if (name !== undefined && !builtins.has(name)) enums.add(name)
       kinds.add(
         e.kind === 'num' ? 'nat'
@@ -270,17 +267,23 @@ class Compiler {
       )
     }
     walk(p.pattern)
-    const pattern = build(p.pattern, (e) => {
+    const named = (e: Expr) => {
       if (e.kind === 'case') return only((this.expr(e, new Map()) as EnumVal).name, `${e.type}.${e.name}`)
       const en = e.kind === 'id' ? this.enums.get(e.id) : undefined
-      if (!en) throw new FdlError(`unknown pattern \`${e.kind === 'id' ? e.id : e.kind}\` (expected nat, bool, text, rawstring or an enum)`, e.line)
-      const { matches, some, all } = or(en.cases.map((c) => only(c, c)))
-      return new ValuePattern(en.id, matches, some, all)
-    })
-    const narrow = p.pattern.kind !== 'id'
+      if (!en) throw new FdlError(`unknown pattern \`${e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : e.kind}\` (expected nat, bool, text, rawstring or an enum)`, e.line)
+      const { matches, some, every } = or(en.cases.map((c) => only(c, c)))
+      return new ValuePattern(en.id, matches, some, every)
+    }
+    let pattern: ValuePattern
+    try {
+      pattern = build(p.pattern, named)
+    } catch (e) {
+      throw e instanceof FdlError ? e : new FdlError((e as Error).message, p.line)
+    }
+    const narrow = p.pattern.kind !== 'id' && !builtins.has(pattern.src)
     if (kinds.size > 1 || enums.size > 1) return { kind: 'text', pattern, mixed: true, narrow }
     const [kind] = kinds
-    return kind === 'enum' ? { kind, pattern, cases: pattern.all, enum: [...enums][0], narrow } : { kind, pattern, narrow }
+    return kind === 'enum' ? { kind, pattern, cases: pattern.every.all(), enum: [...enums][0], narrow } : { kind, pattern, narrow }
   }
 
   // `p`, to be read from the page
@@ -296,7 +299,7 @@ class Compiler {
     return Object.fromEntries(
       params.map((p) => {
         const { kind, pattern } = this.holds(p)
-        return [p.id, pattern.all ? valueOf(pattern.all[0], kind) : kind === 'nat' ? 0 : '']
+        return [p.id, pattern.every.size <= FEW ? valueOf(pattern.every.all()[0], kind) : kind === 'nat' ? 0 : '']
       }),
     )
   }
@@ -645,9 +648,9 @@ class Compiler {
       [{}],
     )
     const others = inputs.filter((p) => !this.enumOf(p))
-    // values that are listed, all of them as candidates: `1 | 2`, or a range
-    const listed = (p: Bind) => this.holds(p).narrow && this.holds(p).pattern.all
-    const enumerated = others.filter(listed).map((p) => ({ name: p.id, values: this.holds(p).pattern.all!.map((text) => valueOf(text, this.holds(p).kind)) }))
+    // few enough values for all of them to be candidates: `1 | 2`, `nat(max: 9)`
+    const listed = (p: Bind) => p.range || (this.holds(p).narrow && this.holds(p).pattern.every.size <= FEW)
+    const enumerated = others.filter(listed).map((p) => ({ name: p.id, values: this.holds(p).pattern.every.all().map((text) => valueOf(text, this.holds(p).kind)) }))
     const generated = others.filter((p) => !listed(p)).map((p): Generated => ({ name: p.id, kind: this.holds(p).kind, pattern: this.holds(p).pattern }))
     const node: Pattern = found?.node ?? [NOTHING]
     return { source: found?.cond, read: found?.pattern, node, scope, cases, generated, enumerated }

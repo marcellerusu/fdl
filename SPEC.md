@@ -96,6 +96,9 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
   - A number computed in the spec is checked **when the spec runs**:
     `cell(x: x - 1, y)` is fine until `x` is 0, and then the walk fails
     with a type error. In a `where`, that happens if any candidate gets there.
+  - **Limits, both included:** `nat(min: 1, max: 9)`, `nat(min: 1)`, `nat(max: 9)`. They're written-out whole numbers, and
+    go after a definition's `:`. Anything outside them doesn't match. As an [input](#inputs) with at most 100 values, the
+    runner tries every one. With more, each step gets one at random.
   - Only arguments are checked. `x - 1` in an attribute (as in `around`) can
     be negative, and just doesn't match.
 - `bool`: the page value must be exactly `"true"` or `"false"`. A missing or

@@ -417,6 +417,19 @@ describe('behaviours', () => {
     await expect('pass', page, `${P} behaviour b() { for small(n: m) in all(small()) { assert m != 3 } }`)
   })
 
+  test('a nat with limits: only those within them are read, made up and called with', async () => {
+    const page = [0, 12, 13, 19, 20].map((n) => `<b data-n="${n}"></b>`).join('')
+    const P = `pattern teen(n: nat(min: 13, max: 19)) is <b data-n={n} />`
+    assert.deepEqual(await reads(page, 'n: nat(min: 13)', '<b data-n={n} />'), [{ n: 13 }, { n: 19 }, { n: 20 }])
+    assert.deepEqual(await reads(page, 'n: nat(max: 12)', '<b data-n={n} />'), [{ n: 0 }, { n: 12 }])
+    await expect('pass', page, `${P} behaviour b() { assert len(teen()) == 2 and none(teen(n: 20)) }`)
+    await expect('pass', page, `${P} behaviour b(n: nat(max: 15)) where some(teen(n)) { assert n == 13 }`, 30) // both have to fit
+    await expect('pass', '', `behaviour b(n: nat(min: 1000)) { assert n != 999 }`)
+    const D = `behaviour d(n: nat(max: 1)) { assert n == 1 }`
+    await expect('pass', '<b data-n="0"></b>', `${D} behaviour b(n: nat) where some(<b data-n={n} />) { d(n: n + 1) }`)
+    await expect('never', '<b data-n="0"></b>', `${D} behaviour b(n: nat) where some(<b data-n={n} />) { d(n: n + 2) }`)
+  })
+
   test('values listed after a colon are tried as an input, and a call with another is a step that cannot happen', async () => {
     const page = `<p data-v="1"></p>`
     await expect('pass', page, `behaviour b(d: 1 | 2) where none(<p data-v={d} />) { assert d == 2 }`)

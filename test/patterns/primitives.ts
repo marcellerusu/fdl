@@ -8,6 +8,32 @@ export const nat = pattern({ n: fc.nat() }, ({ n }) => ({
   doesNotMatch: ['', '-1', '1.5', '3.0', '007', '0x3', '1e1', ' 3', 'abc'],
 }))
 
+// both limits are included
+export const natBetween = pattern({ min: fc.nat(), more: fc.nat() }, ({ min, more }) => ({
+  src: `nat(min: ${min}, max: ${min + more})`,
+  matches: [`${min}`, `${min + more}`],
+  doesNotMatch: [`${min - 1}`, `${min + more + 1}`, `${min}.0`, `0${min}`, ''],
+}))
+
+export const natFrom = pattern({ min: fc.nat() }, ({ min }) => ({
+  src: `nat(min: ${min})`,
+  matches: [`${min}`, `${min + 1}`],
+  doesNotMatch: [`${min - 1}`, ''],
+}))
+
+export const natUpTo = pattern({ max: fc.nat() }, ({ max }) => ({
+  src: `nat(max: ${max})`,
+  matches: ['0', `${max}`],
+  doesNotMatch: [`${max + 1}`, '-1', ''],
+}))
+
+// a limit can be below 0, but a nat never is
+export const natFromBelow = pattern({ min: fc.integer({ min: 1 }) }, ({ min }) => ({
+  src: `nat(min: -${min})`,
+  matches: ['0', '7'],
+  doesNotMatch: ['-1', `-${min}`, ''],
+}))
+
 // `true | false`
 export const bool = pattern({}, () => ({
   src: 'bool',
@@ -21,3 +47,15 @@ export const text = pattern({ name: fc.constantFrom('text', 'rawstring'), s: fc.
   matches: [s, '', '3', 'true'],
   doesNotMatch: [],
 }))
+
+// ---- mistakes ---------------------------------------------------------------
+
+export const mistakes = {
+  'nat(min: 5, max: 3)': '`nat(min: 5, max: 3)` can never match: its `min` is more than its `max`',
+  'nat(max: -1)': '`nat(max: -1)` can never match: a nat is 0 or more',
+  'nat(max: 1.5)': '`nat`: `max` is a whole number, got 1.5',
+  'nat(min: "a")': '`nat`: `min` is a whole number, got "a"',
+  'nat(size: 3)': '`nat` has no `size`: it has `min` and `max`',
+  'nat(max: 3, max: 4)': '`nat`: `max` is given twice',
+  'nat(3)': '`nat`: this needs a label, e.g. nat(max: 3)',
+}
