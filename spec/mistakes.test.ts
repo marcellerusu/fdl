@@ -1,4 +1,4 @@
-// Runs the cases in test/mistakes/, the reference for the mistakes that are found in a spec before it runs.
+// Runs the cases in spec/mistakes/, the reference for the mistakes that are found in a spec before it runs.
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
@@ -23,7 +23,7 @@ const check = ({ spec, message, at }: Mistake | Fine) => {
   assert.equal(found, message === null ? null : `a.fdl:${line}: ${message}\n    ${at}`)
 }
 
-// what those in its syntax say is in test/syntax/. They get the file and the line too
+// what those in its syntax say is in spec/syntax/. They get the file and the line too
 test('a mistake in the syntax', () =>
   assert.throws(() => compile('behaviour b() {\n  click\n}', 'a.fdl'), { message: 'a.fdl:3:1: expected a pattern, found "}"\n    }' }))
 

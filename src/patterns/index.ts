@@ -1,4 +1,4 @@
-// Patterns about values: what goes after a colon. test/patterns/ is the reference for what they mean.
+// Patterns about values: what goes after a colon. spec/patterns/ is the reference for what they mean.
 
 import { parse, parseAs, type Bind, type Expr } from '../lang/parser.ts'
 import { bool } from './bool.ts'

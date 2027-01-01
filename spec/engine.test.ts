@@ -1,4 +1,4 @@
-// Runs the cases in test/engine/, the reference for what a spec does on a page, in a real browser.
+// Runs the cases in spec/engine/, the reference for what a spec does on a page, in a real browser.
 
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'

@@ -1,4 +1,4 @@
-// Runs the cases in test/patterns/, the reference for what patterns about values mean, and the laws that hold for all of them.
+// Runs the cases in spec/patterns/, the reference for what patterns about values mean, and the laws that hold for all of them.
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'

@@ -1,4 +1,4 @@
-// Runs the cases in test/report/, the reference for what the command prints, and the command itself.
+// Runs the cases in spec/report/, the reference for what the command prints, and the command itself.
 
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'

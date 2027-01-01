@@ -81,7 +81,7 @@ export const attributeNumber = runs({ n: fc.nat(), other: fc.constantFrom('.0', 
   out: 'passes',
 }))
 
-// what fits a pattern about values is in test/patterns/
+// what fits a pattern about values is in spec/patterns/
 export const attributePattern = runs({ n: fc.nat() }, ({ n }) => ({
   spec: `
     behaviour b() {

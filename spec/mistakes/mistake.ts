@@ -1,4 +1,4 @@
-// What the cases of mistakes in a spec are written with. Those in its syntax are in test/syntax/.
+// What the cases of mistakes in a spec are written with. Those in its syntax are in spec/syntax/.
 
 import fc from 'fast-check'
 

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "tsx --test test/*.test.ts",
+    "test": "tsx --test spec/*.test.ts test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

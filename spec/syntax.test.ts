@@ -1,4 +1,4 @@
-// Runs the syntax cases in test/syntax/, the reference for the syntax and its AST (see CLAUDE.md).
+// Runs the syntax cases in spec/syntax/, the reference for the syntax and its AST (see CLAUDE.md).
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
