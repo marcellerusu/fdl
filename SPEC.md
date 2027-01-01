@@ -140,6 +140,7 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
 - **If nothing can ever match, and that's clear from what's written, it's an error:** `1 & 2`, `nat & bool`, and `small(n: 3)`,
   since an argument narrows its parameter. Otherwise `none(small(n: 3))` would always pass. A part of a `|` that nothing fits
   is left out: `small(n: 2 | 3)` is `small(n: 2)`.
+- **Your own, by name:** see [below](#your-own-patterns-about-values).
 - A range of whole numbers, `1..=9` or `0..9`: a `nat` that is one of them. Only a
   behaviour's or an invariant's parameter can have one.
   - Read from the page, a value outside it doesn't convert.
@@ -147,6 +148,23 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
   - Called with a value outside it, the behaviour [can't happen](#calling-a-behaviour).
   - An empty range (`3..3`) is an error: it has no values.
 - `enum`: see below.
+
+### Your own patterns about values
+
+```
+pattern HumanAge is nat(max: 120)
+pattern Status is "todo" | "in progress" | "done"
+
+pattern user(age: HumanAge) is <any data-age={age} />
+```
+
+- The name means exactly what it's defined as, and goes wherever a pattern about values does: after a colon, with `|` and `&`,
+  as a text's length, and in a call: `user(age: HumanAge & nat(min: 18))`.
+- It can be made from others, in any order, but not from itself.
+- By convention the name is in `PascalCase`. Patterns that match elements are in `snake_case`.
+- **A pattern is about values or matches elements, never both:** `<b /> | 1` is an error, and so are `some(HumanAge)` and `x: cell`.
+- A variable can't have its name: a parameter, a snapshot, or a name after `for`.
+- It can't have parameters yet.
 
 ### Enums
 

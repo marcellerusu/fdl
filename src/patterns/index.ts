@@ -1,13 +1,15 @@
 // Patterns about values: what goes after a colon. test/patterns/ is the reference for what they mean.
 
-import { parseAs, type Bind, type Expr } from '../lang/parser.ts'
+import { parse, parseAs, type Bind, type Expr } from '../lang/parser.ts'
 import { bool } from './bool.ts'
 import { and, only, or } from './join.ts'
+import { definitions, isNamed, noteUses } from './named.ts'
 import { nat, natWithin, numberIn } from './nat.ts'
 import { ValuePattern } from './pattern.ts'
 import { rawstring, text, withLength } from './text.ts'
 
 export { and, or, only, overlap } from './join.ts'
+export { definitions, isNamed, noteUses } from './named.ts'
 export { natWithin, number, numberIn } from './nat.ts'
 export { ValuePattern } from './pattern.ts'
 
@@ -35,7 +37,7 @@ export function arithmetic(e: Expr & { kind: 'neg' | 'binary' }, number: (e: Exp
 
 /** The names of variables in `e`, also in what a built-in pattern is given: those that it's computed from. */
 export function namesUsed(e: Expr): string[] {
-  if (e.kind === 'id') return builtins.has(e.id) ? [] : [e.id]
+  if (e.kind === 'id') return isPattern(e) ? [] : [e.id]
   if (e.kind === 'neg') return namesUsed(e.e)
   if (e.kind === 'binary') return [...namesUsed(e.l), ...namesUsed(e.r)]
   if (e.kind === 'or' || e.kind === 'and') return e.parts.flatMap(namesUsed)
@@ -69,7 +71,7 @@ function whole(e: Expr, name: string, label: string, { value, describe }: Around
 function natLimits(e: Call, around: Around): { min?: number; max?: number } {
   const out: { min?: number; max?: number } = {}
   for (const [label, v] of given(e, ['min', 'max'])) {
-    if (v.kind === 'or' || v.kind === 'and' || isBuiltin(v)) throw new Error(`\`nat\`: \`${label}\` is one number, so it can't be a pattern`)
+    if (v.kind === 'or' || v.kind === 'and' || isPattern(v)) throw new Error(`\`nat\`: \`${label}\` is one number, so it can't be a pattern`)
     out[label as 'min' | 'max'] = whole(v, 'nat', label, around)
   }
   return out
@@ -78,9 +80,9 @@ function natLimits(e: Call, around: Around): { min?: number; max?: number } {
 /** What a text's length can be: a number, a `nat`, or several with `|` and `&`. */
 function lengthOf(e: Expr, name: string, around: Around): ValuePattern {
   if (e.kind === 'or' || e.kind === 'and') return joined(e, (part) => lengthOf(part, name, around))
-  if (isBuiltin(e)) {
+  if (isPattern(e)) {
     const p = build(e, around)
-    if (!p.parts.every((part) => part.kind === 'nat')) throw new Error(`\`${name}\`: \`length\` is a whole number, got ${p.src}`)
+    if (!p.parts.every((part) => part.kind === 'nat' || (part.kind === 'one' && nat.matches(part.text)))) throw new Error(`\`${name}\`: \`length\` is a whole number, got ${p.src}`)
     return p
   }
   const n = whole(e, name, 'length', around)
@@ -106,6 +108,9 @@ export const neverMatches = (e: Expr, src: string) =>
 /** Whether `e` is a built-in pattern: `nat`, `nat(max: 3)`. */
 export const isBuiltin = (e: Expr) => builtins.has(e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : '')
 
+/** Whether `e` says what fits, as a built-in pattern or one of the spec's own does: `nat(max: 3)`, `Digit`. */
+export const isPattern = (e: Expr) => isBuiltin(e) || isNamed(e)
+
 /** The pattern a piece of syntax stands for. Throws an error that says what's wrong with it, if something is. */
 export function build(e: Expr, around: Around): ValuePattern {
   const p = built(e, around)
@@ -129,14 +134,23 @@ function built(e: Expr, around: Around): ValuePattern {
   return around.named(e)
 }
 
-/** The pattern written as `src`, for the tests to look at it on its own. `values`: those of the names it uses. */
-export function valuePattern(src: string, values: Record<string, unknown> = {}): ValuePattern {
+/**
+ * The pattern written as `src`, for the tests to look at it on its own. `values`: those of the names it uses. `define`: the
+ * definitions of the patterns it uses by name.
+ */
+export function valuePattern(src: string, values: Record<string, unknown> = {}, define = ''): ValuePattern {
+  const bodies = new Map(parse(define).flatMap((d): [string, Expr][] => (d.kind === 'pattern_definition' ? [[d.id, d.body]] : [])))
+  const { pattern } = parseAs('bind', `x: ${src}`) as Bind
+  noteUses([pattern, ...bodies.values()], bodies)
   const value = (e: Expr): unknown => (e.kind === 'num' ? e.v : e.kind === 'str' ? (numberIn(e.v) ?? e.v) : e.kind === 'neg' || e.kind === 'binary' ? arithmetic(e, value as (e: Expr) => number) : e.kind === 'id' ? values[e.id] : undefined)
-  return build((parseAs('bind', `x: ${src}`) as Bind).pattern, {
-    named: () => {
-      throw new Error(`only built-in patterns have a name here: ${src}`)
+  const around: Around = {
+    named: (e) => {
+      if (e.kind === 'id' && isNamed(e)) return named(e.id)
+      throw new Error(`unknown pattern \`${e.kind === 'id' ? e.id : src}\``)
     },
     value,
     describe: (v) => JSON.stringify(v),
-  })
+  }
+  const named = definitions(bodies, (body) => build(body, around))
+  return build(pattern, around)
 }

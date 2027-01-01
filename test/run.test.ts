@@ -469,6 +469,22 @@ describe('behaviours', () => {
     await expect('pass', page, `${P} behaviour b(n: nat) where some(num(n)) and n != 0 and n != 1 and n != 2 { assert none(num(n: nat(min: n, max: 2))) }`)
   })
 
+  test('your own patterns about values: what is read, made up and called with fits them', async () => {
+    const page = [0, 1, 9, 10].map((n) => `<b data-n="${n}"></b>`).join('') + `<i data-s="todo"></i><i data-s="other"></i>`
+    const P = `
+      pattern Digit is nat(min: 1, max: 9)
+      pattern Status is "todo" | "in progress"
+      pattern num(n: nat) is <b data-n={n} />
+      pattern digit(n: Digit) is num(n)
+      pattern card(s: Status) is <i data-s={s} />`
+    await expect('pass', page, `${P} behaviour b() { assert len(digit()) == 2 and len(num(n: Digit)) == 2 and len(num(n: 0 | Digit)) == 3 and len(card()) == 1 }`)
+    await expect('pass', page, `${P} behaviour b(n: Digit) where some(num(n)) { assert n != 10 and some(digit(n)) }`)
+    // a call with a value that doesn't fit can't happen
+    await expect('never', page, `${P} behaviour a(d: Digit) {} behaviour b(n: nat) where some(num(n)) and n != 1 and n != 9 { a(d: n) }`)
+    const [r] = await run('', `${P} behaviour b(s: Status) { assert 1 == 2 }`, 20)
+    assert.deepEqual([...new Set(r.failures.map((f) => f.steps[0].text))].sort(), ['b(s: "in progress")', 'b(s: "todo")'])
+  })
+
   test('a limit that is another bind: both are read, then checked', async () => {
     const nav = (current: number, total: number) => `<nav data-page="${current}" data-total="${total}"></nav>`
     const page = [nav(0, 12), nav(3, 12), nav(12, 12), nav(13, 12), nav(7, 9)].join('')

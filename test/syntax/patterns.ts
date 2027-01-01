@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { bind } from './binds.ts'
 import { p, syntax, word } from './syntax.ts'
-import { chars, id, value } from './values.ts'
+import { chars, id, string, value, whole, yes } from './values.ts'
 
 // ---- literals ---------------------------------------------------------------
 
@@ -303,6 +303,57 @@ export const definitionSeveral = syntax({ name: word, a: bind, b: bind, body: pa
   },
 }))
 
+// a pattern about values: what can go after a colon
+const number = fc.oneof(whole, string, yes)
+
+export const definitionValue = syntax({ name: word, value: number }, ({ name, value }) => ({
+  in: p`pattern ${name} is ${value}`,
+  out: { kind: 'pattern_definition', id: name, binds: [], body: value.out },
+}))
+
+export const definitionValues = syntax({ name: word, a: number, b: number, c: number }, ({ name, a, b, c }) => ({
+  in: p`pattern ${name} is ${a} | ${b} & ${c}`,
+  out: { kind: 'pattern_definition', id: name, binds: [], body: { kind: 'or', parts: [a.out, { kind: 'and', parts: [b.out, c.out] }] } },
+}))
+
+export const definitionBuiltin = syntax({ name: word, pattern: fc.constantFrom('nat', 'bool', 'text', 'rawstring') }, ({ name, pattern }) => ({
+  in: p`pattern ${name} is ${pattern}`,
+  out: { kind: 'pattern_definition', id: name, binds: [], body: { kind: 'id', id: pattern } },
+}))
+
+export const definitionLimits = syntax({ name: word, max: whole, other: number }, ({ name, max, other }) => ({
+  in: p`pattern ${name} is (${other} | nat) & nat(max: ${max})`,
+  out: {
+    kind: 'pattern_definition',
+    id: name,
+    binds: [],
+    body: {
+      kind: 'and',
+      parts: [
+        { kind: 'or', parts: [other.out, { kind: 'id', id: 'nat' }] },
+        { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] },
+      ],
+    },
+  },
+}))
+
+// names alone could be either kind: compile.ts finds out
+export const definitionNames = syntax({ name: word, a: word, b: word }, ({ name, a, b }) => ({
+  in: p`pattern ${name} is ${a} | ${b}`,
+  out: {
+    kind: 'pattern_definition',
+    id: name,
+    binds: [],
+    body: {
+      kind: 'or',
+      parts: [
+        { kind: 'id', id: a },
+        { kind: 'id', id: b },
+      ],
+    },
+  },
+}))
+
 // ---- mistakes ---------------------------------------------------------------
 
 export const literalMistakes = {
@@ -378,5 +429,13 @@ export const mistakes = {
   'pattern user(name: text) <any>{name}</any>': '1:26: expected "is", found "<"',
   'pattern user(name: text) is': '1:28: expected a value, found end of file',
   'pattern user(name: text) is <any>{name}': '1:29: <any> is never closed',
+  'pattern Age is |': '1:16: expected a value, found "|"',
+  'pattern Age is 1 |': '1:19: expected a pattern, found end of file',
+  'pattern Age is 1 2': '1:18: expected nothing more, found "2"',
+  'pattern Age is 1 + 1': '1:18: expected nothing more, found "+"',
+  'pattern Age is nat(max: )': '1:25: expected a value, found ")"',
+  'pattern Age is <b /> | 1': '1:24: `|` and `&` join patterns about values, or patterns that match elements, not one of each',
+  'pattern Age is 1 | <b />': '1:20: `|` and `&` join patterns about values, or patterns that match elements, not one of each',
+  'pattern Age is (1 | 2) & <b />': '1:26: `|` and `&` join patterns about values, or patterns that match elements, not one of each',
   'pattern user(name: text) is <any>{name}</b>': '1:43: expected </any>, found </b>',
 }

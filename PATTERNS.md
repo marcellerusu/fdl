@@ -310,8 +310,11 @@ after each one.
 3. [x] **`text(length)` and `rawstring(length)`.**
 4. [x] **Values are text while a spec runs.** Enums keep their own rules until slice 10.
 5. [x] **`&` between values**, and the error when nothing can ever match. A computed value that doesn't fit matches nothing.
-6. [ ] **Your own: `pattern HumanAge is nat(max: 120)`.** `value`, calling any pattern, and one name having one meaning.
-   Renames in the sudoku and tickets examples.
+6. **Your own: `pattern HumanAge is nat(max: 120)`.**
+   - [x] a name for a pattern about values, used wherever one goes
+   - [ ] with binds of its own: `pattern AtMost(n: nat) is nat(max: n)`
+   - [ ] `value`, and calling any pattern
+   - [ ] one name having one meaning: a variable can't share a pattern's. Renames in the sudoku and tickets examples
 7. [ ] **An attribute's braces take a pattern.** The same attribute on both sides of `&` with nothing that fits both is an
    error (question 6).
 8. [ ] **`where` on a pattern**, and patterns about values as conditions.

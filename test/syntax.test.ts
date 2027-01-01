@@ -84,7 +84,9 @@ describe('conditions', () => {
 
 describe('pattern definitions', () => {
   const { definition, definitionConstant, definitionEmpty, definitionSeveral } = patterns
+  const { definitionValue, definitionValues, definitionBuiltin, definitionLimits, definitionNames } = patterns
   parses('definition', { definition, definitionConstant, definitionEmpty, definitionSeveral })
+  parses('definition', { definitionValue, definitionValues, definitionBuiltin, definitionLimits, definitionNames })
   fails('definition', patterns.mistakes)
 })
 

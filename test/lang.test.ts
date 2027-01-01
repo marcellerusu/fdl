@@ -150,7 +150,6 @@ describe('compile errors', () => {
     fails(`behaviour b() where some(<any /> & 3) {}`, /expected a pattern, found "3"/)
     fails(`behaviour b() where some(3 & <any />) {}`, /expected a pattern before &/)
     fails(`behaviour b(x: nat) where some(<any data-x={x} />) and some(<any /> & x) {}`, /expected a pattern, got/)
-    fails(`pattern p is 3`, /expected a pattern, found "3"/)
   })
 
   test('| needs patterns, and a combination with & that can never match is left out', () => {
@@ -514,6 +513,48 @@ describe('inputs and match', () => {
     // it's a nat, so it can be a limit and is calculated with, and never "a"
     assert.doesNotThrow(() => compile(`behaviour b(a: nat & text, b: nat(max: a) & nat(min: 2)) where a + 1 == 3 {}`))
     fails(`behaviour b(a: nat & text) where a == "a" {}`, /these are never the same: `a`, which is nat & text, and "a"/)
+  })
+
+  test('your own patterns about values', () => {
+    const D = `pattern Digit is nat(min: 1, max: 9) pattern Status is "todo" | "done" pattern num(n: Digit) is <b data-n={n} /> pattern card(s: Status) is <i data-s={s} />`
+    const m = compile(`${D} behaviour b(d: Digit, s: Status, e: Digit & nat(min: 8), n: Digit | nat(min: 20)) {}`)
+    assert.deepEqual(m.b.enumerated, [{ name: 'd', values: [...'123456789'] }, { name: 's', values: ['todo', 'done'] }, { name: 'e', values: ['8', '9'] }])
+    assert.deepEqual(m.b.generated.map(written), ['n: Digit | nat(min: 20)'])
+    assert.equal(m.b.show({ d: '3', s: 'todo', e: '8', n: '20' }), 'b(d: 3, s: "todo", e: 8, n: 20)')
+    // they match no elements, so the debugger doesn't list them
+    assert.deepEqual(Object.keys(m), ['b', 'num', 'card'])
+
+    const ok = (cond: string) => assert.doesNotThrow(() => compile(HEADER + `${D} behaviour b(x: nat, d: Digit) { assert ${cond} }`), cond)
+    for (const cond of ['none(num(n: Digit))', 'none(num(n: Digit & nat(max: 3)))', 'none(num(n: x | Digit))', 'none(num(n: x & Digit))', 'd + 1 == x', 'd == 9', 'none(card(s: "done"))']) ok(cond)
+    const bad = (cond: string, message: RegExp) => fails(`${D} behaviour b(x: nat, d: Digit) { assert ${cond} }`, message)
+    bad(`none(card(s: "tood"))`, /`s` is a Status, got "tood"/)
+    bad(`none(num(n: 10))`, /`n` is a Digit, got 10/)
+    bad(`none(num(n: Status))`, /`n` is a Digit, got Status/)
+    bad(`d == 10`, /these are never the same: `d`, which is Digit, and 10/)
+    bad(`d == Digit`, /only values can be compared, got a pattern/)
+    bad(`d + Digit == 3`, /arithmetic needs numbers, got a pattern/)
+  })
+
+  test('a pattern about values and one that matches elements are not the same', () => {
+    const P = `pattern Digit is nat(max: 9) pattern key(digit: Digit) is <kbd>{digit}</kbd> pattern flag is <b />`
+    // after a colon
+    fails(`${P} behaviour b(x: key) {}`, /`key` matches elements, and `x` is a value\. To ask if there is one on the page, use `where some\(key\(\.\.\.\)\)`/)
+    fails(`${P} behaviour b(x: flag) {}`, /`flag` matches elements, and `x` is a value\. To ask if there is one on the page, use `where some\(flag\)`/)
+    fails(`${P} behaviour b(x: 1 | key) {}`, /`key` matches elements/)
+    fails(`${P} behaviour b() { assert none(key(digit: flag)) }`, /`digit` is a Digit, got a pattern/)
+    // where elements go
+    for (const use of ['assert some(Digit)', 'click Digit', 'assert len(Digit) == 1', 'assert some(<p>{Digit}</p>)', 'assert some(flag & Digit)', 'for key(digit: d) in all(Digit) {}'])
+      fails(`${P} behaviour b() { ${use} }`, /`Digit` is about values, and this needs a pattern that matches elements/)
+    // one of each
+    for (const body of ['flag | Digit', 'Digit & key()', '<b /> | Digit'])
+      fails(`${P} pattern both is ${body}`, /`\|` and `&` join patterns about values, or patterns that match elements, not one of each/)
+    fails(`${P} pattern Digit is 1`, /`Digit` is already defined/)
+    // a variable can't have its name
+    const taken = /`Digit` is a pattern, so a variable can't have its name/
+    fails(`${P} behaviour b(Digit: nat) {}`, taken)
+    fails(`${P} pattern p(Digit: nat) is <b />`, taken)
+    fails(`${P} behaviour b() { Digit := all(key()) }`, taken)
+    fails(`${P} behaviour b() { assert some(for Digit in 1..3) }`, taken)
   })
 
   test('mistakes in the length of a text', () => {

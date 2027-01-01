@@ -41,6 +41,18 @@ export type HtmlPattern = Pos & {
 export type TextNode = Pos & { kind: 'text_node'; text: string }
 
 /** The built-in patterns about values. They're reserved, but where a pattern goes they're names like any other. */
+/** What a pattern is about: nothing, if names alone don't say. */
+export type About = 'values' | 'elements' | undefined
+export function aboutOf(e: Expr, named: (name: string) => About = () => undefined): About {
+  if (e.kind === 'or' || e.kind === 'and') return e.parts.map((part) => aboutOf(part, named)).find((about) => about)
+  if (e.kind === 'id' || e.kind === 'call') {
+    const name = e.kind === 'id' ? e.id : e.name
+    return BUILTINS.includes(name) ? 'values' : named(name)
+  }
+  return e.kind === 'html_pattern' || e.kind === 'comp' ? 'elements' : 'values'
+}
+export const ONE_OF_EACH = '`|` and `&` join patterns about values, or patterns that match elements, not one of each'
+
 const BUILTINS = ['nat', 'bool', 'text', 'rawstring']
 
 /**
@@ -166,7 +178,7 @@ function parser(src: string) {
       const name = newName('a pattern name')
       const ps = maybe('(') ? list(')', bind) : []
       eat('is')
-      return { kind: 'pattern_definition', id: name, binds: ps, body: patternOnly(expr), line }
+      return { kind: 'pattern_definition', id: name, binds: ps, body: definitionBody(), line }
     }
     if (is('behaviour') || is('invariant')) {
       const kind = toks[i++].v === 'behaviour' ? 'behaviour_definition' : 'invariant_definition'
@@ -197,6 +209,38 @@ function parser(src: string) {
     const parts = [first]
     while (maybe(sign)) parts.push(part())
     return { kind, parts, line: first.line }
+  }
+
+  // a pattern about values, or one that matches elements. Names alone could be either: compile.ts finds out
+  function definitionBody(): Expr {
+    return bodyOf('|', 'or', (after) => bodyOf('&', 'and', bodyPart, after))
+  }
+  function bodyOf(sign: '|' | '&', kind: 'or' | 'and', part: (after?: About) => Expr, before?: About): Expr {
+    const first = part(before)
+    if (!is(sign)) return first
+    const parts = [first]
+    let about = aboutOf(first)
+    while (maybe(sign)) {
+      const t = peek()
+      const next = part(about)
+      const other = aboutOf(next)
+      if (about && other && about !== other) err(ONE_OF_EACH, t)
+      about ??= other
+      parts.push(next)
+    }
+    return { kind, parts, line: first.line }
+  }
+  function bodyPart(after?: About): Expr {
+    const t = peek()
+    if (is('(')) {
+      const start = i++
+      const inside = definitionBody()
+      if (aboutOf(inside) === 'values') return eat(')'), inside
+      i = start // a `for` can go after it
+    }
+    const isValue = t.t === 'num' || t.t === 'str' || is('true') || is('false') || (t.t === 'ident' && (BUILTINS.includes(t.v) || is('.', 1)))
+    const isOther = is('<') || is('(') || (t.t === 'ident' && !KEYWORDS.has(t.v))
+    return isValue || (after === 'values' && !isOther) ? bindPart() : patternOnly(range)
   }
 
   // a value, or a pattern by its name: `nat`, `nat(max: 18)`

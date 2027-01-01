@@ -4,6 +4,8 @@ import fc from 'fast-check'
 
 /** A pattern about values, and examples of the texts that fit it. */
 export type Meaning = {
+  /** the patterns that `src` uses by name, as a spec defines them */
+  define?: string
   /** the pattern, as it's written after a colon */
   src: string
   /** the values of the names it uses */

@@ -7,9 +7,9 @@
 
 import { display, isVar, isWhole, readsOf, varsOf, withAny, type Any, type Kind, type Pattern, type PNode, type Range, type Text, type Value, type Var } from '../pattern.ts'
 import { isKey, isQuery, KEYS, Snapshot, type Behaviour, type DeclaredPattern, type Query, type Values, type Generated, type Invariant, type Command, type Cond, type Matches, type Where } from '../commands.ts'
-import { and, arithmetic, build, builtins, isBuiltin, joinedSrc, namesUsed, natWithin, neverMatches, number as NUMBER, numberIn, only, or, overlap, usesNames, ValuePattern, type Around } from '../patterns/index.ts'
+import { and, arithmetic, build, builtins, definitions, isBuiltin, isNamed, isPattern, joinedSrc, namesUsed, natWithin, neverMatches, noteUses, number as NUMBER, numberIn, only, or, overlap, usesNames, ValuePattern, type Around } from '../patterns/index.ts'
 import { FdlSyntaxError } from './lexer.ts'
-import { parse, type Arg, type Bind, type Cond as CondAst, type Decl, type Expr, type HtmlPattern, type Matches as MatchesAst, type Source, type Stmt } from './parser.ts'
+import { aboutOf, ONE_OF_EACH, parse, type About, type Arg, type Bind, type Cond as CondAst, type Decl, type Expr, type HtmlPattern, type Matches as MatchesAst, type Source, type Stmt } from './parser.ts'
 
 export class FdlError extends Error {
   constructor(message: string, readonly line: number) {
@@ -24,8 +24,12 @@ class EnumVal {
   constructor(readonly type: string, readonly name: string) {}
 }
 type PatVal = { pattern: Pattern | Query }
+/** The name of a pattern about values, somewhere that isn't an argument. */
+class NamedVal {
+  constructor(readonly name: string) {}
+}
 /** Every value is text, as on the page (an enum's too, until they go: see PATTERNS.md). */
-type Val = string | EnumVal | StandIn | Var | Any | Range | PatVal | Snapshot
+type Val = string | EnumVal | StandIn | Var | Any | Range | PatVal | NamedVal | Snapshot
 
 /** In the dry run, a value that isn't known yet: a bind's, or a calculated number (`name` is null). */
 class StandIn {
@@ -142,7 +146,10 @@ type Scope = Map<string, Val>
 
 class Compiler {
   enums = new Map<string, EnumDecl>()
+  /** those that match elements */
   patterns = new Map<string, PatternDecl>()
+  /** those about values */
+  values = new Map<string, PatternDecl>()
   decls = new Map<string, BehaviourDecl>()
   behaviours = new Map<string, Behaviour>()
   invariants = new Map<string, Invariant>()
@@ -175,12 +182,14 @@ class Compiler {
       } else if (d.kind === 'pattern_definition') this.patterns.set(d.id, d)
       else this.decls.set(d.id, d)
     }
+    this.sortPatterns()
     for (const d of [...this.patterns.values(), ...this.decls.values()]) {
       const seen = new Set<string>()
       for (const p of d.binds) {
         if (seen.has(p.id)) throw new FdlError(`parameter \`${p.id}\` is declared twice`, p.line)
         if (p.range && d.kind === 'pattern_definition')
           throw new FdlError(`\`${p.id}\`: a pattern's parameter can't be a range. Narrow it where it's used, e.g. p & <any data-x={1..=9} />`, p.line)
+        this.notTaken(p.id, p.line)
         seen.add(p.id)
         this.holds(p)
       }
@@ -200,6 +209,52 @@ class Compiler {
     this.dry = false
     const patterns = [...this.patterns.values()].map((d): [string, DeclaredPattern] => [d.id, this.declaredPattern(d)])
     return Object.fromEntries([...this.behaviours, ...this.invariants, ...patterns])
+  }
+
+  // ---- patterns about values --------------------------------------------------
+
+  // finds out which patterns are about values, from what they're defined as, and makes each one
+  sortPatterns() {
+    const looking = new Set<string>()
+    const about = (name: string): About => {
+      const d = this.patterns.get(name)
+      if (!d) return this.enums.has(name) ? 'values' : undefined
+      if (looking.has(name)) return undefined
+      looking.add(name)
+      const found = aboutOf(d.body, (n) => (d.binds.some((p) => p.id === n) ? undefined : about(n)))
+      looking.delete(name)
+      return found
+    }
+    const check = (e: Expr) => {
+      if (e.kind !== 'or' && e.kind !== 'and') return
+      e.parts.forEach(check)
+      const abouts = new Set(e.parts.map((part) => aboutOf(part, about)).filter((a) => a))
+      if (abouts.size > 1) throw new FdlError(ONE_OF_EACH, e.line)
+    }
+    const values = [...this.patterns.values()].filter((d) => about(d.id) === 'values')
+    for (const d of this.patterns.values()) check(d.body)
+    for (const d of values) {
+      if (d.binds.length) throw new FdlError(`\`${d.id}\` is about values, and those can't have binds of their own yet`, d.line)
+      this.values.set(d.id, d)
+      this.patterns.delete(d.id)
+    }
+    noteUses(this.ast, this.values)
+    for (const d of values) this.named(d.id, d.line)
+  }
+
+  notTaken(variable: string, line: number) {
+    if (this.values.has(variable)) throw new FdlError(`\`${variable}\` is a pattern, so a variable can't have its name`, line)
+  }
+
+  valuesNamed = (name: string): ValuePattern => this.named(name, this.values.get(name)!.line)
+  private define?: (name: string) => ValuePattern
+  named(name: string, line: number): ValuePattern {
+    this.define ??= definitions(new Map([...this.values].map(([id, d]) => [id, d.body])), (body) => build(body, this.around((e) => this.limit(e, new Map()))))
+    try {
+      return this.define(name)
+    } catch (e) {
+      throw e instanceof FdlError ? e : new FdlError((e as Error).message, line)
+    }
   }
 
   // ---- recursion ------------------------------------------------------------
@@ -295,6 +350,7 @@ class Compiler {
         const both = [...a, ...b].filter((k) => k !== 'text' && (a.has(k) || a.has('text')) && (b.has(k) || b.has('text')))
         return new Set<Kind>([...both, ...(a.has('text') && b.has('text') ? ['text' as const] : [])])
       })
+      if (e.kind === 'id' && isNamed(e)) return kindsOf(this.values.get(e.id)!.body)
       const name = e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : e.kind === 'case' ? e.type! : undefined
       if (name !== undefined && !builtins.has(name)) enums.add(name)
       return new Set<Kind>([
@@ -307,19 +363,22 @@ class Compiler {
     }
     const kinds = kindsOf(p.pattern)
     const limits = [...new Set(limitsIn(p.pattern).flatMap(namesUsed))]
-    const pattern = this.built(withoutLimits(p.pattern), p.line, this.around((e) => this.limit(e, new Map())))
-    const narrow = limits.length > 0 || (p.pattern.kind !== 'id' && !builtins.has(pattern.src))
+    const pattern = this.built(withoutLimits(p.pattern), p.line, this.around((e) => this.limit(e, new Map()), p))
+    const narrow = limits.length > 0 || ((p.pattern.kind !== 'id' || isNamed(p.pattern)) && !builtins.has(pattern.src))
     if (kinds.size > 1 || enums.size > 1) return { kind: 'text', pattern, mixed: true, narrow, limits, kinds }
     const [kind] = kinds
     return kind === 'enum' ? { kind, pattern, cases: pattern.all(), enum: [...enums][0], narrow, limits, kinds } : { kind, pattern, narrow, limits, kinds }
   }
 
-  // what a bind's pattern needs from around it. `value`: the value of a limit
-  around(value: Around['value']): Around {
+  // what a pattern about values needs from around it. `value`: the value of a limit. `p`: the bind it's for, if it is for one
+  around(value: Around['value'], p?: Bind): Around {
     const named = (e: Expr) => {
+      if (e.kind === 'id' && isNamed(e)) return this.valuesNamed(e.id)
+      const other = this.patterns.get(e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : '')
+      if (other) throw new FdlError(`\`${other.id}\` matches elements, and ${p ? `\`${p.id}\`` : 'this'} is a value. To ask if there is one on the page, use \`where some(${other.id}${other.binds.length ? '(...)' : ''})\``, e.line)
       if (e.kind === 'case') return only((this.expr(e, new Map()) as EnumVal).name, `${e.type}.${e.name}`)
       const en = e.kind === 'id' ? this.enums.get(e.id) : undefined
-      if (!en) throw new FdlError(`unknown pattern \`${e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : e.kind}\` (expected nat, bool, text, rawstring or an enum)`, e.line)
+      if (!en) throw new FdlError(`unknown pattern \`${e.kind === 'id' ? e.id : e.kind === 'call' ? e.name : e.kind}\` (expected nat, bool, text, rawstring, an enum or one of your own)`, e.line)
       return new ValuePattern(en.id, or(en.cases.map((c) => only(c, c))).parts)
     }
     return { named, value, describe: (v) => (typeof v === 'number' ? String(v) : this.describe(v as Val)) }
@@ -372,12 +431,10 @@ class Compiler {
     }
   }
 
-  // a built-in pattern in a call, `x: nat(max: 9)`
+  // a pattern in a call, `x: nat(max: 9)` or `x: Digit`
   given(e: Expr, vars: Scope): ValuePattern {
     return this.built(e, e.line, {
-      named: () => {
-        throw new Error('only a built-in pattern gets here')
-      },
+      named: (e) => this.valuesNamed((e as Expr & { kind: 'id' }).id),
       value: (e) => this.limit(e, vars),
       describe: (v) => (typeof v === 'number' ? String(v) : this.describe(v as Val)),
     })
@@ -386,7 +443,7 @@ class Compiler {
   // `e` as an argument, as it's written
   srcOf(e: Expr, vars: Scope, p: Bind): string {
     if (e.kind === 'or' || e.kind === 'and') return joinedSrc(e, e.parts.map((part) => this.srcOf(part, vars, p)))
-    return isBuiltin(e) ? this.given(e, vars).src : this.said(e, this.expr(e, vars, p))
+    return isPattern(e) ? this.given(e, vars).src : this.said(e, this.expr(e, vars, p))
   }
 
   // the values that `a & b` can have, of those that `a` and `b` can have: one for each pair that fits
@@ -411,7 +468,11 @@ class Compiler {
       if (!found.length && this.dry && usesNames(e)) return [{ v: this.enumOf(p) ? new EnumVal(this.enumOf(p)!.id, this.holds(p).cases![0]) : this.standIn(p), e }]
       return found.map((v) => ({ v, e }))
     }
-    return [{ v: isBuiltin(e) ? { $any: 'text', pattern: this.given(e, vars) } : this.expr(e, vars, p), e }]
+    if (!isPattern(e)) return [{ v: this.expr(e, vars, p), e }]
+    const pattern = this.given(e, vars)
+    // one that lists its values is the same as writing them here
+    if (isNamed(e) && !this.enumOf(p) && pattern.parts.every((part) => part.kind === 'one')) return pattern.all().map((v) => ({ v, e }))
+    return [{ v: { $any: 'text', pattern }, e }]
   }
 
   // the values that argument `e` gives `p`: those that fit its pattern. None is a mistake if that's clear from what's written
@@ -425,7 +486,7 @@ class Compiler {
   }
 
   wrong = (p: Bind, what: string, got: string, line: number) =>
-    new FdlError(`${what}: \`${p.id}\` is ${this.holds(p).narrow && !builtins.has(this.holds(p).pattern.src) ? '' : 'a '}${this.holds(p).pattern.src}, got ${got}`, line)
+    new FdlError(`${what}: \`${p.id}\` is ${(p.pattern.kind === 'id' && !p.range) || builtins.has(this.holds(p).pattern.src) ? 'a ' : ''}${this.holds(p).pattern.src}, got ${got}`, line)
 
   // `p`, to be read from the page
   toRead(p: Bind): Var {
@@ -457,6 +518,7 @@ class Compiler {
     if (isVar(v)) return `a value read from the page`
     if (isAny(v)) return '_'
     if (isPat(v)) return 'a pattern'
+    if (v instanceof NamedVal) return 'a pattern'
     if (v instanceof Snapshot) return `the snapshot \`${v.name}\``
     if (isRange(v)) return 'a range'
     return numberIn(v) === undefined ? JSON.stringify(v) : v
@@ -525,6 +587,7 @@ class Compiler {
       case 'id': {
         const v = vars.get(e.id)
         if (v !== undefined) return v
+        if (isNamed(e)) return new NamedVal(e.id)
         const p = this.patterns.get(e.id)
         if (p && !p.binds.length) return { pattern: this.found(p.body, new Map()) }
         if (p) throw new FdlError(`pattern \`${e.id}\` takes arguments: ${e.id}(${p.binds.map((p) => p.id).join(', ')})`, e.line)
@@ -592,6 +655,7 @@ class Compiler {
       const constant = e.kind === 'id' ? this.patterns.get(e.id) : undefined
       if (constant && !constant.binds.length) return this.found(constant.body, new Map())
       const v = this.expr(e, vars)
+      if (v instanceof NamedVal) throw new FdlError(`\`${v.name}\` is about values, and this needs a pattern that matches elements`, e.line)
       if (!isPat(v)) throw new FdlError(`expected a pattern, got ${this.describe(v)}`, e.line)
       return v.pattern
     })
@@ -1009,6 +1073,7 @@ class Compiler {
   // `for n in lo..=hi where cond`: the bounds are known by the time a condition is built, so it's one list of
   // conditions for each number
   numbers(m: MatchesAst & { kind: 'forRange' }, vars: Scope): Matches {
+    this.notTaken(m.name, m.line)
     if (vars.has(m.name)) throw new FdlError(`\`${m.name}\` is already defined: reusing a name isn't allowed, choose a new one`, m.line)
     const r = this.expr(m.range, vars) as Range
     const lo = r.$range.lo
@@ -1065,6 +1130,7 @@ class Compiler {
         out.push(...this.commands(where, () => this.stmt(st, scope)))
         continue
       }
+      this.notTaken(st.id, st.line)
       if (scope.has(st.id)) throw new FdlError(`\`${st.id}\` is already defined: reusing a name isn't allowed, choose a new one`, st.line)
       const into = new Snapshot(st.id)
       out.push(...this.commands(where, () => [{ kind: 'remember', node: this.found(st.value.pattern, scope), into, where }]))
@@ -1110,7 +1176,7 @@ class Compiler {
         const c: Record<string, unknown> = {}
         for (const { p, a } of this.args(st.name, d.binds, st.args, st.line, true)) {
           if (a.value.kind === 'any') throw new FdlError(`a behaviour argument can't be _: pass a value`, a.line)
-          if (isBuiltin(a.value) || a.value.kind === 'and') throw new FdlError(`a behaviour argument is one value, not a pattern`, a.line)
+          if (isPattern(a.value) || a.value.kind === 'and') throw new FdlError(`a behaviour argument is one value, not a pattern`, a.line)
           if (a.value.kind === 'or') throw new FdlError(`a behaviour argument is one value, not several (a | b)`, a.line)
           const { v, fits } = this.give(this.expr(a.value, s, p), p, a.value, st.name)
           if (!fits && !usesNames(a.value)) throw this.wrong(p, st.name, this.srcOf(a.value, s, p), a.line)
@@ -1173,7 +1239,7 @@ class Compiler {
     const labels: string[] = [] // the parameter each one reads
     const args = this.args(r.name, d.binds, r.args, r.line).map(({ p, a }) => {
       if (a.value.kind === 'any') return a
-      if (a.value.kind !== 'id' || isBuiltin(a.value))
+      if (a.value.kind !== 'id' || isPattern(a.value))
         throw new FdlError(`after \`for\`, each argument is a new name or _ (filter in all(...) instead)`, a.line)
       const name = a.value.id
       if (s.has(name) || binders.some((b) => b.id === name))

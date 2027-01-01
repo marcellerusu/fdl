@@ -5,12 +5,13 @@ import { describe, test } from 'node:test'
 import fc from 'fast-check'
 import { valuePattern } from '../src/patterns/index.ts'
 import * as both from './patterns/both.ts'
+import * as named from './patterns/named.ts'
 import type { Case, Meaning } from './patterns/pattern.ts'
 import * as primitives from './patterns/primitives.ts'
 import * as values from './patterns/values.ts'
 
-const check = ({ src, given, matches, doesNotMatch }: Meaning) => {
-  const p = valuePattern(src, given)
+const check = ({ define, src, given, matches, doesNotMatch }: Meaning) => {
+  const p = valuePattern(src, given, define)
   for (const text of matches) assert.equal(p.matches(text), true, `${src} should match ${JSON.stringify(text)}`)
   for (const text of doesNotMatch) assert.equal(p.matches(text), false, `${src} shouldn't match ${JSON.stringify(text)}`)
 }
@@ -36,6 +37,12 @@ describe('&', () => {
   for (const [src, message] of Object.entries(mistakes)) test(`mistake: ${src}`, () => assert.throws(() => valuePattern(src), { message }))
 })
 
+describe('named', () => {
+  const { mistakes, ...cases } = named
+  means(cases)
+  for (const [define, message] of Object.entries(mistakes)) test(`mistake: ${define}`, () => assert.throws(() => valuePattern('A', {}, define), { message }))
+})
+
 // ---- laws: for any pattern -----------------------------------------------------
 
 const word = fc.stringMatching(/^[A-Z][a-z]{0,5}$/)
@@ -59,6 +66,9 @@ describe('laws', () => {
     const made = or(parts).generate(seed)
     assert.equal(made.replace(/\s+/g, ' ').trim(), made)
   }))
+
+  law('a name means the same as what it is defined as', fc.property(parts, text, (parts, text) =>
+    assert.equal(valuePattern('A', {}, `pattern A is ${parts.join(' | ')}`).matches(text), or(parts).matches(text))))
 
   law('| matches when any part does', fc.property(parts, text, (parts, text) =>
     assert.equal(or(parts).matches(text), parts.some((part) => valuePattern(part).matches(text)))))
