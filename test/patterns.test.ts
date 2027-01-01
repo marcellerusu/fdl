@@ -8,8 +8,8 @@ import type { Case, Meaning } from './patterns/pattern.ts'
 import * as primitives from './patterns/primitives.ts'
 import * as values from './patterns/values.ts'
 
-const check = ({ src, matches, doesNotMatch }: Meaning) => {
-  const p = valuePattern(src)
+const check = ({ src, given, matches, doesNotMatch }: Meaning) => {
+  const p = valuePattern(src, given)
   for (const text of matches) assert.equal(p.matches(text), true, `${src} should match ${JSON.stringify(text)}`)
   for (const text of doesNotMatch) assert.equal(p.matches(text), false, `${src} shouldn't match ${JSON.stringify(text)}`)
 }
@@ -19,9 +19,9 @@ const means = (cases: Record<string, Case>) => {
 }
 
 describe('primitives', () => {
-  const { nat, natBetween, natFrom, natUpTo, natFromBelow, bool, text } = primitives
-  means({ nat, natBetween, natFrom, natUpTo, natFromBelow, bool, text })
-  for (const [src, message] of Object.entries(primitives.mistakes)) test(`mistake: ${src}`, () => assert.throws(() => valuePattern(src), { message }))
+  const { nat, natBetween, natFrom, natUpTo, natFromBelow, natAround, natEmpty, bool, text } = primitives
+  means({ nat, natBetween, natFrom, natUpTo, natFromBelow, natAround, natEmpty, bool, text })
+  for (const [src, message] of Object.entries(primitives.mistakes)) test(`mistake: ${src}`, () => assert.throws(() => valuePattern(src, { name: 'milk' }), { message }))
 })
 
 describe('values', () => {

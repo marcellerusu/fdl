@@ -6,6 +6,8 @@ import fc from 'fast-check'
 export type Meaning = {
   /** the pattern, as it's written after a colon */
   src: string
+  /** the values of the names it uses */
+  given?: Record<string, number | string>
   matches: string[]
   doesNotMatch: string[]
 }

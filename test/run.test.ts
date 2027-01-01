@@ -430,6 +430,20 @@ describe('behaviours', () => {
     await expect('never', '<b data-n="0"></b>', `${D} behaviour b(n: nat) where some(<b data-n={n} />) { d(n: n + 2) }`)
   })
 
+  test('a pattern given to a bind narrows it, and its limits can be computed', async () => {
+    const page = [0, 1, 2, 5, 13, 20].map((n) => `<b data-n="${n}"></b>`).join('')
+    const P = `
+      pattern num(n: nat) is <b data-n={n} />
+      pattern teen(n: nat(min: 13, max: 19)) is <b data-n={n} />
+      pattern near(n: nat) is num(n: nat(min: n - 1, max: n + 1))`
+    const yes = (cond: string) => expect('pass', page, `${P} behaviour b() { assert ${cond} }`)
+    await yes(`len(num(n: nat)) == 6 and len(num(n: nat(max: 2))) == 3 and len(num(n: 5 | nat(max: 1))) == 3`)
+    await yes(`len(near(n: 1)) == 3 and len(near(n: 0)) == 2 and none(near(n: 9))`) // the limit for 0 is -1
+    await yes(`len(teen(n: nat(max: 15))) == 1 and none(teen(n: nat(max: 12)))`) // both have to fit
+    // computed limits that leave nothing between them match nothing
+    await expect('pass', page, `${P} behaviour b(n: nat) where some(num(n)) and n != 0 and n != 1 and n != 2 { assert none(num(n: nat(min: n, max: 2))) }`)
+  })
+
   test('values listed after a colon are tried as an input, and a call with another is a step that cannot happen', async () => {
     const page = `<p data-v="1"></p>`
     await expect('pass', page, `behaviour b(d: 1 | 2) where none(<p data-v={d} />) { assert d == 2 }`)

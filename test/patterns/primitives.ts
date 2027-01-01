@@ -34,6 +34,22 @@ export const natFromBelow = pattern({ min: fc.integer({ min: 1 }) }, ({ min }) =
   doesNotMatch: ['-1', `-${min}`, ''],
 }))
 
+// limits can be computed. When n is 0, the lower one is -1
+export const natAround = pattern({ n: fc.nat() }, ({ n }) => ({
+  src: 'nat(min: n - 1, max: n + 1)',
+  given: { n },
+  matches: [`${n}`, `${n + 1}`],
+  doesNotMatch: [`${n - 2}`, `${n + 2}`, ''],
+}))
+
+// computed limits can leave nothing between them. Written out, that's a mistake
+export const natEmpty = pattern({ n: fc.integer({ min: 3, max: 1000 }) }, ({ n }) => ({
+  src: 'nat(min: n, max: 2)',
+  given: { n },
+  matches: [],
+  doesNotMatch: ['0', '2', '3', `${n}`, ''],
+}))
+
 // `true | false`
 export const bool = pattern({}, () => ({
   src: 'bool',
@@ -55,6 +71,8 @@ export const mistakes = {
   'nat(max: -1)': '`nat(max: -1)` can never match: a nat is 0 or more',
   'nat(max: 1.5)': '`nat`: `max` is a whole number, got 1.5',
   'nat(min: "a")': '`nat`: `min` is a whole number, got "a"',
+  'nat(min: name)': '`nat`: `min` is a whole number, got "milk"',
+  'nat(min: 2 + 3, max: 4)': '`nat(min: 5, max: 4)` can never match: its `min` is more than its `max`',
   'nat(size: 3)': '`nat` has no `size`: it has `min` and `max`',
   'nat(max: 3, max: 4)': '`nat`: `max` is given twice',
   'nat(3)': '`nat`: this needs a label, e.g. nat(max: 3)',

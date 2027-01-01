@@ -96,8 +96,8 @@ What goes after a parameter's `:` is a pattern for its value. A value read from 
   - A number computed in the spec is checked **when the spec runs**:
     `cell(x: x - 1, y)` is fine until `x` is 0, and then the walk fails
     with a type error. In a `where`, that happens if any candidate gets there.
-  - **Limits, both included:** `nat(min: 1, max: 9)`, `nat(min: 1)`, `nat(max: 9)`. They're written-out whole numbers, and
-    go after a definition's `:`. Anything outside them doesn't match. As an [input](#inputs) with at most 100 values, the
+  - **Limits, both included:** `nat(min: 1, max: 9)`, `nat(min: 1)`, `nat(max: 9)`. In a definition they're
+    written-out whole numbers. Anything outside them doesn't match. As an [input](#inputs) with at most 100 values, the
     runner tries every one. With more, each step gets one at random.
   - Only arguments are checked. `x - 1` in an attribute (as in `around`) can
     be negative, and just doesn't match.
@@ -288,6 +288,12 @@ cell(x: x1, y: y1, mine: true)
   there with a valid value. `state: _` says the same thing out loud.
 - A label that isn't a parameter, or a parameter given twice, is an error.
 - There's no variant syntax (`cell/open`). Pass a labelled argument instead.
+- **An argument can be a built-in type, which narrows it:** `cell(x: nat(min: x - 1, max: x + 1))` is a cell at most one
+  away. The parameter's own type still counts.
+  - Limits can be computed, and can be below 0. If that leaves nothing between them, nothing matches. Written out,
+    `nat(min: 5, max: 3)` is an error.
+  - A value can't be [read back](#reading-values-back) through a limit that's computed from it.
+  - It can be one of several, `x: 5 | nat(max: 1)`, but not part of a calculation. A behaviour's argument is one value.
 - **An argument can be several values, joined with `|`:** `cell(x, y, state: .init | .flagged)`
   is `cell(x, y, state: .init) | cell(x, y, state: .flagged)`, so the rules of [`|`](#alternatives-)
   hold: an element counts once, and only what every alternative reads can be read back.

@@ -286,6 +286,14 @@ once it's approved.
 - How many values the runner tries from a pattern with limits before giving up (question 15). For now: all of them up to
   100 (`FEW` in `compile.ts`), and with more, one at random for each step.
 
+## Where the tests are going
+
+The cases and laws should end up being **the source of what the language is**, as a `.fdl` file is for an app.
+
+Known limitation: `test/patterns/` only describes patterns about values. Which elements an HTML pattern finds, like
+`len(near(n: 1)) == 3`, is in the regular tests (`test/run.test.ts`), in a browser. Describing those as cases needs a DOM in
+Node: jsdom works with `src/dom.ts` as it is.
+
 ## Slices
 
 Each goes: cases in `test/syntax/` and `test/patterns/`, see them fail, parser, compiler, runtime, `SPEC.md`. All tests pass
@@ -295,7 +303,7 @@ after each one.
    as they are, and values with `|` after a colon in a definition: `age: 1 | 2`.
 2. **`nat(min, max)`:**
    - [x] written-out limits in a definition: `age: nat(min: 1, max: 120)`
-   - [ ] in a call, where they can be computed: `cell(x: nat(min: x - 1, max: x + 1))`
+   - [x] in a call, where they can be computed: `cell(x: nat(min: x - 1, max: x + 1))`
    - [ ] settled by another bind: `current: nat(min: 1, max: total), total: nat`
 3. [ ] **`text(length)` and `rawstring(length)`.**
 4. [ ] **Values are text while a spec runs.** Patterns already match text, but a value is then kept as a number, a bool or a

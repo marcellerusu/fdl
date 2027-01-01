@@ -30,3 +30,14 @@ export class ValuePattern {
     return this.src
   }
 }
+
+/** What nothing fits, so there's nothing to generate. */
+export const nothing = (src: string) =>
+  new ValuePattern(
+    src,
+    () => false,
+    fc.constant('').map(() => {
+      throw new Error(`nothing fits ${src}`)
+    }),
+    { size: 0, all: () => [] },
+  )

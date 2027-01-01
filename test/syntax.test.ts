@@ -67,9 +67,9 @@ describe('literals', () => {
 })
 
 describe('calls, &, | and for', () => {
-  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, and, or, andParens, orParens, joinedChild } = patterns
+  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, and, or, andParens, orParens, joinedChild } = patterns
   const { forAll, forName, forParens, forInside } = patterns
-  parses('pattern', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, and, or, andParens, orParens, joinedChild })
+  parses('pattern', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, and, or, andParens, orParens, joinedChild })
   parses('pattern', { forAll, forName, forParens, forInside })
   for (const [name, pair] of Object.entries(patterns.order)) test(`${name}: ${pair.in}`, () => same('pattern', pair))
   fails('pattern', patterns.joinMistakes)
@@ -100,9 +100,9 @@ describe('invariants', () => {
 
 describe('actions, snapshots and behaviour calls', () => {
   const { click, rightClick, hover, drag, typeText, keypress, snapshot, steps } = behaviour
-  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr } = patterns
+  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits } = patterns
   parses('statement', { click, rightClick, hover, drag, typeText, keypress, snapshot, steps })
-  parses('statement', { callEmpty, callLabel, callNoLabel, callSeveral, callOr })
+  parses('statement', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits })
   fails('statement', behaviour.statementMistakes)
 })
 

@@ -195,13 +195,16 @@ function parser(src: string) {
   function bindPart(): Expr {
     const t = peek()
     const isName = t.t === 'ident' && (!KEYWORDS.has(t.v) || BUILTINS.includes(t.v))
-    if (isName && is('(', 1)) {
-      i += 2
-      return { kind: 'call', name: t.v as string, args: list(')', arg), line: t.line }
-    }
-    if (isName && !is('.', 1)) return i++, { kind: 'id', id: t.v as string, line: t.line }
+    if (isName && !is('.', 1)) return byName()
     if (isName || t.t === 'num' || t.t === 'str' || is('true') || is('false')) return primary()
     return err(`expected a pattern, found ${t.t === 'ident' ? `the reserved word \`${t.v}\`` : show(t)}`)
+  }
+
+  // `nat`, or `nat(max: 18)`
+  function byName(): Expr {
+    const t = toks[i++]
+    const name = t.v as string
+    return maybe('(') ? { kind: 'call', name, args: list(')', arg), line: t.line } : { kind: 'id', id: name, line: t.line }
   }
 
   function bindRange() {
@@ -406,11 +409,13 @@ function parser(src: string) {
   }
 
   // a parameter only holds values, so here `|` is between values: `state: .init | .closed`
+  // A built-in pattern narrows it, `x: nat(max: 9)`, and is a whole part: it's not in an expression
   function argValue(): Expr {
-    const first = both()
+    const part = () => (peek().t === 'ident' && BUILTINS.includes(peek().v as string) ? byName() : both())
+    const first = part()
     if (!is('|')) return first
     const parts = [first]
-    while (maybe('|')) parts.push(both())
+    while (maybe('|')) parts.push(part())
     return { kind: 'or', parts, line: first.line }
   }
 

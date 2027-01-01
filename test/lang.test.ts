@@ -437,6 +437,19 @@ describe('inputs and match', () => {
     fails(`pattern p(a: nat(max: 9)) is <any data-a={a} /> behaviour b() { click p(a: "x") }`, /`a` is nat\(max: 9\), got "x"/)
   })
 
+  test('mistakes in a pattern given to a bind', () => {
+    const P = `pattern p(n: nat) is <any data-n={n} />`
+    const b = (arg: string) => `${P} behaviour b(t: text) { assert none(p(n: ${arg})) }`
+    assert.doesNotThrow(() => compile(HEADER + b('nat') + ` behaviour c() { assert none(p(n: 1 | nat(min: 2 + 3, max: 9))) }`))
+    fails(b('nat(min: 5, max: 3)'), /`nat\(min: 5, max: 3\)` can never match/)
+    fails(b('nat(min: t)'), /`nat`: `min` is a whole number, got ""/)
+    fails(b('nat(max: 1.5)'), /`nat`: `max` is a whole number, got 1.5/)
+    fails(b('nat(size: 3)'), /`nat` has no `size`/)
+    fails(b('text'), /`n` is a nat, got text/)
+    fails(`behaviour a(n: nat) {} behaviour b() { a(n: nat(max: 3)) }`, /a behaviour argument is one value, not a pattern/)
+    fails(`${P} behaviour b() { for p(n: nat) in all(p()) {} }`, /each argument is a new name/)
+  })
+
   test('mistakes in values listed after a colon', () => {
     const P = `pattern p(n: 1 | 2, s: State.init | State.open, m: nat | "99+") is <any data-n={n} data-s={s} data-m={m} />`
     fails(`${P} behaviour b() { click p(n: "a") }`, /`n` is 1 \| 2, got "a"/)

@@ -148,7 +148,40 @@ export const callOr = syntax({ name: word, label: word, a: value, b: value, c: v
   out: { kind: 'call', name, args: [{ label, value: { kind: 'or', parts: [a.out, b.out, c.out] } }] },
 }))
 
-export const call = fc.oneof(callEmpty, callLabel, callNoLabel, callSeveral, callOr)
+// a built-in pattern, which narrows what the bind can be
+export const callBuiltin = syntax({ name: word, label: word, pattern: fc.constantFrom('nat', 'bool', 'text', 'rawstring') }, ({ name, label, pattern }) => ({
+  in: p`${name}(${label}: ${pattern})`,
+  out: { kind: 'call', name, args: [{ label, value: { kind: 'id', id: pattern } }] },
+}))
+
+// its limits are any values, also computed
+export const callLimits = syntax({ name: word, label: word, min: value, max: value }, ({ name, label, min, max }) => ({
+  in: p`${name}(${label}: nat(min: ${min}, max: ${max}))`,
+  out: {
+    kind: 'call',
+    name,
+    args: [
+      {
+        label,
+        value: {
+          kind: 'call',
+          name: 'nat',
+          args: [
+            { label: 'min', value: min.out },
+            { label: 'max', value: max.out },
+          ],
+        },
+      },
+    ],
+  },
+}))
+
+export const callOrLimits = syntax({ name: word, label: word, a: value, max: value }, ({ name, label, a, max }) => ({
+  in: p`${name}(${label}: ${a} | nat(max: ${max}))`,
+  out: { kind: 'call', name, args: [{ label, value: { kind: 'or', parts: [a.out, { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }] } }] },
+}))
+
+export const call = fc.oneof(callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits)
 const one = fc.oneof(id, html, call)
 
 // ---- & and | ------------------------------------------------------------------
@@ -302,6 +335,10 @@ export const joinMistakes = {
   'cell(,)': '1:6: expected a value, found ","',
   'cell(x:)': '1:8: expected a value, found ")"',
   'cell(x: 1 |)': '1:12: expected a value, found ")"',
+  'cell(x: nat + 1)': '1:13: expected ")", found "+"',
+  'cell(x: 1 + nat)': '1:13: expected a value, found the reserved word `nat`',
+  'cell(x: nat(max: 1)': '1:20: expected ")", found end of file',
+  'nat(max: 3)': '1:1: expected a value, found the reserved word `nat`',
   'cell(1: x)': '1:7: expected ")", found ":"',
   'flag for b() in c': "1:1: `flag` is the same for every element, so it doesn't need a for",
   '(flag) for b() in c': "1:1: `flag` is the same for every element, so it doesn't need a for",
