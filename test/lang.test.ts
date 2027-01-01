@@ -546,6 +546,34 @@ describe('inputs and match', () => {
     bad(`d + Digit == 3`, /arithmetic needs numbers, got a pattern/)
   })
 
+  test('your own patterns about values, with binds', () => {
+    const D = `
+      pattern AtMost(n: nat) is nat(max: n)
+      pattern Sized(size: nat) is text(length: size)
+      pattern pager(current: nat(min: 1) & AtMost(n: total), total: nat) is <nav data-page={current} data-total={total} />
+      pattern num(n: AtMost(n: 9)) is <b data-n={n} />`
+    const m = compile(`${D} behaviour b(d: AtMost(n: 3), t: Sized(size: nat(max: 4)), e: AtMost(n: d), f: AtMost) {}`)
+    assert.deepEqual(m.b.enumerated, [{ name: 'd', values: ['0', '1', '2', '3'] }])
+    assert.deepEqual(m.b.generated.map(written), ['t: Sized(size: nat(max: 4))', 'e: AtMost', 'f: AtMost'])
+    assert.deepEqual(Object.keys(m), ['b', 'pager', 'num'])
+
+    const ok = (cond: string) => assert.doesNotThrow(() => compile(HEADER + `${D} behaviour b(x: nat, t: text) { assert ${cond} }`), cond)
+    for (const cond of ['none(num(n: AtMost(n: x)))', 'none(num(n: AtMost(n: x - 1) & nat(min: 2)))', 'none(num(n: x | AtMost(n: 3)))', 'none(pager(current: AtMost(n: 3)))', 'none(pager(total: AtMost(n: x)))', 'none(num(n: AtMost))', 'none(num(n: AtMost(n: nat(max: 3))))']) ok(cond)
+    const bad = (cond: string, message: RegExp) => fails(`${D} behaviour b(x: nat, t: text) { assert ${cond} }`, message)
+    bad(`none(num(n: 10))`, /`n` is AtMost\(n: 9\), got 10/)
+    bad(`none(num(n: AtMost(n: t)))`, /AtMost: `n` is a nat, got `t`, which is text/)
+    bad(`none(num(n: AtMost(n: 2) & nat(min: 3)))`, /can never match: nothing fits both/)
+    bad(`some(AtMost(n: 3))`, /`AtMost` is about values, and this needs a pattern that matches elements/)
+    bad(`x == AtMost(n: 3)`, /only values can be compared, got a pattern/)
+    fails(`${D} behaviour b(a: AtMost(n: c)) {}`, /unknown name `c`/)
+    fails(`${D} behaviour b(a: AtMost(n: a)) {}`, /`a` can't be its own limit/)
+    fails(`${D} behaviour b(a: AtMost(n: c), c: AtMost(n: a)) {}`, /`a` and `c` are each other's limits/)
+    // its binds follow the rules for any pattern's
+    fails(`${D} pattern P(n: nat, n: nat) is nat(max: n)`, /`n` is declared twice/)
+    fails(`${D} pattern P(AtMost: nat) is nat(max: 3)`, /`AtMost` is a pattern, so a variable can't have its name/)
+    fails(`${D} pattern P(n: pager) is nat(max: 3)`, /`pager` matches elements, and `n` is a value/)
+  })
+
   test('a pattern about values and one that matches elements are not the same', () => {
     const P = `pattern Digit is nat(max: 9) pattern key(digit: Digit) is <kbd>{digit}</kbd> pattern flag is <b />`
     // after a colon

@@ -2,14 +2,16 @@
 
 import { parse, parseAs, type Bind, type Expr } from '../lang/parser.ts'
 import { bool } from './bool.ts'
+import { Definitions, type Definition } from './definitions.ts'
 import { and, only, or } from './join.ts'
-import { definitions, isNamed, namedBy, noteUses } from './named.ts'
+import { isNamed, noteUses, sameUse } from './named.ts'
 import { nat, natWithin, numberIn } from './nat.ts'
 import { ValuePattern } from './pattern.ts'
 import { rawstring, text, withLength } from './text.ts'
 
 export { and, or, only, overlap } from './join.ts'
-export { definitions, isNamed, namedBy, noteUses } from './named.ts'
+export { Definitions, isInner, nameOf, ruleOf, type Definition } from './definitions.ts'
+export { isNamed, namedBy, noteUses } from './named.ts'
 export { nat, natWithin, number, numberIn } from './nat.ts'
 export { text, withLength } from './text.ts'
 export { ValuePattern } from './pattern.ts'
@@ -24,6 +26,10 @@ export type Around = {
   named(e: Expr): ValuePattern
   /** the value of an expression */
   value(e: Expr): unknown
+  /** the patterns about values that the spec defines */
+  definitions?: Definitions
+  /** whether a name alone is a value, as in `pattern Is(a: text) is a` */
+  isBind?(name: string): boolean
   /** a value, as a message shows it */
   describe(v: unknown): string
 }
@@ -46,6 +52,14 @@ export function namesUsed(e: Expr): string[] {
   return []
 }
 export const usesNames = (e: Expr) => namesUsed(e).length > 0
+
+/** What's given in a bind's pattern that uses names: its limits. */
+export const limitsIn = (e: Expr): Expr[] => (e.kind === 'or' || e.kind === 'and' ? e.parts.flatMap(limitsIn) : e.kind === 'call' ? e.args.map((a) => a.value).filter(usesNames) : [])
+/** The same pattern without them. */
+export const withoutLimits = (e: Expr): Expr =>
+  e.kind === 'or' || e.kind === 'and' ? { ...e, parts: e.parts.map(withoutLimits) }
+  : e.kind === 'call' && usesNames(e) ? sameUse(e, { ...e, args: e.args.filter((a) => !usesNames(a.value)) })
+  : e
 
 /** What's given to a built-in pattern, by name, each for one of its `binds`. */
 function given({ name, args }: Call, binds: string[]): Map<string, Expr> {
@@ -122,6 +136,8 @@ export function build(e: Expr, around: Around): ValuePattern {
 
 // (inside a `|`, a part that nothing fits is left out)
 function built(e: Expr, around: Around): ValuePattern {
+  // (with names somewhere else in an `&`, this part still can't match whatever they are)
+  if (e.kind === 'and' && usesNames(e)) return joined(e, (part) => build(part, around))
   if (e.kind === 'or' || e.kind === 'and') return joined(e, (part) => built(part, around))
   if (e.kind === 'num' || e.kind === 'bool') return only(String(e.v), String(e.v))
   if (e.kind === 'str') return only(e.v, JSON.stringify(e.v))
@@ -132,7 +148,7 @@ function built(e: Expr, around: Around): ValuePattern {
     const length = given(e, base === bool ? [] : ['length']).get('length')
     return length ? withLength(base, lengthOf(length, e.name, around)) : base
   }
-  return around.named(e)
+  return isNamed(e) ? around.definitions!.call(e, around) : around.named(e)
 }
 
 /**
@@ -140,18 +156,18 @@ function built(e: Expr, around: Around): ValuePattern {
  * definitions of the patterns it uses by name.
  */
 export function valuePattern(src: string, values: Record<string, unknown> = {}, define = ''): ValuePattern {
-  const bodies = new Map(parse(define).flatMap((d): [string, Expr][] => (d.kind === 'pattern_definition' ? [[d.id, d.body]] : [])))
+  const defined = new Map(parse(define).flatMap((d): [string, Definition][] => (d.kind === 'pattern_definition' ? [[d.id, d]] : [])))
   const { pattern } = parseAs('bind', `x: ${src}`) as Bind
-  noteUses([pattern, ...bodies.values()], bodies)
+  noteUses([pattern, ...defined.values()], defined)
   const value = (e: Expr): unknown => (e.kind === 'num' ? e.v : e.kind === 'str' ? (numberIn(e.v) ?? e.v) : e.kind === 'neg' || e.kind === 'binary' ? arithmetic(e, value as (e: Expr) => number) : e.kind === 'id' ? values[e.id] : undefined)
   const around: Around = {
     named: (e) => {
-      if (isNamed(e)) return named(namedBy(e)!)
       throw new Error(`unknown pattern \`${e.kind === 'id' ? e.id : src}\``)
     },
     value,
     describe: (v) => JSON.stringify(v),
   }
-  const named = definitions(bodies, (body) => build(body, around))
-  return build(pattern, around)
+  const definitions = new Definitions(defined, around)
+  for (const name of defined.keys()) definitions.check(name)
+  return build(pattern, { ...around, definitions })
 }

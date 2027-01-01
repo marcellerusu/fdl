@@ -23,8 +23,9 @@ function meet(a: Part, b: Part): Part[] {
 }
 
 /** `p & q`: what fits both. */
-export function and(p: ValuePattern, q: ValuePattern, src = `(${p.src}) & (${q.src})`): ValuePattern {
-  return p.src === q.src ? p : new ValuePattern(src, p.parts.flatMap((a) => q.parts.flatMap((b) => meet(a, b))))
+// (one that no spec wrote has no source)
+export function and(p: ValuePattern, q: ValuePattern, src = p.src && q.src && `(${p.src}) & (${q.src})`): ValuePattern {
+  return p === q || (p.src && p.src === q.src) ? p : new ValuePattern(src, p.parts.flatMap((a) => q.parts.flatMap((b) => meet(a, b))))
 }
 /** Whether anything fits both. */
 export const overlap = (p: ValuePattern, q: ValuePattern) => and(p, q).parts.length > 0

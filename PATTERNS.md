@@ -318,7 +318,7 @@ after each one.
    - [x] a name for a pattern about values, used wherever one goes
    - [x] one name having one meaning: a variable can't share a pattern's. Rename in the tickets example
    - [x] what's left out is open, everywhere (question 2), and any pattern works with or without `()`: `cell` is `cell()`
-   - [ ] with binds of its own: `pattern AtMost(n: nat) is nat(max: n)`
+   - [x] with binds of its own: `pattern AtMost(n: nat) is nat(max: n)`
    - [ ] `value`, and calling any pattern. Rename in the sudoku example
 7. [ ] **An attribute's braces take a pattern.** The same attribute on both sides of `&` with nothing that fits both is an
    error (question 6).

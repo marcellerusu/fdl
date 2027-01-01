@@ -5,6 +5,7 @@ import { describe, test } from 'node:test'
 import fc from 'fast-check'
 import { valuePattern } from '../src/patterns/index.ts'
 import * as both from './patterns/both.ts'
+import * as calls from './patterns/calls.ts'
 import * as named from './patterns/named.ts'
 import type { Case, Meaning } from './patterns/pattern.ts'
 import * as primitives from './patterns/primitives.ts'
@@ -43,6 +44,12 @@ describe('named', () => {
   for (const [define, message] of Object.entries(mistakes)) test(`mistake: ${define}`, () => assert.throws(() => valuePattern('A', {}, define), { message }))
 })
 
+describe('called', () => {
+  const { mistakes, ...cases } = calls
+  means(cases)
+  for (const [define, src, message] of mistakes) test(`mistake: ${define}: ${src}`, () => assert.throws(() => valuePattern(src, {}, define), { message }))
+})
+
 // ---- laws: for any pattern -----------------------------------------------------
 
 const word = fc.stringMatching(/^[A-Z][a-z]{0,5}$/)
@@ -69,6 +76,26 @@ describe('laws', () => {
 
   law('a name means the same as what it is defined as', fc.property(parts, text, (parts, text) =>
     assert.equal(valuePattern('A', {}, `pattern A is ${parts.join(' | ')}`).matches(text), or(parts).matches(text))))
+
+  // a body with its binds' values, without calling anything. On its own, `a` is a value, so it's written out
+  const withValues = (body: string, values: Record<string, number>) => valuePattern(body.replace(/(?<=^|\(|\| )[ab](?= \||\)|$)/g, (name) => `${values[name]}`), values)
+  // a body that uses `a` and `b`, which are given each way
+  const body = fc.constantFrom('nat(min: a, max: a + b)', 'a | b', 'text(length: a)', 'nat(max: a) | text(length: nat(min: b))', 'nat(min: a) & nat(max: b)', '(a | 1 | b) & nat(max: 9)')
+  law('a call means the same as the body with its values', fc.property(body, fc.nat(12), fc.nat(12), text, (body, a, b, text) => {
+    const call = valuePattern('P(a: x, b: y)', { x: a, y: b }, `pattern P(a: nat, b: nat) is ${body}`)
+    for (const t of [text, `${a}`, `${b}`, 'x']) assert.equal(call.matches(t), withValues(body, { a, b }).matches(t), JSON.stringify(t))
+  }))
+
+  // with `a` left out, or given a pattern
+  const uses = fc.constantFrom('nat(max: a)', 'nat(min: a)', 'nat(max: 10 - a)', 'nat(min: a - 1, max: a + 1)', 'nat(min: a) & nat(max: a)', 'nat(min: 2 * a) & nat(max: 12)', 'nat(max: a) | nat(min: 9)', 'a | "x"', 'text(length: a)', 'text(length: nat(min: a))')
+  const allowed = fc.constantFrom('nat', 'nat(max: 7)', 'nat(min: 3)', '2 | 7', '1 | nat(min: 6)')
+  const short = fc.oneof(fc.nat(15).map(String), fc.constantFrom('', 'x', 'abc', 'abcdefgh'))
+  law('leaving a bind out is the same as trying every value', fc.property(uses, allowed, short, (body, allowed, text) => {
+    const define = `pattern P(a: ${allowed}) is ${body} pattern Q(a: nat) is ${body}`
+    const some = Array.from({ length: 40 }, (_, a) => a).filter((a) => valuePattern(allowed).matches(`${a}`)).some((a) => withValues(body, { a }).matches(text))
+    assert.equal(valuePattern('P', {}, define).matches(text), some)
+    assert.equal(valuePattern(`Q(a: ${allowed})`, {}, define).matches(text), some)
+  }))
 
   law('| matches when any part does', fc.property(parts, text, (parts, text) =>
     assert.equal(or(parts).matches(text), parts.some((part) => valuePattern(part).matches(text)))))

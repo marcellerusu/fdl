@@ -8,8 +8,9 @@
 //               a `$text` (a variable in the spec) is the whole text of the element itself
 //   - children: each must match some descendant (not necessarily a direct child)
 
-import type { Calc, Fact } from './lang/open.ts'
+import type { Fact } from './lang/open.ts'
 import { numberIn, type ValuePattern } from './patterns/index.ts'
+import type { Calc } from './patterns/rules.ts'
 
 /** What a bind's values are, to choose how one is shown and entered. Which values it can have is its pattern's to say. */
 export type Kind = 'nat' | 'bool' | 'text' | 'enum'

@@ -51,6 +51,6 @@ export const rawstring = new ValuePattern('rawstring', textPart(ANY, true))
 /** `text(length: ...)`, or a `rawstring`: its length fits `length`, a pattern for a nat. */
 export const withLength = (base: ValuePattern, length: ValuePattern) =>
   new ValuePattern(
-    `${base.src}(length: ${length.src})`,
+    length.src && `${base.src}(length: ${length.src})`,
     length.parts.flatMap((p) => textPart(p.kind === 'nat' ? p.span : { lo: Number((p as Part & { kind: 'one' }).text), hi: Number((p as Part & { kind: 'one' }).text) }, base === rawstring)),
   )

@@ -163,7 +163,23 @@ pattern user(age: HumanAge) is <any data-age={age} />
 - It can be made from others, in any order, but not from itself.
 - By convention the name is in `PascalCase`. Patterns that match elements are in `snake_case`.
 - **A pattern is about values or matches elements, never both:** `<b /> | 1` is an error, and so are `some(HumanAge)` and `x: cell`.
-- It can't have parameters yet.
+- **It can have parameters**, and a call means its body with their values:
+
+  ```
+  pattern AtMost(n: nat) is nat(max: n)
+  pattern Between(lo: nat, hi: nat) is nat(min: lo) & AtMost(n: hi)
+
+  pattern pager(current: Between(lo: 1, hi: total), total: nat) is
+    <nav data-page={current} data-total={total} />
+  ```
+
+  - They're given as in any call: `AtMost(n: x + 1)`. A parameter can also be one of the values,
+    `pattern OrNone(only: text) is only | "none"`, and can be given a pattern: `AtMost(n: nat(max: 5))` is 0 to 5.
+  - What's given has to fit the parameter's own pattern. Written out, it's an error if it doesn't. Computed, nothing matches.
+  - [What a call leaves out](#what-a-call-leaves-out) has some value, as in any pattern: `AtMost` is any nat, and `Between(lo: 5)` is
+    5 and up.
+  - It's an error when that leaves gaps with no end to them. With `pattern Start(k: nat) is nat(min: 10 * k, max: 10 * k + 1)`,
+    `Start` would be 0, 1, 10, 11, 20, 21 and so on. `Start(k: nat(max: 2))` is fine.
 
 ### Enums
 

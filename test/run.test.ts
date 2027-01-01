@@ -316,6 +316,13 @@ describe('leaving a bind out is the same as trying every value', () => {
     pattern a_near(mid: nat, n: nat(min: mid - 1, max: mid + 1)) is <ul data-a={n} />
     pattern a_not_near(mid: nat, n: nat(max: mid - 2) | nat(min: mid + 2)) is <ul data-a={n} />
     pattern few(k: nat(max: 2)) is <ul />
+    pattern AtMost(n: nat) is nat(max: n)
+    pattern Around(n: nat) is nat(min: n - 1, max: n + 1)
+    pattern Between(lo: nat, hi: nat) is nat(min: lo) & AtMost(n: hi)
+    pattern a_at_most(top: nat, k: AtMost(n: top)) is <ul data-a={k} />
+    pattern a_around(mid: nat, k: Around(n: mid)) is <ul data-a={k} />
+    pattern a_between(top: nat, k: Between(lo: 1, hi: top) | 5) is <ul data-a={k} />
+    pattern a_less(top: nat, k: AtMost(n: top - 1)) is <ul data-a={k} />
   `
   const bodies = [
     '<ul data-a={n} data-b={n} />',
@@ -339,6 +346,15 @@ describe('leaving a bind out is the same as trying every value', () => {
     'a_not_near(mid: n)',
     '<ul>{c_up_to(top: n)}</ul> & b(n)',
     '<ul>{c_up_to(top: n)}{<li>{n}</li>}</ul>',
+    'a_at_most(top: n)',
+    'a_at_most(top: n) & b(n)',
+    'a_around(mid: n)',
+    'a_around(mid: n) & b(n)',
+    'a_around(mid: 2 * n) & b(n)',
+    'a_between(top: n) & b(n)',
+    'a_less(top: n)',
+    'a_less(top: n) & b(n)',
+    'a(n: AtMost(n: 2)) & b(n)',
     'few(k: n) & a(n)',
     'few(k: n - 1) & a(n)',
     'a_up_to(top: 3, n)',
@@ -627,6 +643,19 @@ describe('behaviours', () => {
     await expect('never', page, `${P} behaviour a(d: Digit) {} behaviour b(n: nat) where some(num(n)) and n != 1 and n != 9 { a(d: n) }`)
     const [r] = await run('', `${P} behaviour b(s: Status) { assert 1 == 2 }`, 20)
     assert.deepEqual([...new Set(r.failures.map((f) => f.steps[0].text))].sort(), ['b(s: "in progress")', 'b(s: "todo")'])
+  })
+
+  test('your own patterns about values, with binds: given by a call, or by the page', async () => {
+    const page = [0, 1, 2, 5].map((n) => `<b data-n="${n}"></b>`).join('') + [[0, 12], [3, 12], [13, 12]].map(([c, t]) => `<nav data-page="${c}" data-total="${t}"></nav>`).join('')
+    const P = `
+      pattern Around(n: nat) is nat(min: n - 1, max: n + 1)
+      pattern PageOf(total: nat) is nat(min: 1, max: total)
+      pattern num(n: nat) is <b data-n={n} />
+      pattern pager(current: PageOf(total), total: nat) is <nav data-page={current} data-total={total} />`
+    const yes = (cond: string) => expect('pass', page, `${P} behaviour b(x: nat) where some(num(n: x)) and x == 1 { assert ${cond} }`, 30)
+    await yes(`len(num(n: Around(n: x))) == 3 and len(num(n: Around(n: x - 1))) == 2 and none(num(n: Around(n: x + 7)))`)
+    await yes(`none(num(n: Around(n: x - 2)))`) // -1 isn't a nat, so it fits nothing
+    await yes(`len(pager()) == 1 and some(pager(current: 3)) and none(pager(current: 13))`)
   })
 
   test('a limit that is another bind: both are read, then checked', async () => {
