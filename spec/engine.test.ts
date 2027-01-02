@@ -16,9 +16,9 @@ let runner: Runner
 before(async () => void (runner = await openRunner()))
 after(() => runner.close())
 
-const cases = (cases: Record<string, Case>) => {
+const cases = (cases: Record<string, Case>, numRuns = 20) => {
   for (const [name, c] of Object.entries(cases))
-    test(name, () => fc.assert(fc.asyncProperty(c, fc.nat(), (run, seed) => check(runner, run, seed)), { numRuns: 20, includeErrorInReport: true }))
+    test(name, () => fc.assert(fc.asyncProperty(c, fc.nat(), (run, seed) => check(runner, run, seed)), { numRuns, includeErrorInReport: true }))
 }
 
 describe('elements', () => {
@@ -33,8 +33,10 @@ describe('elements', () => {
 })
 
 describe('conditions', () => {
-  const { some, someFails, none, noneFails, len, lenFails, andFails } = conditions
-  cases({ some, someFails, none, noneFails, len, lenFails, andFails })
+  const { some, someFails, none, noneFails } = conditions
+  cases({ some, someFails, none, noneFails }, 200)
+  const { len, lenFails, andFails } = conditions
+  cases({ len, lenFails, andFails })
   const { compare, compareFails, compareTexts, compareAfter, calculate, calculateFails, fits, fitsComputed } = conditions
   cases({ compare, compareFails, compareTexts, compareAfter, calculate, calculateFails, fits, fitsComputed })
   const { someFor, noneFor, lenFor, forDoesNotFit, lenValues } = conditions

@@ -43,6 +43,14 @@ describe('pages', () => {
   })
 })
 
+test('a case about any syntax has a hole, and an example of each kind', () => {
+  const { body } = engine().files.flatMap(({ sections }) => sections.flatMap(({ cases }) => cases)).find(({ id }) => id === 'engine/conditions/some')!
+  const text = unescape(body.replace(/<[^>]*>/g, ''))
+  assert.match(text, /assert some\(⟨pattern⟩\)/)
+  assert.match(text, /HTML that fits ⟨pattern⟩/)
+  for (const kind of ['tagged', 'attrPattern', 'or']) assert.match(body, new RegExp(`element_patterns%2F${kind}">${kind}</a></dt><dd>`))
+})
+
 test('the syntax a spec uses', () =>
   assert.deepEqual(
     syntaxOf('behaviour b(x: nat, y: Digit) { right click <p /> click <b class="a" id="b" /> assert some(<i />) and len(c(x: 1 | 2 | 3)) == 1 }').map((id) => id.replace('syntax/', '')),

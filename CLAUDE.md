@@ -29,6 +29,7 @@ export const plus = syntax({ l: one, r: one }, ({ l, r }) => ({
   logic there: a case that needs an `if` is two cases.
 - Each piece of syntax is written once, and the others have it in a hole: `attrPattern` takes an `argument`, instead of a case for each kind of
   value pattern. Before adding a case, check if a hole can have it. What's defined further down, or has itself inside, goes in with `later`.
+- `or.where({ l: whole })` is the same case with something else in a hole. That's how other folders use these, instead of writing their own.
 - Every case is listed in `spec/syntax.test.ts`, so it runs on its own as well as inside others.
 - A hole for something that could group differently has brackets around it in the source. What goes first
   (`a & b | c`) is a fixed case, in `order`.
@@ -61,6 +62,9 @@ happens to the last behaviour or invariant in it. It `passes`, it can `never` ha
 in the middle of something. The order of work is the same: cases first, and see them fail.
 
 - Specs and pages are written as in a file: a statement per line, and the `where` and the block on their own.
+- What's true of any pattern is a case about any pattern, not about `<i />`: take the syntax case and change its holes, `some.where({ pattern: element })`.
+  `spec/engine/patterns.ts` has patterns that make sense, made in the same way, and `html`, which writes HTML that fits one from its AST. Fixed
+  examples are for near misses, like `007` for a `nat`.
 - `in` says what it was in the middle of, outermost first, with the values it had.
 - `spec/engine/laws.ts` has laws, which hold for any walk or page: what a seed repeats, how far a failure is shrunk, and what
   leaving a bind out means.
@@ -81,6 +85,7 @@ nothing is written by hand: what's wrong on a page is fixed in its case.
 - In `spec/syntax/`, choices are written with `oneOf`, not `fc.oneof`, so the page can list and link to what's in them.
 - Syntax is shown as templates, with holes. What's made up in a hole can have `examples`, which are easier to read than what the tests try.
 - The other folders' cases work with their holes, so each is shown as one example (`spec/reference/examples.ts`), with what else could be in it.
+  One that takes any syntax (`some.where({ pattern: element })`) keeps its hole instead, with an example of each kind of syntax under it. Its other holes aren't shown.
 - Sections come from the `// ---- title ----` comments in the source, so every file needs them.
 - A case's `uses` has the ids of others, and the links go both ways. `syntaxOf` finds which syntax a spec uses, by parsing it.
 - `npm run reference` shows it on http://localhost:4004, where the user comments on cases. It updates by itself when the source or the comments change. Comments are in `spec/comments.json`, by

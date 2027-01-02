@@ -1,48 +1,58 @@
 import fc from 'fast-check'
+import * as syntax from '../syntax/conditions.ts'
+import { element, html } from './patterns.ts'
 import { runs } from './runs.ts'
 
 const ITEM = 'pattern item(x: nat) is <i data-x={x} />'
 
 // ---- how many elements match ---------------------------------------------------------
 
-export const some = runs({ n: fc.integer({ min: 1, max: 4 }) }, ({ n }) => ({
+// on a page with HTML that fits it, and on one with only something else
+const many = fc.integer({ min: 1, max: 4 })
+const side = fc.constantFrom('left', 'right')
+const OTHER = '<something-else></something-else>'
+
+const someOf = syntax.some.where({ pattern: element })
+const noneOf = syntax.none.where({ pattern: element })
+
+export const some = runs({ condition: someOf, side, many }, ({ condition, side, many }) => ({
   spec: `
     behaviour b() {
-      assert some(<i />)
+      assert ${condition.in}
     }
   `,
-  page: '<i></i>'.repeat(n),
+  page: html(condition.out.pattern, side).repeat(many),
   out: 'passes',
 }))
 
-export const someFails = runs({}, () => ({
+export const someFails = runs({ condition: someOf }, ({ condition }) => ({
   spec: `
     behaviour b() {
-      assert some(<i />)
+      assert ${condition.in}
     }
   `,
-  page: '<b></b>',
-  out: { message: 'assert failed', at: 'assert some(<i />)', in: ['b()'] },
+  page: OTHER,
+  out: { message: 'assert failed', at: `assert ${condition.in}`, in: ['b()'] },
 }))
 
-export const none = runs({}, () => ({
+export const none = runs({ condition: noneOf }, ({ condition }) => ({
   spec: `
     behaviour b() {
-      assert none(<i />)
+      assert ${condition.in}
     }
   `,
-  page: '<b></b>',
+  page: OTHER,
   out: 'passes',
 }))
 
-export const noneFails = runs({ n: fc.integer({ min: 1, max: 4 }) }, ({ n }) => ({
+export const noneFails = runs({ condition: noneOf, side, many }, ({ condition, side, many }) => ({
   spec: `
     behaviour b() {
-      assert none(<i />)
+      assert ${condition.in}
     }
   `,
-  page: '<i></i>'.repeat(n),
-  out: { message: 'assert failed', at: 'assert none(<i />)', in: ['b()'] },
+  page: html(condition.out.pattern, side).repeat(many),
+  out: { message: 'assert failed', at: `assert ${condition.in}`, in: ['b()'] },
 }))
 
 export const len = runs({ n: fc.nat(4), m: fc.nat(4) }, ({ n, m }) => ({

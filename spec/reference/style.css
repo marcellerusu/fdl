@@ -23,6 +23,8 @@ code { padding: .05rem .3rem; background: var(--code); border-radius: 3px; white
 .ast { background: none; color: var(--dim); border-left: 2px solid var(--line); border-radius: 0 }
 dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .15rem 1rem; margin: .4rem 0; padding: 0 .8rem; font-size: 14px }
 dt { color: var(--dim) }
+.kinds { grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr) }
+p i { color: var(--dim); font: 13px/1.5 ui-monospace, Menlo, monospace }
 dd { margin: 0 }
 article > p { margin: .4rem 0; padding: 0 .8rem }
 .mistake { color: var(--bad); font: 13px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere }

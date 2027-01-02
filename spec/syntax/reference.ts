@@ -18,7 +18,7 @@ import * as value_patterns from './value_patterns.ts'
 import * as values from './values.ts'
 
 type Any = fc.Arbitrary<unknown>
-type Template = Any & { where: Record<string, Any>; make: (holes: Record<string, unknown>) => Pair }
+type Template = Any & { holes: Record<string, Any>; make: (holes: Record<string, unknown>) => Pair }
 type Choice = Any & { of: Any[] }
 const isTemplate = (x: Any): x is Template => 'make' in x
 /** What's in a hole, if it's defined further down. */
@@ -33,6 +33,9 @@ const ids = new Map<unknown, string>()
 for (const [file, exports] of Object.entries(files))
   for (const name of namesIn(new URL(`./${file}.ts`, import.meta.url)).flatMap(({ names }) => names)) if (exports[name] instanceof fc.Arbitrary) ids.set(exports[name], `syntax/${file}/${name}`)
 
+/** The id of a case, or of the one it was made from. */
+export const idOf = (x: unknown): string | undefined => ids.get(x) ?? (typeof x === 'object' && x !== null && 'from' in x ? idOf(x.from) : undefined)
+
 // ---- a case --------------------------------------------------------------------
 
 /** A hole filled in with its own name, which works as source, as an AST and as text. */
@@ -40,7 +43,7 @@ const hole = (name: string, of: Any) => {
   const text = `⟨${name}⟩`
   return { of, in: text, out: { of, [inspect.custom]: () => text }, toString: () => text, [inspect.custom]: () => text }
 }
-const filled = ({ where, make }: Template) => make(Object.fromEntries(Object.entries(where).map(([name, of]) => [name, hole(name, itself(of))])))
+const filled = ({ holes, make }: Template) => make(Object.fromEntries(Object.entries(holes).map(([name, of]) => [name, hole(name, itself(of))])))
 
 const ast = (out: unknown) => `<pre class="ast">${escape(inspect(out, { depth: null, breakLength: 100 }))}</pre>`
 
@@ -57,10 +60,10 @@ const what = (of: Any): string => {
 const template = (x: Template) => {
   const { in: src, out } = filled(x)
   const source = escape(String(src)).replace(/⟨(\w+)⟩/g, (text, name) => {
-    const id = ids.get(itself(x.where[name]))
+    const id = ids.get(itself(x.holes[name]))
     return id ? link(id, text) : `<i>${text}</i>`
   })
-  return `<pre>${source}</pre>\n${holesOf(x.where, (name) => `⟨${name}⟩`, what)}${ast(out)}`
+  return `<pre>${source}</pre>\n${holesOf(x.holes, (name) => `⟨${name}⟩`, what)}${ast(out)}`
 }
 
 // ---- what a file exports ---------------------------------------------------------
