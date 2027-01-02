@@ -27,6 +27,8 @@ export const plus = syntax({ l: one, r: one }, ({ l, r }) => ({
 
 - The first argument says what goes in the holes, and the second writes the source and its AST. No conditions or helper
   logic there: a case that needs an `if` is two cases.
+- Each piece of syntax is written once, and the others have it in a hole: `attrPattern` takes an `argument`, instead of a case for each kind of
+  value pattern. Before adding a case, check if a hole can have it. What's defined further down, or has itself inside, goes in with `later`.
 - Every case is listed in `spec/syntax.test.ts`, so it runs on its own as well as inside others.
 - A hole for something that could group differently has brackets around it in the source. What goes first
   (`a & b | c`) is a fixed case, in `order`.

@@ -22,7 +22,7 @@ const isExample = (x: Export): x is Example<Meaning> => 'make' in x && typeof x.
 /** Definitions on a line each: in a case, they can be on the same one. */
 const lines = (define: string) => define.trim().split(/\s+(?=pattern )/)
 
-const uses = ({ define = '', src }: Pick<Meaning, 'define' | 'src'>) => [...syntaxOf(define), ...syntaxOf(`x: ${src}`, 'bind')]
+const uses = ({ define = '', src }: Pick<Meaning, 'define' | 'src'>) => [...syntaxOf(define), ...syntaxOf(src, 'valuePattern')]
 const texts = (all: string[]) => [...new Set(all)].map(show).join('\n') || '<i>nothing</i>'
 
 const caseOf = (id: string, title: string, x: Example<Meaning>): Case => {

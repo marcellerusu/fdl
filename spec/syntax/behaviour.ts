@@ -1,8 +1,9 @@
 import { condition } from './conditions.ts'
 import { check } from './invariant.ts'
-import { alone, call, pattern } from './patterns.ts'
+import { alone, pattern } from './element_patterns.ts'
 import { bind } from './binds.ts'
 import { oneOf, p, syntax, word } from './syntax.ts'
+import { call } from './value_patterns.ts'
 import { escapes, id, string } from './values.ts'
 
 // ---- actions ----------------------------------------------------------------

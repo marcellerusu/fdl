@@ -8,27 +8,28 @@ import { parseAs } from '../../src/lang/parser.ts'
 import { law } from '../holes.ts'
 import * as behaviour from './behaviour.ts'
 import { bind } from './binds.ts'
-import * as conditions from './conditions.ts'
+import { condition } from './conditions.ts'
 import * as invariant from './invariant.ts'
-import * as patterns from './patterns.ts'
+import { pattern } from './element_patterns.ts'
+import * as definitions from './pattern_definitions.ts'
 import { oneOf } from './syntax.ts'
+import { call, valuePattern } from './value_patterns.ts'
 import { value } from './values.ts'
 
 type What = Parameters<typeof parseAs>[0]
 
 // every case, by what it's read as
 const { click, rightClick, hover, drag, typeText, keypress, snapshot, steps } = behaviour
-const { definition, definitionConstant, definitionEmpty, definitionSeveral, definitionValue, definitionValues, definitionBuiltin, definitionLimits, definitionNames } = patterns
-const { patternWhere, patternWhereSeveral, patternWhereValue, patternValueFirst, patternWhereTwice } = conditions
+const { definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral, patternWhereTwice } = definitions
 const cases = {
   value,
+  valuePattern,
   bind,
-  pattern: patterns.pattern,
-  condition: conditions.condition,
-  statement: oneOf(click, rightClick, hover, drag, typeText, keypress, snapshot, steps, patterns.call, invariant.check),
+  pattern,
+  condition,
+  statement: oneOf(click, rightClick, hover, drag, typeText, keypress, snapshot, steps, call, invariant.check),
   definition: oneOf(
-    ...[definition, definitionConstant, definitionEmpty, definitionSeveral, definitionValue, definitionValues, definitionBuiltin, definitionLimits, definitionNames],
-    ...[patternWhere, patternWhereSeveral, patternWhereValue, patternValueFirst, patternWhereTwice],
+    ...[definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral, patternWhereTwice],
     ...[invariant.invariant, invariant.invariantWhere, invariant.invariantEmpty, behaviour.behaviour, behaviour.behaviourWhere, behaviour.behaviourEmpty],
   ),
 }

@@ -13,6 +13,37 @@ export const syntax = <Where extends Holes, Out>(where: Where, make: (holes: Val
 /** Any one of these. They're kept, for the reference. */
 export const oneOf = <Of extends fc.Arbitrary<unknown>[]>(...of: Of) => Object.assign(fc.oneof(...of), { of })
 
+/** How many of these can be inside each other. */
+const DEPTH = 2
+let depth = 0
+
+/** What's defined further down, so syntax can have itself inside. `last` is what goes there when it's deep enough. */
+export class Later extends fc.Arbitrary<Pair> {
+  constructor(readonly of: () => Case, readonly last: Case) {
+    super()
+  }
+  generate(random: fc.Random, bias: number | undefined) {
+    const from = depth < DEPTH ? this.of() : this.last
+    depth++
+    try {
+      return this.from(from, from.generate(random, bias))
+    } finally {
+      depth--
+    }
+  }
+  canShrinkWithoutContext(_: unknown): _ is Pair {
+    return false
+  }
+  shrink(pair: Pair, context: unknown): fc.Stream<fc.Value<Pair>> {
+    const { from, its } = context as { from: Case; its: unknown }
+    return from.shrink(pair, its).map((value) => this.from(from, value))
+  }
+  private from(from: Case, { value, context }: fc.Value<Pair>) {
+    return new fc.Value(value, { from, its: context })
+  }
+}
+export const later = (of: () => Case, last: Case): Case => new Later(of, last)
+
 type Hole = string | Pair | Hole[]
 const source = (hole: Hole): string => (Array.isArray(hole) ? hole.map(source).join(', ') : typeof hole === 'string' ? hole : hole.in)
 

@@ -46,17 +46,20 @@ describe('pages', () => {
 test('the syntax a spec uses', () =>
   assert.deepEqual(
     syntaxOf('behaviour b(x: nat, y: Digit) { right click <p /> click <b class="a" id="b" /> assert some(<i />) and len(c(x: 1 | 2 | 3)) == 1 }').map((id) => id.replace('syntax/', '')),
-    ['behaviour/behaviour', 'binds/builtin', 'binds/named', 'behaviour/rightClick', 'patterns/tagged', 'behaviour/click', 'patterns/attrSeveral', 'invariant/assertAnd', 'conditions/some', 'conditions/len', 'patterns/callOr', 'patterns/or'],
+    ['behaviour/behaviour', 'binds/bind', 'behaviour/rightClick', 'element_patterns/tagged', 'behaviour/click', 'element_patterns/attrSeveral', 'invariant/assertAnd', 'conditions/some', 'conditions/len', 'value_patterns/call', 'value_patterns/or'],
   ))
 
 test('without a case just like it, the one that has most of it', () =>
-  assert.deepEqual(syntaxOf('pattern p is <p id="a">{"b"}</p>').slice(1), ['syntax/patterns/attrString']))
+  assert.deepEqual(syntaxOf('pattern p is <p id="a">{"b"}</p>').slice(1), ['syntax/element_patterns/attrString']))
 
 test('a list with something in it is more like one that has something too', () =>
   assert.deepEqual(syntaxOf('behaviour b(x: nat) where some(<p>{x}</p>) { click <p /> }')[0], 'syntax/behaviour/behaviourWhere'))
 
 test('only what can go in a hole', () =>
-  assert.deepEqual(syntaxOf('x: text(length: Even(half: 2))', 'bind')[0], 'syntax/binds/limitPattern'))
+  assert.deepEqual(syntaxOf('text(length: Even(half: 2))', 'valuePattern'), ['syntax/value_patterns/callBuiltin', 'syntax/value_patterns/call']))
+
+test('a name alone, when there is nothing else', () =>
+  assert.deepEqual(syntaxOf('nat', 'valuePattern'), ['syntax/value_patterns/builtin']))
 
 describe('comments', () => {
   const file = pathToFileURL(join(mkdtempSync(join(tmpdir(), 'fdl-')), 'comments.json'))

@@ -116,7 +116,7 @@ export function parse(src: string): Decl[] {
 }
 
 /** One piece of syntax and nothing after it, for the tests to look at it on its own. */
-export function parseAs(what: 'bind' | 'value' | 'pattern' | 'condition' | 'statement' | 'definition', src: string): Bind | Expr | Cond | Stmt | Decl {
+export function parseAs(what: 'bind' | 'value' | 'valuePattern' | 'pattern' | 'condition' | 'statement' | 'definition', src: string): Bind | Expr | Cond | Stmt | Decl {
   const p = parser(src)
   const out = p[what]()
   p.end()
@@ -625,6 +625,7 @@ function parser(src: string) {
   return {
     bind,
     value: expr,
+    valuePattern: () => valuePattern(bindPart),
     pattern: () => patternOnly(expr),
     condition: cond,
     statement: stmt,

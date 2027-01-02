@@ -1,8 +1,8 @@
 import { condition } from './conditions.ts'
-import { allValues, alone, call, pattern } from './patterns.ts'
+import { alone, pattern } from './element_patterns.ts'
 import { bind } from './binds.ts'
 import { oneOf, p, syntax, word } from './syntax.ts'
-import { string, value, whole, yes } from './values.ts'
+import { call, valuePattern } from './value_patterns.ts'
 
 // ---- statements that only check ---------------------------------------------
 
@@ -33,7 +33,7 @@ export const forEmpty = syntax({ read: call, name: word }, ({ read, name }) => (
   out: { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [], body: [] },
 }))
 
-export const forValues = syntax({ n: word, all: allValues, a: condition, body: asserts }, ({ n, all, a, body }) => ({
+export const forValues = syntax({ n: word, all: valuePattern, a: condition, body: asserts }, ({ n, all, a, body }) => ({
   in: p`for ${n} in all(${all}) where ${a} { ${body} }`,
   out: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [a.out], body: [body.out] },
 }))
@@ -48,10 +48,7 @@ export const withinEmpty = syntax({ pattern: alone }, ({ pattern }) => ({
   out: { kind: 'within', pattern: pattern.out, body: [] },
 }))
 
-// an arm's pattern is what can go after a colon
-const one = oneOf(whole, string, yes)
-
-export const match = syntax({ name: word, a: one, b: one, body: asserts }, ({ name, a, b, body }) => ({
+export const match = syntax({ name: word, a: valuePattern, b: valuePattern, body: asserts }, ({ name, a, b, body }) => ({
   in: p`match ${name} { ${a} { ${body} } ${b} {} }`,
   out: {
     kind: 'match',
@@ -64,38 +61,14 @@ export const match = syntax({ name: word, a: one, b: one, body: asserts }, ({ na
   },
 }))
 
-export const matchElse = syntax({ name: word, a: one, body: asserts }, ({ name, a, body }) => ({
+export const matchElse = syntax({ name: word, a: valuePattern, body: asserts }, ({ name, a, body }) => ({
   in: p`match ${name} { ${a} {} else { ${body} } }`,
   out: { kind: 'match', value: { kind: 'id', id: name }, arms: [{ pattern: a.out, body: [] }], else: [body.out] },
 }))
 
-export const matchElseEmpty = syntax({ name: word, a: one }, ({ name, a }) => ({
+export const matchElseEmpty = syntax({ name: word, a: valuePattern }, ({ name, a }) => ({
   in: p`match ${name} { ${a} {} else {} }`,
   out: { kind: 'match', value: { kind: 'id', id: name }, arms: [{ pattern: a.out, body: [] }], else: [] },
-}))
-
-export const matchPatterns = syntax({ name: word, own: word, called: word, max: value, a: one, b: one }, ({ name, own, called, max, a, b }) => ({
-  in: p`match ${name} {
-    ${own} {}
-    nat {}
-    nat(max: ${max}) {}
-    ${called}(n: ${max}) {}
-    ${a} | ${b} {}
-    (${a} | nat) & text {}
-  }`,
-  out: {
-    kind: 'match',
-    value: { kind: 'id', id: name },
-    arms: [
-      { pattern: { kind: 'id', id: own }, body: [] },
-      { pattern: { kind: 'id', id: 'nat' }, body: [] },
-      { pattern: { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] }, body: [] },
-      { pattern: { kind: 'call', name: called, args: [{ label: 'n', value: max.out }] }, body: [] },
-      { pattern: { kind: 'or', parts: [a.out, b.out] }, body: [] },
-      { pattern: { kind: 'and', parts: [{ kind: 'or', parts: [a.out, { kind: 'id', id: 'nat' }] }, { kind: 'id', id: 'text' }] }, body: [] },
-    ],
-    else: null,
-  },
 }))
 
 export const matchEmpty = syntax({ name: word }, ({ name }) => ({
@@ -103,10 +76,10 @@ export const matchEmpty = syntax({ name: word }, ({ name }) => ({
   out: { kind: 'match', value: { kind: 'id', id: name }, arms: [], else: null },
 }))
 
-const blocks = oneOf(forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty)
+const blocks = oneOf(forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchEmpty)
 
 // a for right after an assert is the next statement
-export const nested = syntax({ name: word, arm: one, pattern: alone, a: asserts, b: blocks, c: blocks }, ({ name, arm, pattern, a, b, c }) => ({
+export const nested = syntax({ name: word, arm: valuePattern, pattern: alone, a: asserts, b: blocks, c: blocks }, ({ name, arm, pattern, a, b, c }) => ({
   in: p`match ${name} {
     ${arm} {
       within ${pattern} {

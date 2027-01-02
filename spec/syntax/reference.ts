@@ -10,19 +10,23 @@ import * as binds from './binds.ts'
 import * as conditions from './conditions.ts'
 import * as invariant from './invariant.ts'
 import * as laws from './laws.ts'
-import * as patterns from './patterns.ts'
+import * as element_patterns from './element_patterns.ts'
+import * as pattern_definitions from './pattern_definitions.ts'
 import * as syntax from './syntax.ts'
-import type { Pair } from './syntax.ts'
+import { Later, type Pair } from './syntax.ts'
+import * as value_patterns from './value_patterns.ts'
 import * as values from './values.ts'
 
 type Any = fc.Arbitrary<unknown>
 type Template = Any & { where: Record<string, Any>; make: (holes: Record<string, unknown>) => Pair }
 type Choice = Any & { of: Any[] }
 const isTemplate = (x: Any): x is Template => 'make' in x
+/** What's in a hole, if it's defined further down. */
+const itself = (x: Any): Any => (x instanceof Later ? x.of() : x)
 const isChoice = (x: Any): x is Choice => 'of' in x
 
 // each after those it uses
-const files: Record<string, Record<string, unknown>> = { syntax, values, binds, patterns, conditions, invariant, behaviour, laws }
+const files: Record<string, Record<string, unknown>> = { syntax, values, value_patterns, binds, element_patterns, conditions, pattern_definitions, invariant, behaviour, laws }
 
 // what can be linked to, in the order of the source
 const ids = new Map<unknown, string>()
@@ -36,12 +40,13 @@ const hole = (name: string, of: Any) => {
   const text = `⟨${name}⟩`
   return { of, in: text, out: { of, [inspect.custom]: () => text }, toString: () => text, [inspect.custom]: () => text }
 }
-const filled = ({ where, make }: Template) => make(Object.fromEntries(Object.entries(where).map(([name, of]) => [name, hole(name, of)])))
+const filled = ({ where, make }: Template) => make(Object.fromEntries(Object.entries(where).map(([name, of]) => [name, hole(name, itself(of))])))
 
 const ast = (out: unknown) => `<pre class="ast">${escape(inspect(out, { depth: null, breakLength: 100 }))}</pre>`
 
 /** What goes in a hole: a link, if it has a name. */
-const what = (x: Any): string => {
+const what = (of: Any): string => {
+  const x = itself(of)
   const id = ids.get(x)
   if (id) return link(id)
   if (isChoice(x)) return x.of.map(what).join(' | ')
@@ -52,7 +57,7 @@ const what = (x: Any): string => {
 const template = (x: Template) => {
   const { in: src, out } = filled(x)
   const source = escape(String(src)).replace(/⟨(\w+)⟩/g, (text, name) => {
-    const id = ids.get(x.where[name])
+    const id = ids.get(itself(x.where[name]))
     return id ? link(id, text) : `<i>${text}</i>`
   })
   return `<pre>${source}</pre>\n${holesOf(x.where, (name) => `⟨${name}⟩`, what)}${ast(out)}`
@@ -85,14 +90,18 @@ const isNode = (x: unknown): x is Node => typeof x === 'object' && x !== null &&
 const isHole = (x: unknown): x is { of: Any } => isNode(x) && inspect.custom in x
 
 /** The kinds of node that can go in a hole, or null if it's for a name or the like. */
-const kinds = (of: Any): Set<unknown> | null => {
+const kinds = (x: Any, outside: Any[] = []): Set<unknown> | null => {
+  const of = itself(x)
+  if (outside.includes(of)) return null // it can have itself inside, which adds nothing
+  const inside = [...outside, of]
   if (isChoice(of)) {
-    const all = of.of.map(kinds).filter((it) => it !== null)
+    const all = of.of.map((it) => kinds(it, inside)).filter((it) => it !== null)
     return all.length ? new Set(all.flatMap((it) => [...it])) : null
   }
   if (!isTemplate(of)) return null
   const { out } = filled(of)
-  return isHole(out) ? kinds(out.of) : new Set([(out as Node).kind])
+  if (Array.isArray(out)) return null
+  return isHole(out) ? kinds(out.of, inside) : new Set([(out as Node).kind])
 }
 
 // one of a few words, like `nat`, only has those
@@ -105,6 +114,7 @@ const known = new Map<Any, { kinds: Set<unknown> | null; words: Set<unknown> | n
 const holds = ({ of }: { of: Any }, x: unknown) => {
   if (!known.has(of)) known.set(of, { kinds: kinds(of), words: kinds(of) ? null : words(of) })
   const { kinds: its, words: only } = known.get(of)!
+  if (of === syntax.word) return !syntax.RESERVED.includes(x as string)
   return its ? isNode(x) && its.has(x.kind) : (only?.has(x) ?? true)
 }
 
@@ -145,17 +155,17 @@ const sameKind = (shape: Node, node: Node) => shape.kind === node.kind && shape.
 /** The ids of the cases for the syntax in a spec, or in a piece of one, in order: for each node, the one that's most like it. */
 export const syntaxOf = (src: string, what?: Parameters<typeof parseAs>[0]): string[] => {
   const found = new Set<string>()
-  const visit = (x: unknown) => {
-    if (Array.isArray(x)) return x.forEach(visit)
+  const visit = (x: unknown, isAll = false) => {
+    if (Array.isArray(x)) return x.forEach((it) => visit(it))
     if (!isNode(x)) return
-    // a name or a literal is in everything
-    if (Object.values(x).some((field) => typeof field === 'object' && field !== null)) {
+    // a name or a literal is in everything, so it only counts when there's nothing else
+    if (isAll || Object.values(x).some((field) => typeof field === 'object' && field !== null)) {
       const same = shapes.filter(({ out }) => sameKind(out, x)).map(({ id, out }) => ({ id, score: likeness(out, x) }))
       const most = Math.max(...same.map(({ score }) => score))
       if (same.length) found.add(same.find(({ score }) => score === most)!.id)
     }
-    Object.values(x).forEach(visit)
+    Object.values(x).forEach((it) => visit(it))
   }
-  visit(what ? parseAs(what, src) : parse(src))
+  visit(what ? parseAs(what, src) : parse(src), true)
   return [...found]
 }

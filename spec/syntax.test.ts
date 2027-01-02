@@ -10,8 +10,10 @@ import * as binds from './syntax/binds.ts'
 import * as conditions from './syntax/conditions.ts'
 import * as invariant from './syntax/invariant.ts'
 import * as laws from './syntax/laws.ts'
-import * as patterns from './syntax/patterns.ts'
+import * as definitions from './syntax/pattern_definitions.ts'
+import * as elements from './syntax/element_patterns.ts'
 import { RESERVED, type Case, type Pair } from './syntax/syntax.ts'
+import * as valuePatterns from './syntax/value_patterns.ts'
 import * as values from './syntax/values.ts'
 
 type What = Parameters<typeof parseAs>[0]
@@ -46,28 +48,32 @@ describe('values', () => {
   fails('value', values.mistakes)
 })
 
+describe('value patterns', () => {
+  const { literal, builtin, brackets, call, callBuiltin, or, and } = valuePatterns
+  parses('valuePattern', { literal, builtin, brackets, call, callBuiltin, or, and })
+  for (const [name, pair] of Object.entries(valuePatterns.order)) test(`${name}: ${pair.in}`, () => same('valuePattern', pair))
+  fails('valuePattern', valuePatterns.mistakes)
+})
+
 describe('binds', () => {
-  const { builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits, andValues, andLimits, bracketed } = binds
-  parses('bind', { builtin, named, oneValue, orValues, orBuiltin, limits, limitsNone, limitNegative, limitComputed, limitPattern, limitOr, orLimits, andValues, andLimits, bracketed })
-  for (const [name, pair] of Object.entries(binds.order)) test(`${name}: ${pair.in}`, () => same('bind', pair))
+  parses('bind', { bind: binds.bind })
   fails('bind', binds.mistakes)
 })
 
 describe('literals', () => {
-  const { anyTag, tagged, closed, attrPresent, attrString, attrValue, attrPattern, attrCall, attrJoined, attrSeveral } = patterns
-  const { textChild, stringChild, idChild, literalChild, literalInBraces, severalChildren, layout, textLayout } = patterns
-  parses('pattern', { anyTag, tagged, closed, attrPresent, attrString, attrValue, attrPattern, attrCall, attrJoined, attrSeveral })
-  parses('pattern', { textChild, stringChild, idChild, literalChild, literalInBraces, severalChildren, layout, textLayout })
-  fails('pattern', patterns.literalMistakes)
+  const { anyTag, tagged, closed, attrPresent, attrString, attrPattern, attrSeveral } = elements
+  const { textChild, literalChild, childInBraces, severalChildren, layout, textLayout } = elements
+  parses('pattern', { anyTag, tagged, closed, attrPresent, attrString, attrPattern, attrSeveral })
+  parses('pattern', { textChild, literalChild, childInBraces, severalChildren, layout, textLayout })
+  fails('pattern', elements.literalMistakes)
 })
 
 describe('calls, &, | and for', () => {
-  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr, and, or, andParens, orParens, joinedChild } = patterns
-  const { forAll, forName, forParens, forInside } = patterns
-  parses('pattern', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr, and, or, andParens, orParens, joinedChild })
-  parses('pattern', { forAll, forName, forParens, forInside })
-  for (const [name, pair] of Object.entries(patterns.order)) test(`${name}: ${pair.in}`, () => same('pattern', pair))
-  fails('pattern', patterns.joinMistakes)
+  const { and, or, parens, forAll, forName, forParens, forChild } = elements
+  parses('pattern', { call: valuePatterns.call, and, or, parens })
+  parses('pattern', { forAll, forName, forParens, forChild })
+  for (const [name, pair] of Object.entries(elements.order)) test(`${name}: ${pair.in}`, () => same('pattern', pair))
+  fails('pattern', elements.joinMistakes)
 })
 
 describe('conditions', () => {
@@ -78,19 +84,15 @@ describe('conditions', () => {
 })
 
 describe('pattern definitions', () => {
-  const { definition, definitionConstant, definitionEmpty, definitionSeveral } = patterns
-  const { definitionValue, definitionValues, definitionBuiltin, definitionLimits, definitionNames } = patterns
-  parses('definition', { definition, definitionConstant, definitionEmpty, definitionSeveral })
-  parses('definition', { definitionValue, definitionValues, definitionBuiltin, definitionLimits, definitionNames })
-  fails('definition', patterns.mistakes)
-  const { patternWhere, patternWhereSeveral, patternWhereValue, patternValueFirst, patternWhereTwice } = conditions
-  parses('definition', { patternWhere, patternWhereSeveral, patternWhereValue, patternValueFirst, patternWhereTwice })
-  fails('definition', conditions.patternWhereMistakes)
+  const { definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral, patternWhereTwice } = definitions
+  parses('definition', { definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral, patternWhereTwice })
+  fails('definition', definitions.mistakes)
+  fails('definition', definitions.whereMistakes)
 })
 
 describe('statements that only check', () => {
-  const { assert, assertAnd, forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty, nested } = invariant
-  parses('statement', { assert, assertAnd, forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchPatterns, matchEmpty, nested })
+  const { assert, assertAnd, forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchEmpty, nested } = invariant
+  parses('statement', { assert, assertAnd, forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchEmpty, nested })
   fails('statement', invariant.statementMistakes)
 })
 
@@ -101,9 +103,8 @@ describe('invariants', () => {
 
 describe('actions, snapshots and behaviour calls', () => {
   const { click, rightClick, hover, drag, typeText, keypress, snapshot, steps } = behaviour
-  const { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr } = patterns
   parses('statement', { click, rightClick, hover, drag, typeText, keypress, snapshot, steps })
-  parses('statement', { callEmpty, callLabel, callNoLabel, callSeveral, callOr, callBuiltin, callLimits, callOrLimits, callAnd, callAndOr })
+  parses('statement', { call: valuePatterns.call })
   fails('statement', behaviour.statementMistakes)
 })
 

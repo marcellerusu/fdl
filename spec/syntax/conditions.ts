@@ -1,7 +1,7 @@
 import fc from 'fast-check'
-import { bind } from './binds.ts'
-import { allValues, call, html, pattern } from './patterns.ts'
+import { html, pattern } from './element_patterns.ts'
 import { oneOf, p, syntax, word } from './syntax.ts'
+import { call, valuePattern } from './value_patterns.ts'
 import { id, value } from './values.ts'
 
 // ---- values -----------------------------------------------------------------
@@ -93,12 +93,12 @@ export const someWhere = syntax({ result: oneOf(html, call), read: call, all: pa
 }))
 
 // through values, which take a name
-export const someValues = syntax({ n: word, all: allValues, a: one, b: one }, ({ n, all, a, b }) => ({
+export const someValues = syntax({ n: word, all: valuePattern, a: one, b: one }, ({ n, all, a, b }) => ({
   in: p`some(for ${n} in all(${all}) where ${a} and ${b})`,
   out: { kind: 'some', pattern: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [a.out, b.out], body: null } },
 }))
 
-export const lenValues = syntax({ n: word, all: allValues, r: id }, ({ n, all, r }) => ({
+export const lenValues = syntax({ n: word, all: valuePattern, r: id }, ({ n, all, r }) => ({
   in: p`len(for ${n} in all(${all})) == ${r}`,
   out: {
     kind: 'compare',
@@ -110,72 +110,7 @@ export const lenValues = syntax({ n: word, all: allValues, r: id }, ({ n, all, r
 
 export const condition = oneOf(one, someFor, noneFor, lenFor, someWhere, someValues, lenValues)
 
-// ---- a pattern's ------------------------------------------------------------
-
-// only about its binds: a pattern is about one element, so nothing here asks about the page
-const aboutBinds = oneOf(equal, different, matches, matchesBuiltin)
-
-export const patternWhere = syntax({ name: word, bind, cond: aboutBinds, body: pattern }, ({ name, bind, cond, body }) => ({
-  in: p`pattern ${name}(${bind}) where ${cond} is ${body}`,
-  out: { kind: 'pattern_definition', id: name, binds: [bind.out], where: [cond.out], body: body.out },
-}))
-
-export const patternWhereSeveral = syntax({ name: word, a: bind, b: bind, c: aboutBinds, d: aboutBinds, body: pattern }, ({ name, a, b, c, d, body }) => ({
-  in: p`pattern ${name}(${a}, ${b})
-      where ${c} and ${d}
-      is ${body}`,
-  out: { kind: 'pattern_definition', id: name, binds: [a.out, b.out], where: [c.out, d.out], body: body.out },
-}))
-
-// `value` is listed to be mentioned, and has no pattern of its own: that's what goes after `is`
-export const patternWhereValue = syntax({ name: word, bind, r: value, max: value }, ({ name, bind, r, max }) => ({
-  in: p`pattern ${name}(${bind}, value) where value == ${r} is nat(max: ${max})`,
-  out: {
-    kind: 'pattern_definition',
-    id: name,
-    binds: [bind.out, { id: 'value', pattern: null }],
-    where: [{ kind: 'compare', op: '==', l: { kind: 'id', id: 'value' }, r: r.out }],
-    body: { kind: 'call', name: 'nat', args: [{ label: 'max', value: max.out }] },
-  },
-}))
-
-export const patternValueFirst = syntax({ name: word, bind }, ({ name, bind }) => ({
-  in: p`pattern ${name}(value, ${bind},) is text`,
-  out: { kind: 'pattern_definition', id: name, binds: [{ id: 'value', pattern: null }, bind.out], where: [], body: { kind: 'id', id: 'text' } },
-}))
-
-// a comprehension has a `where` of its own
-export const patternWhereTwice = syntax({ name: word, mine: aboutBinds, result: html, read: call, list: word, its: one }, ({ name, mine, result, read, list, its }) => ({
-  in: p`pattern ${name} where ${mine} is ${result} for ${read} in ${list} where ${its}`,
-  out: {
-    kind: 'pattern_definition',
-    id: name,
-    binds: [],
-    where: [mine.out],
-    body: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'id', id: list }, where: [its.out] },
-  },
-}))
-
 // ---- mistakes ---------------------------------------------------------------
-
-const ONE_ELEMENT = "a pattern is about one element, so its `where` can't ask about the page"
-
-export const patternWhereMistakes = {
-  'pattern p(x: nat) where is <b />': '1:25: expected a comparison (a == b, a != b) or a pattern about a value (nat(value: a)), found "is"',
-  'pattern p(x: nat) where x is <b />': '1:25: expected a comparison (a == b, a != b) or a pattern about a value (nat(value: a)), found "x"',
-  'pattern p(x: nat) where x == 1 and is <b />': '1:36: expected a comparison (a == b, a != b) or a pattern about a value (nat(value: a)), found "is"',
-  'pattern p(x: nat) where x == 1 <b />': '1:32: expected "is", found "<"',
-  'pattern p(x: nat) where some(<b />) is <b />': `1:25: ${ONE_ELEMENT}`,
-  'pattern p(x: nat) where x == 1 and none(<b />) is <b />': `1:36: ${ONE_ELEMENT}`,
-  'pattern p(x: nat) where len(<b />) == x is <b />': `1:25: ${ONE_ELEMENT}`,
-  'pattern p(value: nat) is nat': "1:16: `value` is what the pattern matches: what it fits goes after `is`",
-  'pattern p(x) is nat': '1:12: expected ":", found ")"',
-  'behaviour b(value) {}': '1:18: expected ":", found ")"',
-  'invariant i(value) {}': '1:18: expected ":", found ")"',
-  'pattern p(x: nat) is <b /> where x == 1': "1:28: a pattern's `where` goes before its `is`",
-  'pattern p(x: nat) is nat where x == 1': "1:26: a pattern's `where` goes before its `is`",
-}
-
 
 const EXPECTED = 'expected some(...), none(...), len(...) == ..., a comparison (a == b, a != b) or a pattern about a value (nat(value: a))'
 
