@@ -227,14 +227,8 @@ export class Definitions {
 
 // ---- what a `where` says ------------------------------------------------------------
 
-// each pair of values that `c` compares: a tuple is several
-function pairsIn(c: Cond & { kind: 'compare' }): [Expr, Expr][] {
-  const [l, r] = [c.l, c.r] as Expr[] // (never a `len`: that's about the page)
-  if (l.kind !== 'tuple' && r.kind !== 'tuple') return [[l, r]]
-  if (l.kind !== 'tuple' || r.kind !== 'tuple') throw new Error(`can't compare a tuple with a single value`)
-  if (l.items.length !== r.items.length) throw new Error(`can't compare tuples of different lengths: ${l.items.length} and ${r.items.length}`)
-  return l.items.map((item, i) => [item, r.items[i]])
-}
+// the two values that `c` compares (never a `len`: that's about the page)
+const sidesOf = (c: Cond & { kind: 'compare' }) => [c.l, c.r] as [Expr, Expr]
 const textIn = (e: Expr, around: Around) => String(around.value(e))
 const textPattern = (text: string) => only(text, numberIn(text) === undefined && text !== 'true' && text !== 'false' ? JSON.stringify(text) : text)
 
@@ -252,12 +246,11 @@ function checkCondition(c: Cond, around: Around, possible: (e: Expr) => ValuePat
     return
   }
   if (c.kind !== 'compare') return
-  for (const [l, r] of pairsIn(c)) {
-    for (const e of [l, r]) around.value(e)
-    // (two that differ may always do, but not when they're of another kind)
-    const of = (e: Expr) => (c.op === '==' || e.kind !== 'id' ? possible(e) : isNats(possible(e)) ? nat : text)
-    if ((l.kind === 'id' || r.kind === 'id') && !overlap(of(l), of(r))) throw new Error(`these are never the same: ${said(l)}${comma(l)} and ${said(r)}`)
-  }
+  const [l, r] = sidesOf(c)
+  for (const e of [l, r]) around.value(e)
+  // (two that differ may always do, but not when they're of another kind)
+  const of = (e: Expr) => (c.op === '==' || e.kind !== 'id' ? possible(e) : isNats(possible(e)) ? nat : text)
+  if ((l.kind === 'id' || r.kind === 'id') && !overlap(of(l), of(r))) throw new Error(`these are never the same: ${said(l)}${comma(l)} and ${said(r)}`)
 }
 function unlessEndless<T>(make: () => T): T | undefined {
   try {
@@ -279,9 +272,9 @@ function conditionRule(c: Cond, around: Around, named: (text: string) => Variabl
   }
   if (c.kind === 'call') return about(valueIn(c)!, ruleOf(withoutValue(c), around))
   if (c.kind !== 'compare') throw new Error("the parser keeps what's about the page out of a pattern's `where`")
-  const pairs = pairsIn(c)
-  if (c.op === '!=') return { kind: 'or', rules: pairs.map(([l, r]) => ({ kind: 'differ', l: side(l), r: side(r) })) }
-  return { kind: 'and', rules: pairs.map(([l, r]) => (isIt(r) ? equalTo(side(l)) : about(l, equalTo(side(r))))) }
+  const [l, r] = sidesOf(c)
+  if (c.op === '!=') return { kind: 'differ', l: side(l), r: side(r) }
+  return isIt(r) ? equalTo(side(l)) : about(l, equalTo(side(r)))
 }
 
 const literal = (e: Expr): unknown => (e.kind === 'num' ? e.v : e.kind === 'str' ? (numberIn(e.v) ?? e.v) : e.kind === 'bool' ? String(e.v) : e.kind === 'neg' ? -(literal(e.e) as number) : e.kind === 'binary' ? calculated(e.op, literal(e.l) as number, literal(e.r) as number) : undefined)

@@ -119,7 +119,7 @@ const CONDS: [src: string, passes: (value: number, a: number) => boolean][] = [
   ['nat(max: a, value)', (v, a) => v <= a],
   ['nat(min: a, value: 10 - value)', (v, a) => 10 - v >= a],
   ['a != 4', (_, a) => a !== 4],
-  ['(value, a) != (3, 2)', (v, a) => v !== 3 || a !== 2],
+  ['value != 3', (v) => v !== 3],
 ]
 type Conds = typeof CONDS
 const whereOf = (conds: Conds) => conds.map(([src]) => src).join(' and ')

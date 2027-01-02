@@ -66,17 +66,7 @@ export const negative = syntax({ e: one }, ({ e }) => ({
   out: { kind: 'neg', e: e.out },
 }))
 
-export const pair = syntax({ a: one, b: one }, ({ a, b }) => ({
-  in: p`(${a}, ${b})`,
-  out: { kind: 'tuple', items: [a.out, b.out] },
-}))
-
-export const triple = syntax({ a: one, b: one, c: one }, ({ a, b, c }) => ({
-  in: p`(${a}, ${b}, ${c},)`,
-  out: { kind: 'tuple', items: [a.out, b.out, c.out] },
-}))
-
-const several = oneOf(plus, minus, times, negative, pair, triple)
+const several = oneOf(plus, minus, times, negative)
 
 // ---- parentheses: they only show in what's inside what ------------------------
 
@@ -124,6 +114,6 @@ export const mistakes = {
   '"open \\q"': String.raw`1:7: unknown escape \q: the escapes are \n, \t, \" and \\`,
   '(a': '1:3: expected ")", found end of file',
   '()': '1:2: expected a value, found ")"',
-  '(a,)': '1:1: a tuple has at least two values: (a, b)',
+  '(a, b)': '1:3: expected ")", found ","',
   'a // b': '1:3: there are no comments: whatever matters has to be specified',
 }

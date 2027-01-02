@@ -637,8 +637,6 @@ class Compiler {
         return { pattern: this.union(e.parts.map((p) => this.found(p, vars))) }
       case 'comp':
         return { pattern: this.comprehension(e, vars) }
-      case 'tuple':
-        throw new FdlError(`a tuple can only be compared: (a, b) == (c, d)`, e.line)
     }
   }
 
@@ -847,13 +845,10 @@ class Compiler {
     const fact = (v: string | Calc, rule: Rule): Fact => (typeof v === 'string' || (typeof v === 'object' && 'var' in v) ? { value: v, rule } : { value: '', rule: { kind: 'where', value: v, rule } })
     if (c.kind === 'call') return [fact(side(valueIn(c)!), this.rule(withoutValue(c), line, vars))]
     if (c.kind !== 'compare' || c.l.kind === 'len' || c.r.kind === 'len') throw new Error("the parser keeps what's about the page out of a pattern's `where`")
-    const [ls, rs] = [c.l, c.r].map((e) => (e.kind === 'tuple' ? e.items : [e as Expr]))
-    const pairs = ls.map((l, i) => {
-      const [lv, rv] = isCalculated(l) || isCalculated(rs[i]) ? [] : [this.expr(l, vars), this.expr(rs[i], vars)]
-      return [side(l, lv), side(rs[i], rv)]
-    })
-    if (c.op === '!=') return [{ value: '', rule: { kind: 'or', rules: pairs.map(([l, r]) => ({ kind: 'differ', l, r })) } }]
-    return pairs.map(([l, r]) => (typeof l === 'object' && 'op' in l ? fact(r, equalTo(l)) : fact(l, equalTo(r))))
+    const [lv, rv] = isCalculated(c.l) || isCalculated(c.r) ? [] : [this.expr(c.l, vars), this.expr(c.r, vars)]
+    const [l, r] = [side(c.l, lv), side(c.r, rv)]
+    if (c.op === '!=') return [{ value: '', rule: { kind: 'differ', l, r } }]
+    return [typeof l === 'object' && 'op' in l ? fact(r, equalTo(l)) : fact(l, equalTo(r))]
   }
 
   // what `e`, a pattern about values, asks of a value, when its limits aren't all known
@@ -1320,12 +1315,6 @@ class Compiler {
 
   // values are known by the time a condition is built, so comparing them doesn't need the page
   equal(le: Expr, re: Expr, vars: Scope, line: number, op: '==' | '!='): boolean {
-    // (a, b) == (c, d): every position is equal. Each one is compared, so its types are checked
-    if (le.kind === 'tuple' || re.kind === 'tuple') {
-      if (le.kind !== 'tuple' || re.kind !== 'tuple') throw new FdlError(`can't compare a tuple with a single value`, line)
-      if (le.items.length !== re.items.length) throw new FdlError(`can't compare tuples of different lengths: ${le.items.length} and ${re.items.length}`, line)
-      return le.items.map((l, i) => this.equal(l, re.items[i], vars, line, op)).every(Boolean)
-    }
     const [l, r] = [this.expr(le, vars), this.expr(re, vars)]
     for (const v of [l, r])
       if (typeof v === 'object' && !(v instanceof StandIn)) throw new FdlError(`only values can be compared, got ${this.describe(v)}`, line)

@@ -144,33 +144,6 @@ export const compareAfter = runs({ n: fc.nat() }, ({ n }) => ({
   out: 'passes',
 }))
 
-// equal when they are in every place, and different when they aren't in any one
-export const tuples = runs({ n: fc.nat() }, ({ n }) => ({
-  spec: `
-    behaviour b(x: nat, y: nat)
-      where some(<i data-x={x} data-y={y} />)
-    {
-      assert (x, y) == (${n}, ${n + 1})
-      assert (x, y) != (${n}, ${n})
-      assert (x, y) != (y, x)
-    }
-  `,
-  page: `<i data-x="${n}" data-y="${n + 1}"></i>`,
-  out: 'passes',
-}))
-
-export const tuplesFail = runs({ n: fc.nat() }, ({ n }) => ({
-  spec: `
-    behaviour b(x: nat, y: nat)
-      where some(<i data-x={x} data-y={y} />)
-    {
-      assert (x, y) == (${n}, ${n})
-    }
-  `,
-  page: `<i data-x="${n}" data-y="${n + 1}"></i>`,
-  out: { message: 'assert failed', at: `assert (x, y) == (${n}, ${n})`, in: [`b(x: ${n}, y: ${n + 1})`] },
-}))
-
 // a text can be calculated with if it's a number
 export const calculate = runs({ n: fc.nat() }, ({ n }) => ({
   spec: `

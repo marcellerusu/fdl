@@ -220,7 +220,7 @@ export const whereMistakes = mistake(
   }),
 )
 
-export const fineWhere = fine({ cond: fc.constantFrom('x == y', 'x != 3', '(x, y) != (1, 2)', 'x == y + 1 and t != "a"', 'nat(value: t)', 'nat(max: 3, value: x + y)') }, ({ cond }) => `
+export const fineWhere = fine({ cond: fc.constantFrom('x == y', 'x != 3', 'x == y + 1 and t != "a"', 'nat(value: t)', 'nat(max: 3, value: x + y)') }, ({ cond }) => `
     pattern p(x: nat, y: nat, t: text)
       where ${cond}
       is <i data-x={x} data-y={y} data-t={t} />

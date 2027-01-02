@@ -114,7 +114,8 @@ export const fineRead = fine({}, () => `
     ${P}
     behaviour b(n: nat, s: State)
       where some(p(n, state: s))
-        and (n, s) != (3, "open")
+        and n != 3
+        and s != "open"
     {
       click p(n, state: s)
     }
@@ -295,7 +296,6 @@ export const neverSame = mistake(
       ['many == "100+"', '`many`, which is nat | "99+",', '"100+"'],
       ['state == "opne"', '`state`, which is State,', '"opne"'],
       ['n + 1 == on', 'a number', '`on`, which is bool'],
-      ['(t, n) == (n, "a")', '`n`, which is nat,', '"a"'],
     ),
   },
   ({ of: [cond, l, r] }) => ({
@@ -306,7 +306,7 @@ export const neverSame = mistake(
 )
 
 // they can be, or they're written out, or it's always true, which may be what's meant
-export const fineCompare = fine({ cond: fc.constantFrom('n == "1"', 't == 1', 't == n', 't == on', 'few == n', 'many == "99+"', 'n - 1 == 0 - 1', '1 == 2', 'few != 3', 'many != "100+"', '(n, t) == (t, n)', 'len(flag) == n', 'len(flag) == (n + 1)', 'digit + 1 == n', '(digit, state) == (9, "open")') }, ({ cond }) => ASK(cond))
+export const fineCompare = fine({ cond: fc.constantFrom('n == "1"', 't == 1', 't == n', 't == on', 'few == n', 'many == "99+"', 'n - 1 == 0 - 1', '1 == 2', 'few != 3', 'many != "100+"', 'len(flag) == n', 'len(flag) == (n + 1)', 'digit + 1 == n') }, ({ cond }) => ASK(cond))
 
 export const compareMistakes = mistake(
   {
@@ -314,10 +314,6 @@ export const compareMistakes = mistake(
       ['n == Digit', 'only values can be compared, got a pattern'],
       ['n == AtMost(n: 3)', 'only values can be compared, got a pattern'],
       ['flag == flag', 'only values can be compared, got a pattern'],
-      ['(n, t) == n', "can't compare a tuple with a single value"],
-      ['(n, t) == Digit', "can't compare a tuple with a single value"],
-      ['(n, t) == (n, t, 1)', "can't compare tuples of different lengths: 2 and 3"],
-      ['none(key(digit: (n, t)))', 'a tuple can only be compared: (a, b) == (c, d)'],
       ['len(flag) == true', 'len(...) can only be compared to a number or another len(...), got true'],
     ),
   },

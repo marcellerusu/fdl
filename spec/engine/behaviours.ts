@@ -475,16 +475,6 @@ export const inputListed = runs({}, () => ({
   out: { message: 'assert failed', at: 'assert key == "up"', in: ['b(key: "down")'] },
 }))
 
-export const inputListedTogether = runs({}, () => ({
-  spec: `
-    behaviour b(n: 1 | 2, on: bool) {
-      assert (n, on) != (2, false)
-    }
-  `,
-  page: '',
-  out: { message: 'assert failed', at: 'assert (n, on) != (2, false)', in: ['b(n: 2, on: false)'] },
-}))
-
 // the same when the values have names, and a number is still said as one
 export const inputNamed = runs({}, () => ({
   spec: `

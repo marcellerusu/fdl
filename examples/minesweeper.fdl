@@ -50,7 +50,7 @@ behaviour open(x: nat, y: nat)
     assert some(cell(x: x1, y: y1, state: "open"))
   }
   for cell(x: x1, y: y1, state) in before
-    where none(for cell(x: x2, y: y2) in region where (x2, y2) == (x1, y1))
+    where none(for cell(x: x2, y: y2) in region where x2 == x1 and y2 == y1)
   {
     assert some(cell(x: x1, y: y1, state))
   }
@@ -95,7 +95,7 @@ behaviour chord(x: nat, y: nat, input: Input)
     assert some(cell(x: x1, y: y1, state: "open"))
   }
   for cell(x: x1, y: y1, state) in before
-    where none(for cell(x: x2, y: y2) in region where (x2, y2) == (x1, y1))
+    where none(for cell(x: x2, y: y2) in region where x2 == x1 and y2 == y1)
   {
     assert some(cell(x: x1, y: y1, state))
   }

@@ -39,9 +39,9 @@ const fails = (what: What, mistakes: Record<string, string>) => {
 
 describe('values', () => {
   const { id, whole, decimal, string, escapes, yes, no } = values
-  const { plus, minus, times, negative, pair, triple, parens, parensInside } = values
+  const { plus, minus, times, negative, parens, parensInside } = values
   parses('value', { id, whole, decimal, string, escapes, yes, no })
-  parses('value', { plus, minus, times, negative, pair, triple, parens, parensInside })
+  parses('value', { plus, minus, times, negative, parens, parensInside })
   for (const [name, pair] of Object.entries(values.order)) test(`${name}: ${pair.in}`, () => same('value', pair))
   fails('value', values.mistakes)
 })
@@ -83,8 +83,8 @@ describe('pattern definitions', () => {
   parses('definition', { definition, definitionConstant, definitionEmpty, definitionSeveral })
   parses('definition', { definitionValue, definitionValues, definitionBuiltin, definitionLimits, definitionNames })
   fails('definition', patterns.mistakes)
-  const { patternWhere, patternWhereSeveral, patternWhereTuple, patternWhereValue, patternValueFirst, patternWhereTwice } = conditions
-  parses('definition', { patternWhere, patternWhereSeveral, patternWhereTuple, patternWhereValue, patternValueFirst, patternWhereTwice })
+  const { patternWhere, patternWhereSeveral, patternWhereValue, patternValueFirst, patternWhereTwice } = conditions
+  parses('definition', { patternWhere, patternWhereSeveral, patternWhereValue, patternValueFirst, patternWhereTwice })
   fails('definition', conditions.patternWhereMistakes)
 })
 
@@ -126,7 +126,6 @@ const KINDS: Record<Kind, 'has a case' | 'no case'> = {
   bool: 'has a case',
   binary: 'has a case',
   neg: 'has a case',
-  tuple: 'has a case',
   // patterns
   html_pattern: 'has a case',
   text_node: 'has a case',

@@ -127,17 +127,6 @@ export const patternWhereSeveral = syntax({ name: word, a: bind, b: bind, c: abo
   out: { kind: 'pattern_definition', id: name, binds: [a.out, b.out], where: [c.out, d.out], body: body.out },
 }))
 
-export const patternWhereTuple = syntax({ name: word, a: value, b: value, c: value, d: value, body: pattern }, ({ name, a, b, c, d, body }) => ({
-  in: p`pattern ${name} where (${a}, ${b}) != (${c}, ${d}) is ${body}`,
-  out: {
-    kind: 'pattern_definition',
-    id: name,
-    binds: [],
-    where: [{ kind: 'compare', op: '!=', l: { kind: 'tuple', items: [a.out, b.out] }, r: { kind: 'tuple', items: [c.out, d.out] } }],
-    body: body.out,
-  },
-}))
-
 // `value` is listed to be mentioned, and has no pattern of its own: that's what goes after `is`
 export const patternWhereValue = syntax({ name: word, bind, r: value, max: value }, ({ name, bind, r, max }) => ({
   in: p`pattern ${name}(${bind}, value) where value == ${r} is nat(max: ${max})`,

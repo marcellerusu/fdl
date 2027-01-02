@@ -35,8 +35,8 @@ describe('elements', () => {
 describe('conditions', () => {
   const { some, someFails, none, noneFails, len, lenFails, andFails } = conditions
   cases({ some, someFails, none, noneFails, len, lenFails, andFails })
-  const { compare, compareFails, compareTexts, compareAfter, tuples, tuplesFail, calculate, calculateFails, fits, fitsComputed } = conditions
-  cases({ compare, compareFails, compareTexts, compareAfter, tuples, tuplesFail, calculate, calculateFails, fits, fitsComputed })
+  const { compare, compareFails, compareTexts, compareAfter, calculate, calculateFails, fits, fitsComputed } = conditions
+  cases({ compare, compareFails, compareTexts, compareAfter, calculate, calculateFails, fits, fitsComputed })
   const { someFor, noneFor, lenFor, forDoesNotFit, lenValues } = conditions
   cases({ someFor, noneFor, lenFor, forDoesNotFit, lenValues })
 })
@@ -46,8 +46,8 @@ describe('behaviours', () => {
   cases({ click, actNothing, actSeveral, dragToSeveral, actHidden, clickDisabled, hoverDisabled, typeNotInField, dragNotDraggable, dragHidden, dragToHidden, dragPrevented })
   const { rightClick, hover, typeReplaces, typeTells, keypress, spaceDoesNotClick, enterSubmits, drag, dragNotTaken, mouseMoves, clickAlone, dragEvents, dragEventsNotTaken, dragCarries, assertFails, assertTooEarly } = behaviours
   cases({ rightClick, hover, typeReplaces, typeTells, keypress, spaceDoesNotClick, enterSubmits, drag, dragNotTaken, mouseMoves, clickAlone, dragEvents, dragEventsNotTaken, dragCarries, assertFails, assertTooEarly })
-  const { fromPage, fromPageFiltered, whereNever, input, inputListed, inputListedTogether, inputNamed, inputFew, callPicks, callNever, callFails } = behaviours
-  cases({ fromPage, fromPageFiltered, whereNever, input, inputListed, inputListedTogether, inputNamed, inputFew, callPicks, callNever, callFails })
+  const { fromPage, fromPageFiltered, whereNever, input, inputListed, inputNamed, inputFew, callPicks, callNever, callFails } = behaviours
+  cases({ fromPage, fromPageFiltered, whereNever, input, inputListed, inputNamed, inputFew, callPicks, callNever, callFails })
   const { forEach, forWhere, forFails, forDoesNotFit, forValues, snapshot, snapshotThenNow, snapshotDoesNotFit } = behaviours
   cases({ forEach, forWhere, forFails, forDoesNotFit, forValues, snapshot, snapshotThenNow, snapshotDoesNotFit })
   const { matchFirst, matchElse, matchNothing, within, withinSeveral, withinGone, withinCall, freshApp } = behaviours

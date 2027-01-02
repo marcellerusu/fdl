@@ -18,7 +18,6 @@ export type Expr = Pos &
     | { kind: 'and'; parts: Expr[] } // p & q
     | { kind: 'or'; parts: Expr[] } // p | q, or as a pattern's argument a | b: the pattern with each value in turn
     | { kind: 'comp'; result: Expr; read: Expr; in: Source; where: Cond[] } // result for read in all(p) where cond
-    | { kind: 'tuple'; items: Expr[] } // (a, b): only compared
   )
 
 export type Arg = Pos & { label: string | null; value: Expr } // cell(x: 1), or cell(x) with null
@@ -486,7 +485,7 @@ function parser(src: string) {
     return (is('(') && bracketed()) || sum()
   }
 
-  // `(1 | 2)`: a pattern in brackets. Nothing, if what's in them is an expression or a tuple, `(x + 1) * 2`: that's `sum`'s
+  // `(1 | 2)`: a pattern in brackets. Nothing, if what's in them is an expression, `(x + 1) * 2`: that's `sum`'s
   function bracketed(): Expr | undefined {
     const start = i++
     try {
@@ -559,10 +558,8 @@ function parser(src: string) {
     if (is('<')) return comprehension(html(), t)
     if (maybe('(')) {
       const e = expr()
-      if (!maybe(',')) return eat(')'), isPatternLike(e) ? comprehension(e, t) : e
-      const items = [e, ...list(')', expr)]
-      if (items.length < 2) err(`a tuple has at least two values: (a, b)`, t)
-      return { kind: 'tuple', items, line }
+      eat(')')
+      return isPatternLike(e) ? comprehension(e, t) : e
     }
     if (t.t === 'ident') {
       i++
