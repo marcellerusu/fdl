@@ -1,6 +1,8 @@
 import fc from 'fast-check'
 import { html, pattern } from './element_patterns.ts'
-import { oneOf, p, syntax, word } from './syntax.ts'
+import * as loops from './loops.ts'
+import { all, comprehension, forAlone } from './loops.ts'
+import { later, oneOf, p, syntax, word, type Case } from './syntax.ts'
 import { call, valuePattern } from './value_patterns.ts'
 import { id, value } from './values.ts'
 
@@ -14,28 +16,6 @@ export const equal = syntax({ l: value, r: value }, ({ l, r }) => ({
 export const different = syntax({ l: value, r: value }, ({ l, r }) => ({
   in: p`${l} != ${r}`,
   out: { kind: 'compare', op: '!=', l: l.out, r: r.out },
-}))
-
-// ---- the page ---------------------------------------------------------------
-
-export const some = syntax({ pattern }, ({ pattern }) => ({
-  in: p`some(${pattern})`,
-  out: { kind: 'some', pattern: pattern.out },
-}))
-
-export const none = syntax({ pattern }, ({ pattern }) => ({
-  in: p`none(${pattern})`,
-  out: { kind: 'none', pattern: pattern.out },
-}))
-
-export const len = syntax({ pattern, n: value }, ({ pattern, n }) => ({
-  in: p`len(${pattern}) == ${n}`,
-  out: { kind: 'compare', op: '==', l: { kind: 'len', pattern: pattern.out }, r: n.out },
-}))
-
-export const lens = syntax({ l: pattern, r: pattern }, ({ l, r }) => ({
-  in: p`len(${l}) == len(${r})`,
-  out: { kind: 'compare', op: '==', l: { kind: 'len', pattern: l.out }, r: { kind: 'len', pattern: r.out } },
 }))
 
 // ---- a pattern about values ---------------------------------------------------
@@ -58,57 +38,49 @@ export const matchesBuiltin = syntax({ name: fc.constantFrom('nat', 'bool', 'tex
   out: { kind: 'call', name, args: [{ label: 'value', value: value.out }] },
 }))
 
-const one = oneOf(equal, different, some, none, len, lens, matches, matchesBuiltin)
-
 // ---- for --------------------------------------------------------------------
 
-// no pattern before it: the elements themselves. It has no block, which a `for` statement does
-export const someFor = syntax({ read: call, all: pattern }, ({ read, all }) => ({
-  in: p`some(for ${read} in all(${all}))`,
-  out: { kind: 'some', pattern: { kind: 'for', read: read.out, in: { kind: 'all', pattern: all.out }, where: [], body: null } },
+const inner = later(() => condition, equal)
+const where = loops.where.where({ a: inner, b: inner, c: inner })
+
+// elements are read with a pattern, and values take a name
+export const throughElements = { read: call, from: oneOf(all.where({ pattern }), id), where }
+export const throughValues = { read: id, from: all.where({ pattern: valuePattern }), where }
+
+export const comprehensionWhere = comprehension.where({ result: oneOf(html, call), ...throughElements })
+
+export const forElements = forAlone.where(throughElements)
+
+export const forValues = forAlone.where(throughValues)
+
+// what there's some, none or a number of
+export const found = oneOf(pattern, comprehensionWhere, forElements, forValues)
+
+// ---- the page ---------------------------------------------------------------
+
+export const some = syntax({ pattern: found }, ({ pattern }) => ({
+  in: p`some(${pattern})`,
+  out: { kind: 'some', pattern: pattern.out },
 }))
 
-export const noneFor = syntax({ read: call, name: word, where: one }, ({ read, name, where }) => ({
-  in: p`none(for ${read} in ${name} where ${where})`,
-  out: { kind: 'none', pattern: { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [where.out], body: null } },
+export const none = syntax({ pattern: found }, ({ pattern }) => ({
+  in: p`none(${pattern})`,
+  out: { kind: 'none', pattern: pattern.out },
 }))
 
-export const lenFor = syntax({ read: call, name: word, a: one, b: one, c: one, n: id }, ({ read, name, a, b, c, n }) => ({
-  in: p`len(for ${read} in ${name} where ${a} and ${b} and ${c}) == ${n}`,
-  out: {
-    kind: 'compare',
-    op: '==',
-    l: { kind: 'len', pattern: { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [a.out, b.out, c.out], body: null } },
-    r: n.out,
-  },
+export const len = syntax({ pattern: found, n: value }, ({ pattern, n }) => ({
+  in: p`len(${pattern}) == ${n}`,
+  out: { kind: 'compare', op: '==', l: { kind: 'len', pattern: pattern.out }, r: n.out },
 }))
 
-// a comprehension with a where
-export const someWhere = syntax({ result: oneOf(html, call), read: call, all: pattern, a: one, b: one }, ({ result, read, all, a, b }) => ({
-  in: p`some(${result} for ${read} in all(${all}) where ${a} and ${b})`,
-  out: {
-    kind: 'some',
-    pattern: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'all', pattern: all.out }, where: [a.out, b.out] },
-  },
+export const lens = syntax({ l: found, r: found }, ({ l, r }) => ({
+  in: p`len(${l}) == len(${r})`,
+  out: { kind: 'compare', op: '==', l: { kind: 'len', pattern: l.out }, r: { kind: 'len', pattern: r.out } },
 }))
 
-// through values, which take a name
-export const someValues = syntax({ n: word, all: valuePattern, a: one, b: one }, ({ n, all, a, b }) => ({
-  in: p`some(for ${n} in all(${all}) where ${a} and ${b})`,
-  out: { kind: 'some', pattern: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [a.out, b.out], body: null } },
-}))
+// ---- any of them ------------------------------------------------------------------
 
-export const lenValues = syntax({ n: word, all: valuePattern, r: id }, ({ n, all, r }) => ({
-  in: p`len(for ${n} in all(${all})) == ${r}`,
-  out: {
-    kind: 'compare',
-    op: '==',
-    l: { kind: 'len', pattern: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [], body: null } },
-    r: r.out,
-  },
-}))
-
-export const condition = oneOf(one, someFor, noneFor, lenFor, someWhere, someValues, lenValues)
+export const condition: Case = oneOf(equal, different, some, none, len, lens, matches, matchesBuiltin)
 
 // ---- mistakes ---------------------------------------------------------------
 

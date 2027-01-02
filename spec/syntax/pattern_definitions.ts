@@ -1,8 +1,8 @@
 import { bind } from './binds.ts'
-import { condition, different, equal, matches, matchesBuiltin } from './conditions.ts'
-import { html, pattern } from './element_patterns.ts'
+import { comprehensionWhere, different, equal, matches, matchesBuiltin } from './conditions.ts'
+import { pattern } from './element_patterns.ts'
 import { oneOf, p, syntax, word } from './syntax.ts'
-import { call, valuePattern } from './value_patterns.ts'
+import { valuePattern } from './value_patterns.ts'
 
 // ---- what it's made of ----------------------------------------------------------
 
@@ -14,8 +14,8 @@ export const listedValue = syntax({}, () => ({
 
 const listed = oneOf(bind, listedValue)
 
-// of either kind. Names alone could be both: compile.ts finds out
-const body = oneOf(pattern, valuePattern)
+// of either kind. Names alone could be both: compile.ts finds out. A comprehension can have a `where` of its own
+const body = oneOf(pattern, comprehensionWhere, valuePattern)
 
 // ---- definitions ------------------------------------------------------------
 
@@ -60,18 +60,6 @@ export const patternWhereSeveral = syntax({ name: word, a: listed, b: listed, c:
       where ${c} and ${d}
       is ${body}`,
   out: { kind: 'pattern_definition', id: name, binds: [a.out, b.out], where: [c.out, d.out], body: body.out },
-}))
-
-// a comprehension has a `where` of its own
-export const patternWhereTwice = syntax({ name: word, mine: aboutBinds, result: html, read: call, list: word, its: condition }, ({ name, mine, result, read, list, its }) => ({
-  in: p`pattern ${name} where ${mine} is ${result} for ${read} in ${list} where ${its}`,
-  out: {
-    kind: 'pattern_definition',
-    id: name,
-    binds: [],
-    where: [mine.out],
-    body: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'id', id: list }, where: [its.out] },
-  },
 }))
 
 // ---- mistakes ---------------------------------------------------------------

@@ -20,7 +20,7 @@ type What = Parameters<typeof parseAs>[0]
 
 // every case, by what it's read as
 const { click, rightClick, hover, drag, typeText, keypress, snapshot, steps } = behaviour
-const { definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral, patternWhereTwice } = definitions
+const { definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral } = definitions
 const cases = {
   value,
   valuePattern,
@@ -29,7 +29,7 @@ const cases = {
   condition,
   statement: oneOf(click, rightClick, hover, drag, typeText, keypress, snapshot, steps, call, invariant.check),
   definition: oneOf(
-    ...[definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral, patternWhereTwice],
+    ...[definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral],
     ...[invariant.invariant, invariant.invariantWhere, invariant.invariantEmpty, behaviour.behaviour, behaviour.behaviourWhere, behaviour.behaviourEmpty],
   ),
 }

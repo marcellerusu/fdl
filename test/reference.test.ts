@@ -48,13 +48,13 @@ test('a case about any syntax has a hole, and an example of each kind', () => {
   const text = unescape(body.replace(/<[^>]*>/g, ''))
   assert.match(text, /assert some\(⟨pattern⟩\)/)
   assert.match(text, /HTML that fits ⟨pattern⟩/)
-  for (const kind of ['tagged', 'attrPattern', 'or']) assert.match(body, new RegExp(`element_patterns%2F${kind}">${kind}</a></dt><dd>`))
+  for (const kind of ['element_patterns%2Ftagged', 'element_patterns%2FattrPattern', 'joins%2For']) assert.match(body, new RegExp(`${kind}">\\w+</a></dt><dd>`))
 })
 
 test('the syntax a spec uses', () =>
   assert.deepEqual(
     syntaxOf('behaviour b(x: nat, y: Digit) { right click <p /> click <b class="a" id="b" /> assert some(<i />) and len(c(x: 1 | 2 | 3)) == 1 }').map((id) => id.replace('syntax/', '')),
-    ['behaviour/behaviour', 'binds/bind', 'behaviour/rightClick', 'element_patterns/tagged', 'behaviour/click', 'element_patterns/attrSeveral', 'invariant/assertAnd', 'conditions/some', 'conditions/len', 'value_patterns/call', 'value_patterns/or'],
+    ['behaviour/behaviour', 'binds/bind', 'behaviour/rightClick', 'element_patterns/tagged', 'behaviour/click', 'element_patterns/attrSeveral', 'invariant/assertAnd', 'conditions/some', 'conditions/len', 'value_patterns/call', 'joins/orSeveral'],
   ))
 
 test('without a case just like it, the one that has most of it', () =>

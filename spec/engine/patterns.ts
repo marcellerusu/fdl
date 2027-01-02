@@ -3,14 +3,15 @@
 import fc from 'fast-check'
 import type { Expr, TextNode } from '../../src/lang/parser.ts'
 import * as syntax from '../syntax/element_patterns.ts'
+import { brackets, or } from '../syntax/joins.ts'
 import { later, oneOf } from '../syntax/syntax.ts'
-import { brackets, builtin, or } from '../syntax/value_patterns.ts'
+import { builtin } from '../syntax/value_patterns.ts'
 import { no, string, whole, yes } from '../syntax/values.ts'
 
 // ---- about values -----------------------------------------------------------------
 
 const one = oneOf(whole, string, yes, no, builtin.where({ name: fc.constantFrom('nat', 'bool') }))
-const value = oneOf(one, or.where({ l: one, r: one }), brackets.where({ pattern: one }))
+const value = oneOf(one, or.where({ a: one, b: one }), brackets.where({ a: one }))
 
 // ---- about elements ---------------------------------------------------------------
 
@@ -31,7 +32,7 @@ const literal = oneOf(
 )
 
 /** An element pattern. Not `<any />`, which matches any page: its `<body>` is an element too. */
-export const element = oneOf(literal, syntax.literalChild.where({ tag, child: literal }), syntax.or.where({ l: literal, r: literal }))
+export const element = oneOf(literal, syntax.literalChild.where({ tag, child: literal }), or.where({ a: literal, b: literal }))
 
 // ---- HTML ---------------------------------------------------------------------------
 

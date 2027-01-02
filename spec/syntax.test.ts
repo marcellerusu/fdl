@@ -9,6 +9,7 @@ import * as behaviour from './syntax/behaviour.ts'
 import * as binds from './syntax/binds.ts'
 import * as conditions from './syntax/conditions.ts'
 import * as invariant from './syntax/invariant.ts'
+import * as joins from './syntax/joins.ts'
 import * as laws from './syntax/laws.ts'
 import * as definitions from './syntax/pattern_definitions.ts'
 import * as elements from './syntax/element_patterns.ts'
@@ -48,10 +49,26 @@ describe('values', () => {
   fails('value', values.mistakes)
 })
 
+// they have no meaning on their own, so each is tried with what it can join
+describe('| and &', () => {
+  const { or, and, orSeveral, andSeveral, andThenOr, orThenAnd, brackets, orInBrackets, orApart, andApart } = joins
+  const joining = (it: Case) => {
+    const two = { a: it, b: it }
+    const three = { ...two, c: it }
+    return {
+      ...{ or: or.where(two), and: and.where(two), orSeveral: orSeveral.where(three), andSeveral: andSeveral.where(three), andThenOr: andThenOr.where(three), orThenAnd: orThenAnd.where(three) },
+      ...{ brackets: brackets.where({ a: it }), orInBrackets: orInBrackets.where(three), orApart: orApart.where(three), andApart: andApart.where(three) },
+    }
+  }
+  describe('of values', () => parses('valuePattern', joining(valuePatterns.single)))
+  describe('of elements', () => parses('pattern', joining(elements.single)))
+  describe('of elements, with a for', () => parses('pattern', joining(elements.comprehension)))
+  test('not filled in', () => assert.throws(() => fc.sample(joins.joined, 1), /a hole is `unknown`: fill it in with `where`/))
+})
+
 describe('value patterns', () => {
-  const { literal, builtin, brackets, call, callBuiltin, or, and } = valuePatterns
-  parses('valuePattern', { literal, builtin, brackets, call, callBuiltin, or, and })
-  for (const [name, pair] of Object.entries(valuePatterns.order)) test(`${name}: ${pair.in}`, () => same('valuePattern', pair))
+  const { literal, builtin, call, callBuiltin, valuePattern } = valuePatterns
+  parses('valuePattern', { literal, builtin, call, callBuiltin, valuePattern })
   fails('valuePattern', valuePatterns.mistakes)
 })
 
@@ -69,30 +86,32 @@ describe('literals', () => {
 })
 
 describe('calls, &, | and for', () => {
-  const { and, or, parens, forAll, forName, forParens, forChild } = elements
-  parses('pattern', { call: valuePatterns.call, and, or, parens })
-  parses('pattern', { forAll, forName, forParens, forChild })
-  for (const [name, pair] of Object.entries(elements.order)) test(`${name}: ${pair.in}`, () => same('pattern', pair))
+  const { comprehension, forChild, pattern } = elements
+  parses('pattern', { call: valuePatterns.call, pattern })
+  parses('pattern', { comprehension, forChild })
   fails('pattern', elements.joinMistakes)
 })
 
 describe('conditions', () => {
-  const { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere, someValues, lenValues, matches, matchesBuiltin } = conditions
+  const { equal, different, some, none, len, lens, comprehensionWhere, forElements, forValues, matches, matchesBuiltin } = conditions
   parses('condition', { matches, matchesBuiltin })
-  parses('condition', { equal, different, some, none, len, lens, someFor, noneFor, lenFor, someWhere, someValues, lenValues })
+  parses('condition', { equal, different, some, none, len, lens })
+  parses('pattern', { comprehensionWhere })
+  // no pattern on its own, so it's tried in a condition
+  parses('condition', { forElements: some.where({ pattern: forElements }), forValues: some.where({ pattern: forValues }) })
   fails('condition', conditions.mistakes)
 })
 
 describe('pattern definitions', () => {
-  const { definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral, patternWhereTwice } = definitions
-  parses('definition', { definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral, patternWhereTwice })
+  const { definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral } = definitions
+  parses('definition', { definition, definitionConstant, definitionEmpty, definitionSeveral, patternWhere, patternWhereSeveral })
   fails('definition', definitions.mistakes)
   fails('definition', definitions.whereMistakes)
 })
 
 describe('statements that only check', () => {
-  const { assert, assertAnd, forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchEmpty, nested } = invariant
-  parses('statement', { assert, assertAnd, forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchEmpty, nested })
+  const { assert, assertAnd, forElements, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchEmpty, nested } = invariant
+  parses('statement', { assert, assertAnd, forElements, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchEmpty, nested })
   fails('statement', invariant.statementMistakes)
 })
 

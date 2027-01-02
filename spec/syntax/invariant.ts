@@ -1,6 +1,7 @@
-import { condition } from './conditions.ts'
+import { condition, throughElements, throughValues } from './conditions.ts'
 import { alone, pattern } from './element_patterns.ts'
 import { bind } from './binds.ts'
+import { forEach, forEmpty } from './loops.ts'
 import { oneOf, p, syntax, word } from './syntax.ts'
 import { call, valuePattern } from './value_patterns.ts'
 
@@ -18,25 +19,11 @@ export const assertAnd = syntax({ a: condition, b: condition, c: condition }, ({
 
 const asserts = oneOf(assert, assertAnd)
 
-export const forEach = syntax({ read: call, all: pattern, a: asserts, b: asserts }, ({ read, all, a, b }) => ({
-  in: p`for ${read} in all(${all}) { ${a} ${b} }`,
-  out: { kind: 'for', read: read.out, in: { kind: 'all', pattern: all.out }, where: [], body: [a.out, b.out] },
-}))
+const loop = { a: asserts, b: asserts }
 
-export const forWhere = syntax({ read: call, name: word, a: condition, b: condition, body: asserts }, ({ read, name, a, b, body }) => ({
-  in: p`for ${read} in ${name} where ${a} and ${b} { ${body} }`,
-  out: { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [a.out, b.out], body: [body.out] },
-}))
+export const forElements = oneOf(forEach.where({ ...throughElements, ...loop }), forEmpty.where(throughElements))
 
-export const forEmpty = syntax({ read: call, name: word }, ({ read, name }) => ({
-  in: p`for ${read} in ${name} {}`,
-  out: { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [], body: [] },
-}))
-
-export const forValues = syntax({ n: word, all: valuePattern, a: condition, body: asserts }, ({ n, all, a, body }) => ({
-  in: p`for ${n} in all(${all}) where ${a} { ${body} }`,
-  out: { kind: 'for', read: { kind: 'id', id: n }, in: { kind: 'all', pattern: all.out }, where: [a.out], body: [body.out] },
-}))
+export const forValues = oneOf(forEach.where({ ...throughValues, ...loop }), forEmpty.where(throughValues))
 
 export const within = syntax({ pattern: alone, a: asserts, b: asserts }, ({ pattern, a, b }) => ({
   in: p`within ${pattern} { ${a} ${b} }`,
@@ -76,7 +63,7 @@ export const matchEmpty = syntax({ name: word }, ({ name }) => ({
   out: { kind: 'match', value: { kind: 'id', id: name }, arms: [], else: null },
 }))
 
-const blocks = oneOf(forEach, forWhere, forEmpty, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchEmpty)
+const blocks = oneOf(forElements, forValues, within, withinEmpty, match, matchElse, matchElseEmpty, matchEmpty)
 
 // a for right after an assert is the next statement
 export const nested = syntax({ name: word, arm: valuePattern, pattern: alone, a: asserts, b: blocks, c: blocks }, ({ name, arm, pattern, a, b, c }) => ({

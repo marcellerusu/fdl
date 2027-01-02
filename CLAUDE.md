@@ -29,10 +29,12 @@ export const plus = syntax({ l: one, r: one }, ({ l, r }) => ({
   logic there: a case that needs an `if` is two cases.
 - Each piece of syntax is written once, and the others have it in a hole: `attrPattern` takes an `argument`, instead of a case for each kind of
   value pattern. Before adding a case, check if a hole can have it. What's defined further down, or has itself inside, goes in with `later`.
-- `or.where({ l: whole })` is the same case with something else in a hole. That's how other folders use these, instead of writing their own.
+- `equal.where({ l: whole })` is the same case with something else in a hole. That's how other folders use these, instead of writing their own.
+- What's written the same way for several things is a case with `unknown` in its holes: `|` and `&` in `joins.ts`, each `for` in `loops.ts`. It
+  can't be tried until `where` says what they are, `or.where({ a: single, b: single })`. A `oneOf` has `where` too, for all of its cases at once.
 - Every case is listed in `spec/syntax.test.ts`, so it runs on its own as well as inside others.
 - A hole for something that could group differently has brackets around it in the source. What goes first
-  (`a & b | c`) is a fixed case, in `order`.
+  is a case of its own: `andThenOr` in `joins.ts`, or a fixed one, in `order` in `values.ts`.
 - A mistake has its exact message and position. Only the parser's: the compiler's are in `spec/mistakes/`.
 
 ### What patterns mean: `spec/patterns/`

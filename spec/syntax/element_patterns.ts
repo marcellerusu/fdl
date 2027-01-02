@@ -1,4 +1,7 @@
 import fc from 'fast-check'
+import { brackets, joined } from './joins.ts'
+import * as loops from './loops.ts'
+import { all } from './loops.ts'
 import { later, oneOf, p, syntax, word, type Case } from './syntax.ts'
 import { argument, call } from './value_patterns.ts'
 import { chars, escapes, id, string } from './values.ts'
@@ -112,82 +115,32 @@ export const textLayout = syntax({ tag, a: words, b: words, space: Object.assign
 
 export const html: Case = oneOf(anyTag, tagged, closed, attrPresent, attrString, attrPattern, attrSeveral, textChild, literalChild, childInBraces, severalChildren, layout, textLayout)
 
-// ---- & and | ------------------------------------------------------------------
+// ---- any of them, or several joined ---------------------------------------------------
 
-// parentheses only show in what's inside what
-export const parens = syntax({ pattern: inner }, ({ pattern }) => ({
-  in: p`(${pattern})`,
-  out: pattern.out,
-}))
+export const single = oneOf(id, html, call, brackets.where({ a: inner }))
 
-const one = oneOf(id, html, call, parens)
+const several = joined.where({ a: single, b: single, c: single })
 
-export const and = syntax({ l: one, r: one }, ({ l, r }) => ({
-  in: p`${l} & ${r}`,
-  out: { kind: 'and', parts: [l.out, r.out] },
-}))
-
-export const or = syntax({ l: one, r: one }, ({ l, r }) => ({
-  in: p`${l} | ${r}`,
-  out: { kind: 'or', parts: [l.out, r.out] },
-}))
-
-const joined = oneOf(and, or)
-
-// one pattern or several joined, with no for: what an action or a within can have
-export const alone: Case = oneOf(one, joined)
+// with no for: what an action or a within can have
+export const alone: Case = oneOf(single, several)
 
 // ---- for ----------------------------------------------------------------------
 
-export const forAll = syntax({ result: oneOf(html, call), read: call, all: innerPattern }, ({ result, read, all }) => ({
-  in: p`${result} for ${read} in all(${all})`,
-  out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'all', pattern: all.out }, where: [] },
-}))
+const result = oneOf(html, call, brackets.where({ a: several }))
+const from = oneOf(all.where({ pattern: innerPattern }), id)
 
-// through a snapshot: the parser only sees a name
-export const forName = syntax({ result: oneOf(html, call), read: call, name: word }, ({ result, read, name }) => ({
-  in: p`${result} for ${read} in ${name}`,
-  out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'id', id: name }, where: [] },
-}))
+// one with a where is in conditions.ts, which has what goes in it
+export const comprehension = loops.comprehension.where({ result, read: call, from, where: loops.whereNone })
 
-export const forParens = syntax({ result: joined, read: call, all: innerPattern }, ({ result, read, all }) => ({
-  in: p`(${result}) for ${read} in all(${all})`,
-  out: { kind: 'comp', result: result.out, read: read.out, in: { kind: 'all', pattern: all.out }, where: [] },
-}))
-
-const comprehension = oneOf(forAll, forName, forParens)
+// it goes before & and |
+const withFor = oneOf(single, comprehension)
 
 export const forChild = syntax({ tag, child: comprehension }, ({ tag, child }) => ({
   in: p`<${tag}>{${child}}</${tag}>`,
   out: { kind: 'html_pattern', tag, attrs: [], children: [child.out] },
 }))
 
-export const pattern: Case = oneOf(alone, comprehension, forChild)
-
-// ---- which goes first -----------------------------------------------------------
-
-const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ kind: 'id', id }))
-
-const paragraph = { kind: 'html_pattern', tag: 'p', attrs: [], children: [] }
-const callB = { kind: 'call', name: 'b', args: [] }
-
-export const order = {
-  'one & for several': { in: 'a & b & c', out: { kind: 'and', parts: [a, b, c] } },
-  'one | for several': { in: 'a | b | c', out: { kind: 'or', parts: [a, b, c] } },
-  '& before |, on the left': { in: 'a & b | c', out: { kind: 'or', parts: [{ kind: 'and', parts: [a, b] }, c] } },
-  '& before |, on the right': { in: 'a | b & c', out: { kind: 'or', parts: [a, { kind: 'and', parts: [b, c] }] } },
-  '| in parentheses before &': { in: '(a | b) & c', out: { kind: 'and', parts: [{ kind: 'or', parts: [a, b] }, c] } },
-  '& in parentheses stays apart': { in: 'a & (b & c)', out: { kind: 'and', parts: [a, { kind: 'and', parts: [b, c] }] } },
-  '| in parentheses stays apart': { in: '(a | b) | c', out: { kind: 'or', parts: [{ kind: 'or', parts: [a, b] }, c] } },
-  'for before &': {
-    in: 'a & <p /> for b() in all(c)',
-    out: { kind: 'and', parts: [a, { kind: 'comp', result: paragraph, read: callB, in: { kind: 'all', pattern: c }, where: [] }] },
-  },
-  'for before |': {
-    in: '<p /> for b() in c | a',
-    out: { kind: 'or', parts: [{ kind: 'comp', result: paragraph, read: callB, in: c, where: [] }, a] },
-  },
-}
+export const pattern: Case = oneOf(alone, comprehension, forChild, joined.where({ a: withFor, b: withFor, c: withFor }))
 
 // ---- mistakes ---------------------------------------------------------------
 

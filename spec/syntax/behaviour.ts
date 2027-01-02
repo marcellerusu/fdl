@@ -1,7 +1,8 @@
-import { condition } from './conditions.ts'
+import { condition, throughElements } from './conditions.ts'
 import { check } from './invariant.ts'
 import { alone, pattern } from './element_patterns.ts'
 import { bind } from './binds.ts'
+import { all, forEach } from './loops.ts'
 import { oneOf, p, syntax, word } from './syntax.ts'
 import { call } from './value_patterns.ts'
 import { escapes, id, string } from './values.ts'
@@ -43,9 +44,9 @@ const action = oneOf(click, rightClick, hover, drag, typeText, keypress)
 
 // ---- snapshots --------------------------------------------------------------
 
-export const snapshot = syntax({ name: word, pattern }, ({ name, pattern }) => ({
-  in: p`${name} := all(${pattern})`,
-  out: { kind: 'snapshot', id: name, value: { kind: 'all', pattern: pattern.out } },
+export const snapshot = syntax({ name: word, all: all.where({ pattern }) }, ({ name, all }) => ({
+  in: p`${name} := ${all}`,
+  out: { kind: 'snapshot', id: name, value: all.out },
 }))
 
 // ---- one after another --------------------------------------------------------
@@ -53,18 +54,16 @@ export const snapshot = syntax({ name: word, pattern }, ({ name, pattern }) => (
 // calling a behaviour is written as calling a pattern is
 const step = oneOf(action, snapshot, call, check)
 
-export const steps = syntax({ pattern: alone, read: call, name: word, a: step, b: step, c: step }, ({ pattern, read, name, a, b, c }) => ({
+export const steps = syntax({ pattern: alone, a: step, b: step, loop: forEach.where({ ...throughElements, a: step, b: step }) }, ({ pattern, a, b, loop }) => ({
   in: p`within ${pattern} {
     ${a}
     ${b}
-    for ${read} in ${name} {
-      ${c}
-    }
+    ${loop}
   }`,
   out: {
     kind: 'within',
     pattern: pattern.out,
-    body: [a.out, b.out, { kind: 'for', read: read.out, in: { kind: 'id', id: name }, where: [], body: [c.out] }],
+    body: [a.out, b.out, loop.out],
   },
 }))
 

@@ -5,13 +5,14 @@ import fc from 'fast-check'
 export type Holes = Record<string, fc.Arbitrary<unknown>>
 export type Values<Where> = { [K in keyof Where]: Where[K] extends fc.Arbitrary<infer T> ? T : never }
 /** What can go in a hole instead: another of the same, and any syntax where there's syntax. */
-type Other<T> = fc.Arbitrary<T extends { in: string; out: unknown } ? { in: string; out: unknown } : T>
+export type Other<T> = fc.Arbitrary<T extends { in: string; out: unknown } ? { in: string; out: unknown } : T>
 /** A case. Its parts are kept, so the holes can be filled in another way: by `where`, or by the reference. */
 export type Made<Where, Out> = fc.Arbitrary<Out> & {
   holes: Where
   make: (holes: Values<Where>) => Out
-  /** The case it was made from, by `where` */
+  /** The case it was made from by `where`, and what that put in its holes */
   from?: Made<Where, Out>
+  given?: Partial<Holes>
   /** The same case, with something else in some of its holes: `or.where({ l: whole })` */
   where: (others: { [K in keyof Where]?: Other<Values<Where>[K]> }) => Made<Where, Out>
 }
@@ -21,7 +22,7 @@ export const made = <Where extends Holes, Out>(holes: Where, make: (holes: Value
   const it: Made<Where, Out> = Object.assign(fc.record<Record<string, unknown>>(holes).map((holes) => make(holes as Values<Where>)), {
     holes,
     make,
-    where: (others: Partial<Holes>) => Object.assign(made({ ...holes, ...others } as Where, make), { from: it }),
+    where: (others: Partial<Holes>) => Object.assign(made({ ...holes, ...others } as Where, make), { from: it, given: others }),
   })
   return it
 }

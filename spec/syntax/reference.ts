@@ -3,13 +3,16 @@
 import { inspect } from 'node:util'
 import fc from 'fast-check'
 import { parse, parseAs } from '../../src/lang/parser.ts'
+import type { Holes } from '../holes.ts'
 import { holesOf, isLaw, lawOf, like, valuesOf } from '../reference/examples.ts'
 import { code, escape, link, namesIn, pageOf, type Case } from '../reference/html.ts'
 import * as behaviour from './behaviour.ts'
 import * as binds from './binds.ts'
 import * as conditions from './conditions.ts'
 import * as invariant from './invariant.ts'
+import * as joins from './joins.ts'
 import * as laws from './laws.ts'
+import * as loops from './loops.ts'
 import * as element_patterns from './element_patterns.ts'
 import * as pattern_definitions from './pattern_definitions.ts'
 import * as syntax from './syntax.ts'
@@ -26,7 +29,7 @@ const itself = (x: Any): Any => (x instanceof Later ? x.of() : x)
 const isChoice = (x: Any): x is Choice => 'of' in x
 
 // each after those it uses
-const files: Record<string, Record<string, unknown>> = { syntax, values, value_patterns, binds, element_patterns, conditions, pattern_definitions, invariant, behaviour, laws }
+const files: Record<string, Record<string, unknown>> = { syntax, values, joins, loops, value_patterns, binds, element_patterns, conditions, pattern_definitions, invariant, behaviour, laws }
 
 // what can be linked to, in the order of the source
 const ids = new Map<unknown, string>()
@@ -50,8 +53,9 @@ const ast = (out: unknown) => `<pre class="ast">${escape(inspect(out, { depth: n
 /** What goes in a hole: a link, if it has a name. */
 const what = (of: Any): string => {
   const x = itself(of)
-  const id = ids.get(x)
-  if (id) return link(id)
+  if (x === syntax.unknown) return link(ids.get(x)!, 'anything')
+  const id = idOf(x)
+  if (id) return ids.has(x) ? link(id) : `${link(id)} of ${[...new Set(Object.values((x as { given?: Holes }).given!).map(what))].join(', ')}`
   if (isChoice(x)) return x.of.map(what).join(' | ')
   if (isTemplate(x)) return code(String(filled(x).in))
   return like(x)
@@ -60,8 +64,8 @@ const what = (of: Any): string => {
 const template = (x: Template) => {
   const { in: src, out } = filled(x)
   const source = escape(String(src)).replace(/⟨(\w+)⟩/g, (text, name) => {
-    const id = ids.get(itself(x.holes[name]))
-    return id ? link(id, text) : `<i>${text}</i>`
+    const id = idOf(itself(x.holes[name]))
+    return id && itself(x.holes[name]) !== syntax.unknown ? link(id, text) : `<i>${text}</i>`
   })
   return `<pre>${source}</pre>\n${holesOf(x.holes, (name) => `⟨${name}⟩`, what)}${ast(out)}`
 }
@@ -72,11 +76,13 @@ const template = (x: Template) => {
 const cases = (id: string, title: string, x: unknown): Case[] => {
   if (isLaw(x)) return [lawOf(id, x)]
   if (x instanceof fc.Arbitrary) {
-    const body = isTemplate(x) ? template(x) : isChoice(x) ? `<p>${x.of.map(what).join(' | ')}</p>` : `<p>${like(x)}</p>`
+    const body = x === syntax.unknown ? '<p>anything: what uses the case says what</p>' : isTemplate(x) ? template(x) : isChoice(x) ? `<p>${x.of.map(what).join(' | ')}</p>` : `<p>${like(x)}</p>`
     return [{ id, title, body }]
   }
   if (Array.isArray(x)) return [{ id, title, body: `<p>${x.map(code).join(' ')}</p>` }]
   if (typeof x !== 'object' || x === null) return []
+  // what goes in the holes of several
+  if (Object.values(x).every((it) => it instanceof fc.Arbitrary)) return [{ id, title, body: holesOf(x as Holes, (name) => `⟨${name}⟩`, what) }]
   return Object.entries(x as Record<string, string | Pair>).map(([key, it]) =>
     typeof it === 'string'
       ? { id: `${id}/${key}`, title: key || '(nothing)', body: `<p class="mistake">${escape(it)}</p>` }

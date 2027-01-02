@@ -1,4 +1,5 @@
 import fc from 'fast-check'
+import { brackets, joined } from './joins.ts'
 import { later, oneOf, p, syntax, word, type Case } from './syntax.ts'
 import { decimal, escapes, id, no, string, value, whole, yes } from './values.ts'
 
@@ -17,12 +18,6 @@ const BUILTIN = fc.constantFrom('nat', 'bool', 'text', 'rawstring')
 export const builtin = syntax({ name: BUILTIN }, ({ name }) => ({
   in: name,
   out: { kind: 'id', id: name },
-}))
-
-// brackets change nothing
-export const brackets = syntax({ pattern: inner }, ({ pattern }) => ({
-  in: p`(${pattern})`,
-  out: pattern.out,
 }))
 
 // ---- calls --------------------------------------------------------------------
@@ -66,49 +61,18 @@ export const callBuiltin = syntax({ name: BUILTIN, args }, ({ name, args }) => (
   out: { kind: 'call', name, args: args.out },
 }))
 
-const one = oneOf(literal, id, builtin, brackets, call, callBuiltin)
+// ---- any of them, or several joined ---------------------------------------------------
 
-// ---- & and | ------------------------------------------------------------------
+export const single = oneOf(literal, id, builtin, call, callBuiltin, brackets.where({ a: inner }))
 
-export const or = syntax({ l: one, r: one }, ({ l, r }) => ({
-  in: p`${l} | ${r}`,
-  out: { kind: 'or', parts: [l.out, r.out] },
-}))
-
-export const and = syntax({ l: one, r: one }, ({ l, r }) => ({
-  in: p`${l} & ${r}`,
-  out: { kind: 'and', parts: [l.out, r.out] },
-}))
-
-export const valuePattern: Case = oneOf(one, or, and)
+export const valuePattern: Case = oneOf(single, joined.where({ a: single, b: single, c: single }))
 
 // ---- what a call or an attribute is given -----------------------------------------
 
 // any pattern about values, and there a value can also be calculated
-export const orCalculated = syntax({ l: value, r: value }, ({ l, r }) => ({
-  in: p`${l} | ${r}`,
-  out: { kind: 'or', parts: [l.out, r.out] },
-}))
+const calculated = oneOf(value, single)
 
-export const andCalculated = syntax({ l: value, r: value }, ({ l, r }) => ({
-  in: p`${l} & ${r}`,
-  out: { kind: 'and', parts: [l.out, r.out] },
-}))
-
-export const argument: Case = oneOf(value, inner, orCalculated, andCalculated)
-
-// ---- which goes first -----------------------------------------------------------
-
-const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ kind: 'id', id }))
-
-export const order = {
-  'one | for several': { in: 'a | b | c', out: { kind: 'or', parts: [a, b, c] } },
-  'one & for several': { in: 'a & b & c', out: { kind: 'and', parts: [a, b, c] } },
-  '& before |, on the left': { in: 'a & b | c', out: { kind: 'or', parts: [{ kind: 'and', parts: [a, b] }, c] } },
-  '& before |, on the right': { in: 'a | b & c', out: { kind: 'or', parts: [a, { kind: 'and', parts: [b, c] }] } },
-  '| in brackets before &': { in: '(a | b) & c', out: { kind: 'and', parts: [{ kind: 'or', parts: [a, b] }, c] } },
-  '& in brackets stays apart': { in: 'a & (b & c)', out: { kind: 'and', parts: [a, { kind: 'and', parts: [b, c] }] } },
-}
+export const argument: Case = oneOf(value, inner, joined.where({ a: calculated, b: calculated, c: calculated }))
 
 // ---- mistakes ---------------------------------------------------------------
 
